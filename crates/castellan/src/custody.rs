@@ -32,6 +32,8 @@ pub mod passphrase_root;
 pub mod passphrase_storage;
 mod profile_wire;
 pub mod roster;
+#[cfg(target_os = "linux")]
+pub mod secret_service_kek;
 pub mod sealed_profile_storage;
 pub mod sealed_provider;
 #[cfg(feature = "agent")]

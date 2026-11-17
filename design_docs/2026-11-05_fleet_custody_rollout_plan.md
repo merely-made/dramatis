@@ -663,6 +663,17 @@ not qualify Windows PowerShell 5's quoting path.
   the M4 approval path before claiming that result. Remove the temporary Q-PC
   accounts after both Developer ID identities can sign from their new home.
 
+- D11 release workflow: finish build, version, identity, entitlement and
+  archive checks before asking for attendance. Use the existing M4 login
+  and an explicitly approved release batch. That batch covers signing its
+  components, verifying the signatures and submitting each distribution
+  package to Apple. Save the notarization submission ID so a retry can
+  resume its status check. A tool failure is repaired and retested before
+  requesting another native action. Persist completed steps and clear
+  generated transfer files after verification. This is the requested
+  publisher workflow; the attended release batch on the M4 remains to be
+  qualified.
+
 - 2026-11-16 (D10): Y-PC and R-PC enrolled with empty protected feeds. O-PC
   published the same signed release and installed custodian `0.0.2) on both.
   Both hosts refused the ordinary SSH key and an install replay. O-PC

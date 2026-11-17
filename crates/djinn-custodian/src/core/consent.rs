@@ -60,6 +60,7 @@ impl Core {
         }
         let pending = self.queue.remove(position).expect("position is in range");
         self.active = None;
+        let mut granted = None;
         let outcome = if !accept {
             self.withdraw(&pending);
             Outcome::refused("consent-denied")
@@ -68,15 +69,49 @@ impl Core {
             Outcome::refused("invalidated")
         } else {
             if local_cache && pending.consent == Consent::PerGeneration {
-                self.consented
-                    .insert((pending.principal.clone(), pending.grant, self.generation));
+                let key = (pending.principal.clone(), pending.grant, generation);
+                self.consented.insert(key.clone());
+                granted = Some(key);
             }
             self.execute(pending.deferred, effects)
         };
         let success = matches!(&outcome, Outcome::Success { .. });
         self.settle(pending.session, pending.request, outcome, effects);
+        if let Some(granted) = granted {
+            self.reuse_local_approval(&granted, now, effects);
+        }
         self.promote(effects);
         Ok(success)
+    }
+
+    /// Requests that were already waiting can use the same local approval as
+    /// requests received after it. Keep other grants in the consent queue.
+    fn reuse_local_approval(
+        &mut self,
+        approved: &(String, usize, u64),
+        now: Instant,
+        effects: &mut Effects,
+    ) {
+        let (principal, grant, generation) = approved;
+        while self.generation == *generation && self.consented.contains(approved) {
+            let Some(position) = self.queue.iter().position(|pending| {
+                pending.consent == Consent::PerGeneration
+                    && pending.principal == *principal
+                    && pending.grant == *grant
+                    && pending.generation == *generation
+                    && self.active.as_deref() != Some(pending.digest.as_str())
+            }) else {
+                break;
+            };
+            let pending = self.queue.remove(position).expect("position is in range");
+            let outcome = if now >= pending.deadline || !self.pending_authorized(&pending) {
+                self.withdraw(&pending);
+                Outcome::refused("invalidated")
+            } else {
+                self.execute(pending.deferred, effects)
+            };
+            self.settle(pending.session, pending.request, outcome, effects);
+        }
     }
 
     pub(super) fn pending_authorized(&self, pending: &Pending) -> bool {

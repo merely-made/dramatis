@@ -393,15 +393,29 @@ fn a_delegation_is_signed_inside_custody_only_after_trusted_consent_bound_to_its
 
 #[test]
 fn per_generation_consent_lasts_until_the_next_lock() {
-    let (dir, _) = vault();
+    let (dir, master) = vault();
     let mut h = Harness::new(config(dir.path(), "channel", "per-generation"));
     let session = h.open(djinn());
     let helper = h.open(consent_helper());
     h.unlock(session);
     let (id, effects) = h.request(session, release(&["mesh-author"]));
     let petition = petition_in(&effects, helper).unwrap();
+    let statement = certificate(master, "mere.graphshell");
+    let (separate, _) = h.request(session, Operation::Sign {
+        profile: "work".into(),
+        purpose: Purpose::Delegation { audience: "mere.graphshell".into() },
+        salt: Bytes(delegation_signing_salt(&statement.scope)),
+        message: Bytes(statement.signing_bytes()),
+    });
+    let (queued, effects) = h.request(session, release(&["distillery-personal-mesh"]));
+    assert!(outcome_for(&effects, session, queued).is_none());
+    assert!(petition_in(&effects, helper).is_none());
     let (_, effects) = h.core.decide(Decider::Session(helper), id, &petition.digest, petition.generation, true, h.now);
     assert!(matches!(outcome_for(&effects, session, id), Some(Outcome::Success { .. })));
+    assert!(matches!(outcome_for(&effects, session, queued), Some(Outcome::Success { .. })));
+    assert!(outcome_for(&effects, session, separate).is_none());
+    let separate_petition = petition_in(&effects, helper).expect("the per-operation signature still asks");
+    assert_eq!(separate_petition.request, separate);
     assert!(matches!(h.outcome(session, release(&["distillery-personal-mesh"])), Outcome::Success { .. }), "same grant, same generation");
     assert!(matches!(h.outcome(session, Operation::Lock {}), Outcome::Success { .. }));
     h.unlock(session);

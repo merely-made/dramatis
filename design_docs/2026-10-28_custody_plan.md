@@ -73,6 +73,10 @@ line in Findings.
   identity. Release signing belongs to the publisher. Separate accounts were the control in an earlier security test;
   a publisher that also runs Djinn can use another boundary if it passes the same unattended-signing control.
   Source: same file `:204,418-435`.
+- **Session approval.** Opening the vault starts the owner's session. A local session grant covers its stated scope
+  until lock, expiry or generation change. Approval applies to requests already waiting under that grant as well as
+  requests arriving afterward. A separate confirmation is reserved for an action that the policy explicitly treats
+  as a separate decision, such as issuing a root identity signature. The prompt must name the scope being approved.
 - **Launch, principal and storage rules.** Djinn connects to custody and never spawns it, chooses its executable,
   configuration or key location, supplies its environment or inherits its secret handles; no caller-selected command,
   `DYLD_*` or `LD_*`, DLL search path or writable plugin or configuration; updates are a separate trusted signed path.

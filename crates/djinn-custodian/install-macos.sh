@@ -6,9 +6,9 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 # Install a signed djinn-custodian and its consent helper as launchd agents
-# for one owner (custody isolation plan §5.2). Run as an administrator,
-# never in the account whose vault the custodian will hold, and sign in an
-# account that account cannot use (H1-F1):
+# for the existing vault owner (custody isolation plan §5.2). Use administrator
+# approval from the owner's existing login. The inputs are already signed by
+# the release publisher; the installer does not need a release signing key.
 #
 #   sudo install-macos.sh USER SIGNED-APP SIGNED-CONSENT-HELPER TEAM-ID DJINN-TEAM-ID SERVER-CERT-SHA1 DJINN-CERT-SHA1
 #

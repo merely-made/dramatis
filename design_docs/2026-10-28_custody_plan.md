@@ -68,9 +68,11 @@ line in Findings.
   and a systemd system service under a dedicated non-login UID with state outside the desktop home; Windows AppContainer
   workers, and an SCM service under a virtual service account with a CNG wrapping key restricted to it. TPM enrollment and
   Secure Enclave backing are separate optional decisions, not completed work. Source: same file `:354-416`.
-- **Signing-authority gate (H1-F1).** A protected deployment separates signing and custody-runtime accounts or devices, and
-  the receiving account cannot use the signing key unattended to authorize replacement code; a developer account that
-  keeps that authority is a development mode and cannot pass H1. Source: same file `:418-435`.
+- **Signing-authority gate (H1-F1).** An unrelated process in the receiving login must be unable to use the release
+  signing key unattended. Users install signed releases into their existing login and join a mesh with their existing
+  identity. Release signing belongs to the publisher. Separate accounts were the control in an earlier security test;
+  a publisher that also runs Djinn can use another boundary if it passes the same unattended-signing control.
+  Source: same file `:204,418-435`.
 - **Launch, principal and storage rules.** Djinn connects to custody and never spawns it, chooses its executable,
   configuration or key location, supplies its environment or inherits its secret handles; no caller-selected command,
   `DYLD_*` or `LD_*`, DLL search path or writable plugin or configuration; updates are a separate trusted signed path.
@@ -349,7 +351,8 @@ signed-update replacement; memory residue, crash durability, physical sleep, log
 - Done when: the installed OS denies worker and unrelated desktop-app extraction, replacement and self-approval while
   authorized operations and sealed cold reopen succeed; W1 and W2's unsafe assertions fail after repair; a socket-only
   implementation cannot pass; a failed platform mechanism blocks that protected deployment.
-- Needs: separate signing and runtime accounts (H1-F1); the Linux, signed-macOS and Windows receiving hosts
+- Needs: the unattended-signing refusal (H1-F1) on publisher machines that also receive releases; the Linux,
+  signed-macOS and Windows receiving hosts.
 - Rulings: -
 - From: `repos/mere/design_docs/archive_docs/2026-10-28/2026-10-21_custody_isolation_and_security_hardening_plan.md:296-303,705-769`
 

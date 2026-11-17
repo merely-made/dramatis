@@ -655,6 +655,14 @@ not qualify Windows PowerShell 5's quoting path.
   separate part of H1. Receipt:
   `testing/dramatis/fleet-policy/mac-receiving/certificate-pinning/q-pc-live-0.0.4.json`.
 
+- D11 follow-up: use the M4 as the release signing host. Installing Djinn and
+  joining a personal mesh use the person's existing login and identity. The
+  temporary Q-PC accounts came from a publisher security test. The test's
+  required result is that an unrelated process cannot sign a release unattended;
+  the separate login used in that test is not a product requirement. Qualify
+  the M4 approval path before claiming that result. Remove the temporary Q-PC
+  accounts after both Developer ID identities can sign from their new home.
+
 - 2026-11-16 (D10): Y-PC and R-PC enrolled with empty protected feeds. O-PC
   published the same signed release and installed custodian `0.0.2) on both.
   Both hosts refused the ordinary SSH key and an install replay. O-PC

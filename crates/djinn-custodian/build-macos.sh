@@ -5,12 +5,13 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
-# Assemble and sign the macOS custodian cohort. Run in the SIGNING account
-# (H1-F1: never the account that will run the custodian), from a checkout:
+# Assemble and sign the macOS custodian cohort on the publisher's signing host.
+# On a host that also receives releases, check that ordinary runtime processes
+# cannot sign unattended (H1-F1). From a checkout:
 #
 #   build-macos.sh IDENTITY TEAM-ID PROVISIONING-PROFILE OUT-DIR [PREBUILT-BINARY]
 #
-# With PREBUILT-BINARY nothing is compiled: the signing account needs no Rust
+# With PREBUILT-BINARY nothing is compiled: the signing host needs no Rust
 # toolchain and signs exactly the binary a reviewed build produced (its SHA-256
 # is printed; compare it with the build's receipt). Without it the release
 # binary is built from the checkout.

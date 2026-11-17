@@ -221,9 +221,9 @@ The installers point `vault.data_root` at the custodian's own state directory, s
    - after the unlock, Djinn's status shows the same wallet public key and persona, the resident reservoir opens that persona (it takes the sole persona from the custodian), and the Knot reopen and payload unseal of step 3 still read the content made before the move;
    - `systemctl stop djinn-custodian@markik.socket` followed by a restart reproduces all of it from the custodian's files alone.
 
-**macOS** (needs the user's signing step, from an account the receiving account cannot use, H1-F1):
-1. In the signing account, `build-macos.sh IDENTITY TEAM PROFILE OUT-DIR` builds the release binary and assembles `djinn-custodian.app` (identifier `com.merely.djinn.custodian`, hardened runtime, the `keychain-access-groups` entitlement for `TEAM.com.merely.djinn.custodian`, the embedded Developer ID provisioning profile for that App ID) and `djinn-custodian-consent` (the same program, identifier `com.merely.djinn.custodian.consent`, no entitlements). Sign Djinn as `com.merely.djinn`.
-2. Run `sudo ./install-macos.sh USER SIGNED-APP SIGNED-HELPER TEAM DJINN_TEAM SERVER_CERT_SHA1 DJINN_CERT_SHA1` and log in as USER. The two fingerprints select the exact signing certificates for the custodian/helper and Djinn. It verifies the signatures, the hardened runtime, the absence of `get-task-allow` and the entitlement, installs root-owned, writes `consent: channel` with the signed helper as the channel and Djinn's grants at the Linux consent values (once per generation, a guest delegation per signature), and installs the two launchd agents. It moves no data.
+**macOS** (install into the vault owner's existing login):
+1. Obtain the signed release from the publisher. To produce a release, the publisher runs `build-macos.sh IDENTITY TEAM PROFILE OUT-DIR` on its signing host. The script builds `djinn-custodian.app` with identifier `com.merely.djinn.custodian`, hardened runtime, the `TEAM.com.merely.djinn.custodian` Keychain access group and a matching Developer ID profile. It also builds the consent helper as `com.merely.djinn.custodian.consent` without entitlements. The publisher signs Djinn as `com.merely.djinn`.
+2. From the vault owner's login, run `sudo ./install-macos.sh USER SIGNED-APP SIGNED-HELPER TEAM DJINN_TEAM SERVER_CERT_SHA1 DJINN_CERT_SHA1`, with `USER` set to that login. The installer verifies the signatures, hardened runtime, entitlement and absence of `get-task-allow`. It installs root-owned files, the consent channel, Djinn's grants and the two launchd agents. It leaves vault data in place.
 
 The custodian's signed principals and the client file's server expectation carry
 `certificate_sha1` alongside the team and identifier. The native transport observes
@@ -231,7 +231,10 @@ the peer's leaf certificate through its audit token, and both admission checks
 require the configured certificate. A different Apple signing key from the same
 team cannot substitute for the release key on the custody connection. Protected Keychain configurations
 refuse signed principals without a certificate pin. Development signing keys can
-remain with Xcode; the accepted custody release key stays in separate custody.
+remain with Xcode. On publisher machines that also run Djinn, H1-F1 checks
+whether an unrelated process can use the release key unattended. That check
+applies to the publisher's signing setup. Installing a release or joining the
+mesh uses the person's existing login and the publisher's signed release.
 
 This pins custody connections. The data-protection Keychain separately admits
 applications through provisioned access groups. A developer team's ability to

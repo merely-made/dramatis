@@ -18,13 +18,17 @@ user=_djinnupdates
 receiver=/usr/local/libexec/luggage-ssh-update
 adapter=/usr/local/libexec/djinn-custodian-upgrade
 policy=/private/etc/luggage/djinn.json
+# One account, one dispatcher (Graphshell long-runs D38): each product's
+# policy is listed in products.d, and a request naming none gets the custodian.
+products=/private/etc/luggage/products.d
+product=djinn
 custody_config=/private/etc/djinn-custodian/upgrade.json
 keys=/private/etc/ssh/djinn-updates.authorized_keys
 ssh_config=/private/etc/ssh/sshd_config.d/190-djinn-fleet-updates.conf
 sudo_config=/private/etc/sudoers.d/djinn-fleet-updates
 feed=/private/var/lib/luggage/djinn/feed
-forced="/usr/bin/sudo -n $receiver $policy"
-paths=("$receiver" "$adapter" "$policy" "$custody_config" "$keys" "$ssh_config" "$sudo_config" "$feed")
+forced="/usr/bin/sudo -n $receiver --policies $products --default $product"
+paths=("$receiver" "$adapter" "$policy" "$products" "$custody_config" "$keys" "$ssh_config" "$sudo_config" "$feed")
 for path in "${paths[@]}"; do
     [ ! -e "$path" ] && [ ! -L "$path" ] || fail "Review the existing installation at $path."
 done
@@ -88,6 +92,9 @@ done
 put 0755 luggage-ssh-update "$receiver"
 put 0755 djinn-custodian-upgrade "$adapter"
 put 0644 djinn-luggage.json "$policy"
+create_dir "$products"
+installed+=("$products/$product.json")
+ln -s -- ../djinn.json "$products/$product.json"
 put 0644 upgrade.json "$custody_config"
 "$adapter" running-version
 
@@ -131,7 +138,11 @@ PY
 
 printf 'restrict %s %s\n' "$key_type" "$key_data" > authorized
 put 0644 authorized "$keys"
-printf '%s ALL=(root) NOPASSWD: %s %s\n' "$user" "$receiver" "$policy" > update-sudo
+{
+    printf 'Defaults!%s env_keep += "SSH_ORIGINAL_COMMAND"\n' "$receiver"
+    printf '%s ALL=(root) NOPASSWD: %s --policies %s --default %s\n' \
+        "$user" "$receiver" "$products" "$product"
+} > update-sudo
 visudo -cf update-sudo >/dev/null
 put 0440 update-sudo "$sudo_config"
 visudo -c

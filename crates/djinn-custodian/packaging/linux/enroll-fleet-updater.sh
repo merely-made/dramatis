@@ -18,6 +18,10 @@ user=djinn-updates
 receiver=/usr/local/libexec/luggage-ssh-update
 adapter=/usr/local/libexec/djinn-custodian-upgrade
 policy=/etc/luggage/djinn.json
+# One account, one dispatcher (Graphshell long-runs D38): each product's
+# policy is listed in products.d, and a request naming none gets the custodian.
+products=/etc/luggage/products.d
+product=djinn
 custody_config=/etc/djinn-custodian/upgrade.json
 keys=/etc/ssh/djinn-updates.authorized_keys
 keys_pattern='/etc/ssh/djinn-updates\.authorized_keys'
@@ -25,9 +29,9 @@ ssh_config=/etc/ssh/sshd_config.d/70-djinn-fleet-updates.conf
 sudo_policy=/etc/sudoers.d/djinn-fleet-updates
 feed=/var/lib/luggage/djinn/feed
 home=/var/lib/djinn-updates
-forced="/usr/bin/sudo -n $receiver $policy"
+forced="/usr/bin/sudo -n $receiver --policies $products --default $product"
 
-paths=("$receiver" "$adapter" "$policy" "$custody_config" "$keys" "$ssh_config"
+paths=("$receiver" "$adapter" "$policy" "$products" "$custody_config" "$keys" "$ssh_config"
        "$sudo_policy" "$feed" "$home")
 for path in "${paths[@]}"; do
     [ ! -e "$path" ] && [ ! -L "$path" ] || fail "Review the existing installation at $path."
@@ -99,13 +103,20 @@ done
 put 0755 luggage-ssh-update "$receiver"
 put 0755 djinn-custodian-upgrade "$adapter"
 put 0644 djinn-luggage.json "$policy"
+create_dir "$products"
+installed+=("$products/$product.json")
+ln -s -- ../djinn.json "$products/$product.json"
 put 0644 upgrade.json "$custody_config"
 
 useradd --system --no-create-home --user-group --home-dir "$home" --shell /bin/sh "$user"
 account_created=true
 printf 'restrict %s %s\n' "$key_type" "$key_data" > authorized
 put 0644 authorized "$keys"
-printf '%s ALL=(root) NOPASSWD: %s %s\n' "$user" "$receiver" "$policy" > sudo-config
+{
+    printf 'Defaults!%s env_keep += "SSH_ORIGINAL_COMMAND"\n' "$receiver"
+    printf '%s ALL=(root) NOPASSWD: %s --policies %s --default %s\n' \
+        "$user" "$receiver" "$products" "$product"
+} > sudo-config
 visudo -cf sudo-config >/dev/null
 put 0440 sudo-config "$sudo_policy"
 visudo -c >/dev/null

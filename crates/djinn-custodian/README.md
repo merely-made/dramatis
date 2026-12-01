@@ -110,6 +110,20 @@ staging directory and the SHA-256 of that list. It installs the dedicated
 before reloading sshd. Run it once as the target administrator to create the
 empty protected feed.
 
+The account serves every Luggage product through one dispatcher (Graphshell's
+long-runs plan, D38). Its forced command runs the receiver with `--policies
+/etc/luggage/products.d --default djinn`. Each product's policy is listed there
+as `<product>.json`. The custodian's entry links to `/etc/luggage/djinn.json`,
+so its lock and feed stay where they were. A client names a product as its SSH
+command. The send command below names none, so it reaches the custodian. For a
+host enrolled before the dispatcher, first install a receiver that takes
+`--policies` with the replacement command below. Then run
+[the redirect command](packaging/linux/redirect-fleet-updater.sh) as
+administrator with that receiver's SHA-256 (macOS:
+[packaging/macos/redirect-fleet-updater.sh](packaging/macos/redirect-fleet-updater.sh)).
+It lists the custodian, switches sudo and sshd to the dispatcher, checks the
+effective configuration, and restores the old command if any step fails.
+
 For an enrolled host with the original digest-only receiver, run
 [the receiver replacement command](packaging/linux/replace-fleet-receiver.sh)
 as administrator with the verified replacement and the old and new SHA-256

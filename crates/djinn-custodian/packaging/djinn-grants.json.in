@@ -48,6 +48,10 @@
   {"operation": "attest", "profile": "any", "consent": "@CONSENT@", "salts": [
     {"delegation": "mere.denizen"}, {"delegation": "mere.graphshell"}
   ]},
+  {"operation": "attest", "profile": "current", "consent": "@CONSENT@",
+   "salts": [{"prefix": "mere/domain-writer/v1/"}]},
+  {"operation": "sign", "profile": "current", "consent": "@CONSENT@",
+   "purpose": {"purpose": "derived", "salts": [{"prefix": "mere/domain-writer/v1/"}]}},
   {"operation": "sign", "profile": "any", "consent": "@CONSENT@",
    "purpose": {"purpose": "derived", "salts": [{"delegation": "mere.denizen"}]}},
   {"operation": "sign", "profile": "current", "consent": "@SIGN_CONSENT@",

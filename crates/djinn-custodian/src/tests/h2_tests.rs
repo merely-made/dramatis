@@ -451,6 +451,16 @@ fn the_installed_grants_parse_on_every_platform_and_cover_djinns_own_keys() {
             let derive = Operation::Derive { source: Source::Persona, profile: None, salts: salts.into_iter().map(Bytes).collect() };
             assert!(matches!(h.outcome(session, derive), Outcome::Success { .. }));
         }
+        let domain_salt = [b"mere/domain-writer/v1/".as_slice(), &[42; 64]].concat();
+        let for_domain = |salt: &[u8]| Operation::Derive {
+            source: Source::Persona, profile: None, salts: vec![Bytes(salt.to_vec())],
+        };
+        assert_eq!(code(&h.outcome(session, for_domain(&domain_salt))), "operation-or-scope");
+        let attest = Operation::Attest { source: Source::Persona, profile: None, salt: Bytes(domain_salt.clone()) };
+        assert!(matches!(answer(h.outcome(session, attest)), Answer::Attestation { .. }));
+        let sign = Operation::SignDerived { source: Source::Persona, profile: None, salt: Bytes(domain_salt),
+            message: Bytes(b"signed domain header".to_vec()) };
+        assert!(matches!(answer(h.outcome(session, sign)), Answer::Signature { .. }));
         let guest = insigne::delegation::delegation_signing_salt(&insigne::delegation::CapabilityScope {
             domain: "mere.graphshell".into(),
             resource: b"guest-room".to_vec(),

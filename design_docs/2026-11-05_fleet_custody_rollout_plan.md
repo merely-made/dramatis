@@ -674,6 +674,16 @@ not qualify Windows PowerShell 5's quoting path.
   publisher workflow; the attended release batch on the M4 remains to be
   qualified.
 
+- D11 signing custody: both Developer ID identities produced verified test
+  signatures from the M4's existing login Keychain. Its original Apple
+  Development identity is still available. The two temporary Q-PC logins
+  `djinnh1` and `djinn-signing` and their home directories are gone. The
+  transfer directories were removed on both Macs. This verifies key custody
+  and signing continuity; the one-approval release batch and unattended-signing
+  refusal remain separate qualification steps. Receipts:
+  `testing/dramatis/fleet-policy/mac-receiving/certificate-pinning/m4-release-signing-verified-01.json`
+  and `testing/dramatis/fleet-policy/mac-receiving/certificate-pinning/m4-signing-transfer-cleanup-01.json`.
+
 - 2026-11-16 (D10): Y-PC and R-PC enrolled with empty protected feeds. O-PC
   published the same signed release and installed custodian `0.0.2) on both.
   Both hosts refused the ordinary SSH key and an install replay. O-PC

@@ -1,0 +1,39 @@
+# The watch list: duplicated crates outside the convergence set, and each holder of an
+# older copy with its class. Written by `house duplicates` (eidetic, crates/house);
+# the weekly sweep rewrites it and no hook reads it. Eidetic's convergence plan D4.
+
+[[duplicate]]
+crate = "getrandom"
+copies = ["0.2.17 from crates.io", "0.4.3 from crates.io"]
+holders = [
+  { holds = "0.2.17", holder = "ring 0.17.14", class = "latest" },
+]
+
+[[duplicate]]
+crate = "hashbrown"
+copies = ["0.15.5 from crates.io", "0.17.2 from crates.io"]
+holders = [
+  { holds = "0.15.5", holder = "petgraph 0.8.3", class = "latest" },
+]
+
+[[duplicate]]
+crate = "syn"
+copies = ["2.0.119 from crates.io", "3.0.10 from crates.io"]
+holders = [
+  { holds = "2.0.119", holder = "curve25519-dalek-derive 0.1.1", class = "latest" },
+  { holds = "2.0.119", holder = "jni-macros 0.22.4", class = "latest" },
+  { holds = "2.0.119", holder = "jni-sys-macros 0.4.1", class = "latest" },
+  { holds = "2.0.119", holder = "munge_macro 0.4.7", class = "latest" },
+  { holds = "2.0.119", holder = "tracing-attributes 0.1.31", class = "latest" },
+  { holds = "2.0.119", holder = "windows-implement 0.60.2", class = "still needs it", newer = "0.101.0" },
+  { holds = "2.0.119", holder = "windows-interface 0.59.3", class = "still needs it", newer = "0.101.0" },
+  { holds = "2.0.119", holder = "zerocopy-derive 0.8.66", class = "latest" },
+  { holds = "2.0.119", holder = "zeroize_derive 1.5.0", class = "latest" },
+]
+
+[[duplicate]]
+crate = "windows-sys"
+copies = ["0.52.0 from crates.io", "0.61.2 from crates.io"]
+holders = [
+  { holds = "0.52.0", holder = "ring 0.17.14", class = "latest" },
+]

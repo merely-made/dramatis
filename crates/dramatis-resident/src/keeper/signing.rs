@@ -214,7 +214,7 @@ mod tests {
         };
         assert!(confirm(&host, &ui, SIGNING_APPROVE_ONCE_INTENT, &bytes).is_err());
         assert!(!waiting.is_finished());
-        let request: SigningDecisionIntentV1 = serde_json::from_slice(&bytes).unwrap();
+        let request: SigningDecisionIntentV1 = dramatis::intents::decode_payload(&bytes).unwrap();
         host.deny(request.request_id).unwrap();
         assert!(waiting.await.unwrap().is_err());
     }

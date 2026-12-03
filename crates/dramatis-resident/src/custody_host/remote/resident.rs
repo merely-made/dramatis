@@ -5,34 +5,56 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::*;
+use castellan_client::custody::{CustodyEpoch, ResidentStatus};
+use custody_wire::contract::Status;
+use dramatis::view::VaultProtectionView;
+
+fn epoch(status: &Status) -> Result<CustodyEpoch, CustodyRefusal> {
+    let epoch = CustodyEpoch {
+        instance: status.instance.clone(),
+        generation: status.generation,
+    };
+    epoch.valid().then_some(epoch).ok_or_else(unexpected)
+}
 
 impl ResidentCustody for RemoteHost {
     fn custody_epoch(
         &self,
-    ) -> Result<Option<castellan_client::custody::CustodyEpoch>, CustodyRefusal> {
+    ) -> Result<Option<CustodyEpoch>, CustodyRefusal> {
         let client = self.client()?;
-        // Read authoritative status rather than the local boolean watch. Its
-        // generation remembers transitions even before this caller subscribed.
         match client.call(Operation::Status {}, Duration::from_secs(2)) {
-            Outcome::Success {
-                answer: Answer::Status { status },
-            } => {
-                let epoch = castellan_client::custody::CustodyEpoch {
-                    instance: status.instance,
-                    generation: status.generation,
-                };
-                if epoch.valid() {
-                    Ok(Some(epoch))
-                } else {
-                    Err(unexpected())
-                }
-            },
+            Outcome::Success { answer: Answer::Status { status } } => epoch(&status).map(Some),
             Outcome::Refused { code } => Err(refusal(&code)),
             Outcome::Degraded { .. } | Outcome::Unknown { .. } => {
                 Err(unavailable("status epoch unavailable"))
             },
             _ => Err(unexpected()),
         }
+    }
+
+    fn application_status(
+        &self,
+        wallet_root: Option<&Path>,
+    ) -> Result<ResidentStatus, CustodyRefusal> {
+        // Status contains these facts at one generation. Snapshot also carries
+        // the owner's entire SSH signing history and can exceed a wire frame.
+        let status = self.read_status(Duration::from_secs(2))?;
+        let custody_epoch = Some(epoch(&status)?);
+        let (lock, persona_public_key, wallet_public_key) = if status.locked {
+            (VaultLockView::Locked, None, None)
+        } else {
+            (VaultLockView::Unlocked, status.master_public_key, status.wallet_public_key)
+        };
+        Ok(ResidentStatus {
+            lock,
+            // The independent custodian only opens passphrase-encrypted vaults.
+            protection: VaultProtectionView::Passphrase,
+            profile: status.profile.map(ProfileId),
+            persona_public_key,
+            wallet_public_key,
+            wallet_root: wallet_root.map(Path::to_owned),
+            custody_epoch,
+        })
     }
     fn snapshot(&self) -> std::io::Result<IdentitySurfaceSnapshot> {
         match self.call(Operation::Snapshot {}, NONINTERACTIVE) {

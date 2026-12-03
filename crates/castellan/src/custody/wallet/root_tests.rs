@@ -142,6 +142,26 @@ fn provider_store_holds_a_kek_per_slot() {
 }
 
 #[test]
+fn missing_os_item_does_not_hide_a_working_slot() {
+    let root = temp_data_root("padlock-os-fallback");
+    let store = Arc::new(MemoryOsKek::default());
+    install_os_kek_store(&root, store.clone());
+    ensure_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
+    let seed = load_identity_seed(&root).unwrap().unwrap();
+    let first = &wallet_padlock_slots(&root).unwrap()[0].kid;
+    add_wallet_os_slot(&root, &WalletUnlock::Os).unwrap();
+    store.discard(split_kid(first).1);
+
+    assert_eq!(load_identity_seed(&root).unwrap(), Some(seed));
+    add_wallet_passphrase_slot(&root, &WalletUnlock::Os, "owner phrase").unwrap();
+    assert!(unlock_wallet_with_passphrase(&root, "owner phrase").unwrap());
+    assert_eq!(load_identity_seed(&root).unwrap(), Some(seed));
+    relock_wallet_after_manual_unlock(&root);
+    remove_os_kek_store(&root);
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn prompt_first_run_creates_a_passphrase_padlock() {
     let root = temp_data_root("padlock-prompt-first-run");
     mode(&root, StartupUnlockMode::Prompt);
@@ -217,8 +237,14 @@ fn an_interrupted_replacement_leaves_an_openable_padlock() {
     // A crash inside the house's replace leaves only the moved-aside copy.
     let mut aside = path.file_name().unwrap().to_os_string();
     aside.push(".previous");
-    fs::rename(&path, path.with_file_name(aside)).unwrap();
-    assert!(load_identity_seed(&root).unwrap().is_some());
+    let backup = path.with_file_name(aside);
+    fs::rename(&path, &backup).unwrap();
+    let seed = load_identity_seed(&root).unwrap().unwrap();
+    let error = create_wallet_padlock_with_passphrase(&root, "replacement").unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+    assert!(!path.exists());
+    assert_eq!(fs::read(&backup).unwrap(), before);
+    assert_eq!(load_identity_seed(&root).unwrap(), Some(seed));
     remove_os_kek_store(&root);
     let _ = fs::remove_dir_all(&root);
 }

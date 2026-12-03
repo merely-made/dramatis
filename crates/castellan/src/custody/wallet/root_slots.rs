@@ -13,7 +13,7 @@ use std::path::Path;
 use super::super::padlock_file::{padlock_error, write_padlock};
 use super::super::secrets::io_backend_error;
 use super::{
-    Root, WalletUnlock, existing_padlock, next_pass_kid, open, os_slots, split_kid,
+    Root, WalletUnlock, existing_padlock, next_pass_kid, open, open_os_slot, split_kid,
     wallet_padlock_path,
 };
 use crate::custody::os_kek::{new_slot_id, os_kek_store};
@@ -27,39 +27,24 @@ pub fn wallet_padlock_slots(data_root: &Path) -> io::Result<Vec<SlotInfo>> {
     Ok(existing_padlock(data_root)?.slots())
 }
 
-/// The input that opened the padlock, re-derived for the slot it named.
+/// The input that opened the padlock, including the key for an OS slot.
 fn opened(
     data_root: &Path,
     padlock: &Padlock,
     how: &WalletUnlock<'_>,
 ) -> io::Result<(Root, String, Option<Root>)> {
-    let root = open(data_root, padlock, how)?
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no slot of that kind"))?;
+    let no_slot = || io::Error::new(io::ErrorKind::NotFound, "no slot of that kind");
     match how {
         WalletUnlock::Passphrase(phrase) => {
+            let root = open(data_root, padlock, how)?.ok_or_else(no_slot)?;
             let kid = padlock
                 .opening_kid(&SlotInput::Passphrase(phrase))
                 .map_err(padlock_error)?;
             Ok((root, kid, None))
         },
-        WalletUnlock::Os => {
-            let store = os_kek_store(data_root).ok_or_else(|| io::Error::other("no OS store"))?;
-            for slot in os_slots(padlock, &*store) {
-                let kek = store
-                    .open(split_kid(&slot.kid).1, slot.os_blob.as_deref())
-                    .map_err(io_backend_error)?;
-                if padlock
-                    .opening_kid(&SlotInput::Kek {
-                        kid: &slot.kid,
-                        kek: &kek,
-                    })
-                    .is_ok()
-                {
-                    return Ok((root, slot.kid, Some(kek)));
-                }
-            }
-            Err(io::Error::other("the OS slot did not reopen"))
-        },
+        WalletUnlock::Os => open_os_slot(data_root, padlock)?
+            .map(|(root, kid, kek)| (root, kid, Some(kek)))
+            .ok_or_else(no_slot),
     }
 }
 

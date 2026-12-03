@@ -260,6 +260,7 @@ fn a_store_written_before_totp_only_still_loads_byte_identically() {
         .unwrap();
     let mut seen = Vec::new();
     for item in listed {
+        #[cfg(feature = "cxf")]
         assert_eq!(crate::review::accept_blocked(&item), None);
         let credential = item.credentials[0].id;
         let otp = items.get(item.id, credential).unwrap().unwrap();

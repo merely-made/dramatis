@@ -112,8 +112,41 @@ pub(super) fn os_slots<'a>(
         .filter(move |s| s.kind == SlotKind::Kek && split_kid(&s.kid).0 == store.method())
 }
 
+/// Return the root and the OS slot that actually opened and verified it.
+pub(super) fn open_os_slot(
+    data_root: &Path,
+    padlock: &Padlock,
+) -> io::Result<Option<(Root, String, Root)>> {
+    let Some(store) = os_kek_store(data_root) else {
+        return Ok(None);
+    };
+    let mut last = None;
+    for slot in os_slots(padlock, &*store) {
+        let kek = match store.open(split_kid(&slot.kid).1, slot.os_blob.as_deref()) {
+            Ok(kek) => kek,
+            Err(error) => {
+                last = Some(io_backend_error(error));
+                continue;
+            },
+        };
+        let input = SlotInput::Kek {
+            kid: &slot.kid,
+            kek: &kek,
+        };
+        match padlock.unlock(&input, |root| records_open(data_root, root)) {
+            Ok(root) => return Ok(Some((root, slot.kid, kek))),
+            Err(error) => last = Some(padlock_error(error)),
+        }
+    }
+    last.map_or(Ok(None), Err)
+}
+
 /// Open `padlock` with `how`; `None` when it has no slot of that kind.
-pub(super) fn open(data_root: &Path, padlock: &Padlock, how: &WalletUnlock<'_>) -> io::Result<Option<Root>> {
+pub(super) fn open(
+    data_root: &Path,
+    padlock: &Padlock,
+    how: &WalletUnlock<'_>,
+) -> io::Result<Option<Root>> {
     let verify = |root: &[u8; 32]| records_open(data_root, root);
     match how {
         WalletUnlock::Passphrase(phrase) => {
@@ -123,26 +156,7 @@ pub(super) fn open(data_root: &Path, padlock: &Padlock, how: &WalletUnlock<'_>) 
                 Err(error) => Err(padlock_error(error)),
             }
         },
-        WalletUnlock::Os => {
-            let Some(store) = os_kek_store(data_root) else {
-                return Ok(None);
-            };
-            let mut last = None;
-            for slot in os_slots(padlock, &*store) {
-                let kek = store
-                    .open(split_kid(&slot.kid).1, slot.os_blob.as_deref())
-                    .map_err(io_backend_error)?;
-                let input = SlotInput::Kek {
-                    kid: &slot.kid,
-                    kek: &kek,
-                };
-                match padlock.unlock(&input, verify) {
-                    Ok(root) => return Ok(Some(root)),
-                    Err(error) => last = Some(padlock_error(error)),
-                }
-            }
-            last.map_or(Ok(None), Err)
-        },
+        WalletUnlock::Os => Ok(open_os_slot(data_root, padlock)?.map(|(root, _, _)| root)),
     }
 }
 
@@ -286,11 +300,20 @@ fn create_padlock(
 /// # Errors
 /// A root exists already, or the padlock could not be written.
 pub fn create_wallet_padlock_with_passphrase(data_root: &Path, passphrase: &str) -> io::Result<()> {
-    if wallet_padlock_path(data_root).exists() || identity_auto_unlock_root_path(data_root).exists()
+    let path = wallet_padlock_path(data_root);
+    if path.try_exists()?
+        || read_padlock(&path)?.is_some()
+        || identity_auto_unlock_root_path(data_root).try_exists()?
+        || [
+            identity_seed_path(data_root),
+            local_device_identity_path(data_root),
+        ]
+        .iter()
+        .any(|path| looks_like_sealed_record(path))
     {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
-            "the wallet already has a root",
+            "the wallet already has a root or sealed identity records",
         ));
     }
     let root = random_root()?;

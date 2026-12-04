@@ -76,7 +76,7 @@ mod certificate;
 mod enroll;
 mod epochs;
 mod errors;
-mod migrate;
+mod old_grant;
 mod pairing;
 mod records;
 mod revocation;
@@ -167,7 +167,7 @@ pub use errors::{
     DeviceGrantError, EnrollmentBundleError, PairingCodeError, PairingMaterialError,
     PairingTicketError, WrappedEpochError,
 };
-pub use migrate::{LegacyGrant, legacy_grant_hint, retire_legacy_grant, survey_legacy_grants};
+pub use old_grant::legacy_grant_hint;
 pub use pairing::{
     decode_remote_auth_pairing_ticket, derive_remote_auth_pairing_material,
     encode_remote_auth_pairing_ticket, format_remote_auth_pairing_code,

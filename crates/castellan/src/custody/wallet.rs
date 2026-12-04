@@ -8,9 +8,9 @@
 //! ruling D8): the identity seed and the unlock ladder that opens it, this
 //! host's delegated-device identity, the remote-auth wrapping keys, the
 //! private-epoch bridge, first-launch bootstrap, and the grant flows that sign
-//! or wrap with them (issue, refresh, revoke, enrollment install, legacy
-//! re-issue). pandect keeps the public manifests, the roster, the grant
-//! vocabulary and the file layout these write into.
+//! or wrap with them (issue, refresh, revoke, enrollment install). pandect
+//! keeps the public manifests, the roster, the grant vocabulary and the file
+//! layout these write into.
 
 mod at_rest;
 mod bootstrap;
@@ -18,7 +18,6 @@ mod devices;
 mod enroll;
 mod epochs;
 mod issue;
-mod migrate;
 mod padlock_file;
 mod refresh;
 mod revoke;
@@ -69,7 +68,6 @@ pub use issue::{
     issue_remote_auth_device_grant, issue_remote_auth_device_grant_from_pairing,
     issue_remote_auth_device_grant_from_ticket,
 };
-pub use migrate::reissue_legacy_grant;
 pub use revoke::revoke_remote_auth_device;
 pub use sealer::{epoch_sealer_for_persona, unseal_persona_payload};
 pub use secrets::{

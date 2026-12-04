@@ -356,7 +356,7 @@ Dramatis", over moving the catalog aside by hand and over giving Djinn a new wal
 ### custody D11. The custodian runs under the owner, authorized by the owner (2026-12-04)
 
 O-PC's custodian ran as `NT SERVICE\djinn-custodian`, from the "Defaults" sentence under
-Constraints, which no ruling stood behind. Its cost that night: every install, adoption and
+Constraints, which no ruling stood behind. Its cost that morning: every install, adoption and
 restart needed elevation, and an adopted wallet whose root was sealed by the owner's DPAPI could
 not be opened by the service (Findings, 2026-12-04). Shown this, the owner: **"Have i ever
 accepted the idea of a separate user account for this service? Does any service on any of my
@@ -380,7 +380,7 @@ that authorized the fucking account?"**
 - What this gives up, knowingly: the OS no longer keeps another program in the owner's login from
   the vault's files, which stay encrypted at rest, or from the unlocked custodian's memory.
 
-Two forks, answered the same night:
+Two forks, answered the same morning:
 - How it starts: **"Djinn starts it on demand"**. Djinn launches the custodian when it first needs
   it and reuses a running one, as gpg-agent is started. Nothing is registered with a service
   manager and nothing needs elevation.

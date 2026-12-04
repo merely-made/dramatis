@@ -118,6 +118,9 @@ every client is now a same-user principal. The policy's distinction between "the
 enforced on Linux or Windows, only on macOS by code signature, yet it still forces a human prompt
 on every new generation.
 
+Custody D16 rejects this inference: the custodian runs under the owner, and clients are isolated
+and told apart by the OS's own means. *Inferred:* that leaves Linux, where the policy matches on the UID alone, as the gap.
+
 ## 5. Components
 
 Each section: what it does; the established tool; what is ours alone; whether the recorded reason

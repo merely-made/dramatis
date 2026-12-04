@@ -474,6 +474,33 @@ me to be the guy making a cryptographic protocol."
 
 Links: area custody · refines custody D14 · summary The ssh-agent-lib fork and the ssh-key 0.7 candidate stay until upstream releases on ssh-key 0.7; nothing is ported back to 0.6.
 
+### custody D16. The agent protocol, the address, client authority and remote unlock (2026-12-04)
+
+Put to Mark as five conflicts between D14, earlier rulings and a proposal that the custodian
+serve keys over the ssh-agent protocol (one agent, sign and never release, a key per device).
+- The agent protocol: **"Using an established and standard protocol is the preference."** He
+  rejected the either-or it was put as ("why are you saying this shape of implementation or
+  nothing?") and asked what serving fleet login from it costs. Where the fleet login key lives
+  stays D14's first answer until he rules again.
+- Whom peers address: **"Persona"**. Vault lock ruling 92 applies unchanged: the transport
+  address is the persona's derived key. A key per device with a persona attestation is not taken.
+- Client authority: **"I don't think that 'custodian runs as owner' is correct framing.
+  'Custodian runs under owner,' perhaps. Clients remain subject to distinctions of authority
+  typical of all software. Grant ledgers and whatnot, yes or no, do not necessitate anything
+  pretending to be the user or clients using the same user authority; that's just lazily refusing
+  to isolate processes above the device management layer (the open standards)."** This rejects
+  the standards plan §4's inference that under D11 every client is one same-user principal that
+  cannot be told apart. *Read:* `djinn-custodian/src/policy.rs:93` matches a peer by Unix UID,
+  Windows SID, Windows image path or macOS code signature; Linux has the UID alone.
+- A locked host with nobody at it: **"Just unlock with ssh"**. It is unlocked by logging in over
+  SSH. This settles locked starts and withdrawn remote approval against the standards plan §9's
+  unattended-restart condition. *Read:* the wire has `Operation::Unlock`; `djinn --unlock` reaches
+  it over the app door, which a start still waiting on custody has not built, and a start with no
+  terminal and no native box fails (`dramatis-resident/src/startup_vault.rs:138`).
+- Not ruled: "Sign, never release sounds fine. Drawbacks?" The drawbacks were asked for.
+
+Links: area custody · refines custody D11, custody D14 · summary A standard agent protocol is preferred; peers address the persona; clients are isolated and told apart, not folded into the owner; a locked host is unlocked over SSH.
+
 ## Phases
 
 ### H0. The custodian under the owner's account (custody D11 to D13)

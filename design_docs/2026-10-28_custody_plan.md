@@ -439,6 +439,22 @@ don't need to make work out of nothing"**.
 
 Links: area custody · contradicts custody D3 (its update route), fleet rollout D10 · refines custody D11 · plans H0 · summary No update system and no accounts of our own: established tools used as intended, thin adapters at most; the push route and the separate-account installers are deleted.
 
+### custody D14. Custody against established standards: the eight answers (2026-12-04)
+
+D13 asked that each part of H0 be checked against the established tool that already does its job.
+The assessment is `2026-12-04_custody_standards_plan.md`; Mark answered its eight forks:
+- Fleet SSH: **"Stock OpenSSH agent"**. The OS agent holds the login key; the vault lock no longer
+  gates SSH; our agent and the `ssh-agent-lib` fork go.
+- Certificates: **"Thin adapter"**, writing OpenSSH certificate files.
+- Resident start-up: **"Your unlock is the consent"**; per-operation consent for root signatures.
+- Remote approval: **"Withdraw it"**.
+- Credential manager: **"KeePassXC"**; ours retires.
+- Locked starts: **"Keep locked starts"**.
+- Installed leftovers: **"Remove once access works"**, host by host, shown to Mark first.
+- Custodian: **"D11 shape, no service"**.
+
+Links: area custody · refines custody D11, custody D13 · contradicts custody D1 (remote approval) · plans H0 · summary The fleet SSH key moves to the OS agent, remote approval and our credential manager go, the CA becomes an adapter, unlock is the resident's consent.
+
 ## Phases
 
 ### H0. The custodian under the owner's account (custody D11 to D13)

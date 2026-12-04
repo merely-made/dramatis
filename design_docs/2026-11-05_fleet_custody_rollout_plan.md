@@ -1,6 +1,8 @@
 # Fleet custody rollout
 
-**Status, 2026-11-14: in progress.** O-PC/T-PC have qualified personal receiving
+**Status, 2026-12-04: stopped by custody D11 and D13.** The custodian runs under the owner's account and there is no update system or account of ours: the Luggage push route, the updater enrolment and the Linux and Windows installers this plan's recipes run are deleted (`2026-10-28_custody_plan.md`, custody D13). What follows records what was installed and qualified under the withdrawn design; those installs are still on the machines and are not removed without Mark's word. Nothing here is a recipe to run.
+
+**Status before that, 2026-11-14: in progress.** O-PC/T-PC have qualified personal receiving
 and root-trust setup. S-PC passed local receiving, cold reopen, outbound SSH and
 one live consent from O-PC over SSH. R-PC passed fresh receiving and O-PC consent
 pin readback. Y-PC passed the same on Fedora/GNOME under SELinux
@@ -315,6 +317,14 @@ not qualify Windows PowerShell 5's quoting path.
   work": the native macOS consent dialog and the envelope are built first, as
   separate Dramatis work, and Q-PC and the M4 are received afterwards.
   Links: area platform · plans F2 · summary Mac receiving waits for consent and envelope
+
+- **fleet_custody_rollout D12 (2026-12-04).** Mark: "we are not doing this weird
+  bespoke approach. We are going to rely upon established standards as intended for
+  these simple tasks, not overengineer replacement implementations." The rollout's
+  update route (D10's signed publish and install through Luggage's restricted
+  account) and its separate-account installs are withdrawn; the scripts are deleted
+  (custody D13). Outcome: contradicts D10.
+  Links: area platform · contradicts fleet_custody_rollout D10 · draws on custody D11, custody D13 · summary The rollout's push route and separate-account installs are withdrawn; established tools used as intended.
 
 ## Findings
 
@@ -854,3 +864,5 @@ not qualify Windows PowerShell 5's quoting path.
   rewritten `install-macos.sh` and `build-macos.sh`. Source and synthetic tests pass; no
   native Keychain or dialog run yet. F2's signed receiving, adoption and consent runs
   follow on the M4 (Q-PC the same way); their steps and receipts are in the receipt file.
+- 2026-12-04 (D12): stopped. The push route and the Linux and Windows installers are
+  deleted from the repository; no fleet machine was changed.

@@ -54,7 +54,8 @@ is tracked in the repository plan and Mere's workspace hygiene plan.
 
 ## Active documents
 
-- [custody_plan](2026-10-28_custody_plan.md): custody isolation, vault lock,
+- [custody_plan](2026-10-28_custody_plan.md): **2026-12-04: the custodian runs under the owner (D11); no update
+  system or account of ours, established standards used as intended (D13); H0 unbuilt.** Custody isolation, vault lock,
   tested absolute unlock expiry, fleet-wide one-week policy and the portable
   root/device approval, durable enrollment, consent execution and the public
   SSH route and O-PC/T-PC root-trust receiving (VL-U; live consent/P2P/UI/opening gates open), production
@@ -73,7 +74,8 @@ is tracked in the repository plan and Mere's workspace hygiene plan.
   [Receipts](archive_docs/receipts/2026-10-11_dramatis_app_plan_receipts.md); earlier ones stay in Mere.
 - [castellan_custodian_integration](2026-10-22_castellan_custodian_integration.md):
   signed macOS native receiving design and evidence boundaries.
-- [fleet_custody_rollout](2026-11-05_fleet_custody_rollout_plan.md): remaining-six
+- [fleet_custody_rollout](2026-11-05_fleet_custody_rollout_plan.md): **stopped 2026-12-04 (custody D11, D13); a
+  record of what was installed, not a recipe.** Remaining-six
   personal deployment continuation of custody D3/D4; Linux synthetic gates pass,
   while first installs/adoption, signed macOS receiving and live consent remain open.
   [Receipts](archive_docs/receipts/2026-11-05_fleet_custody_rollout_plan_receipts.md).

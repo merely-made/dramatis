@@ -385,7 +385,7 @@ Two forks, answered the same day:
   it and reuses a running one, as gpg-agent is started. Nothing is registered with a service
   manager and nothing needs elevation.
 - The fleet updater's own accounts (`_djinnupdates` and its Linux counterpart): **"Yes, remove
-  them"**. An update arrives under the owner's account and replaces the binary in the owner's profile.
+  them"**. How an update arrives is custody D13: not by a system of ours.
 
 The fleet rollout plan's D11 follow-up had already recorded the same answer for login accounts
 ("the separate login used in that test is not a product requirement") without carrying it to the
@@ -405,34 +405,64 @@ D9 asked that step two come back as a design. The owner's answers to its forks:
 
 Links: area custody · refines custody D9 · plans H2 · summary Every vault.json moves under a padlock, the old file goes once the new one is proven, and muniment migrates redb-2 stores.
 
+### custody D13. No update system and no accounts of our own; established standards, used as intended (2026-12-04)
+
+After D11 the work turned to a replacement update route (an owner-account receiver, then a
+pulled signed feed). The owner stopped it: **"we don't have to build all of this fucking
+piping"**, **"You're just grinding on a vertical for no reason"**, **"I don't think anybody
+should be making hidden accounts"**, **"It's like trying to build a postal service to deliver a
+package"**, **"I am one guy. I don't need to make a fucking fleet enterprise management
+layer"**. And, on the docs: **"we are not doing this weird bespoke approach. We are going to
+rely upon established standards as intended for these simple tasks, not overengineer replacement
+implementations. Plenty of other things to do, just trying to follow the standards, such that we
+don't need to make work out of nothing"**.
+
+- Dramatis carries no update route. A crate of ours in this territory is **"basically an
+  adapter"** over an existing tool. A generic layer of our own is justified only where it spans
+  several open protocols, as Murm does over p2panda and its carriers.
+- No account, key, sudoers rule or sshd configuration is made for updates or for a service.
+- Deleted from this repository on 2026-12-04, after the tag `save-2026-12-04`: the upgrade
+  adapters (`upgrade-linux.py`, `upgrade-macos.py`), the updater enrolment, redirect and
+  replacement scripts for Linux and macOS with their tests, the fleet sign, send and operator
+  scripts, the Windows policy-update and restore scripts, and the two installers that create a
+  separate account (`install-linux.sh` with its system units and polkit action,
+  `install-windows.ps1`). `install-macos.sh` stays: it installs into the owner's own login.
+  Luggage itself is deleted from Eidetic (`eidetic:fleet-facts D7`) and the resident's upgrade
+  crate from Graphshell (`graphshell:long-runs D90`).
+- Not ruled: which tool carries an update. The owner asked for updates over Reticulum on the
+  local mesh, pulled from a git source, and named places to look, none chosen: `rngit` and
+  `rnsh`, and how MeshChatX, iroh, I2P, Yggdrasil and Tor projects do it.
+- Not done by this ruling: removing what is already installed on fleet machines (the
+  `djinn-updates` and `_djinnupdates` accounts, their receivers, sudoers and sshd drop-ins, the
+  `djinn-custodian-USER` accounts and units, O-PC's `NT SERVICE\djinn-custodian`). The owner's
+  word comes first.
+
+Links: area custody · contradicts custody D3 (its update route), fleet rollout D10 · refines custody D11 · plans H0 · summary No update system and no accounts of our own: established tools used as intended, thin adapters at most; the push route and the separate-account installers are deleted.
+
 ## Phases
 
-### H0. The custodian under the owner's account (custody D11, D12)
-Replaces the service-account half of H1 and carries D9's step two.
-- State and binary in the owner's profile: `%LOCALAPPDATA%\Merely\djinn-custodian` on Windows,
-  `$XDG_STATE_HOME/djinn-custodian` on Linux, `~/Library/Application Support/Merely/djinn-custodian`
-  on macOS. The config, the client file and the state directory are the owner's files.
-- Djinn finds the custodian's files there, starts it when none answers, and expects the pipe's or
-  socket's server to be a process under the owner's account. The root-ownership check on the client file goes.
-- Removed: the SCM service and its dispatcher, the systemd system units, the service SID and
-  dedicated UID in the installers, the updater accounts and their enrolment scripts, the Windows
-  logon task for the consent helper where the custodian can ask the owner itself.
-- Step two: a vault is `vault.json` (format v3) plus a padlock; the vault's key is derived from
-  the padlock's root; one passphrase slot opens wallet and vault; an explicit migration re-seals
-  a v2 vault and removes it once the v3 file reopens to the same master.
-- A move command carries an installed service-account custodian's state into the owner's
-  profile and removes the service, once, per machine.
-- muniment (Eidetic) upgrades a redb-2 store on open.
-- Done when: on O-PC the custodian runs under the owner's account with no service installed, nothing in the
-  install, adopt or update path asks for elevation, one passphrase opens the vault and the
-  adopted wallet, Signalman's station opens on COM7, and `remote-approval.redb` opens under the
-  current muniment; the Linux and macOS installs pass the same on a fleet host each; no
-  `djinn-custodian-USER`, `NT SERVICE\djinn-custodian` or `_djinnupdates` remains on a fleet
-  machine; the docs below say so.
-- Needs: Eidetic (muniment), Graphshell's resident (it starts the custodian), a fleet host per OS.
-- Rulings: custody D9, D11, D12
-- Docs that still describe the separate account until this lands: Constraints "Defaults", H1,
-  the custodian README, the fleet rollout plan's protected recipe.
+### H0. The custodian under the owner's account (custody D11 to D13)
+Not built. The Rust still has the separate-account shape (`djinn-custodian/src/platform/windows.rs`
+runs under the SCM, `platform/linux.rs` expects systemd's sockets, `dramatis-resident/src/custodian.rs`
+wants a client file the owner cannot write), and its Linux and Windows installers are deleted (D13),
+so today only macOS has an install path. A first cut of the owner-account custodian was written on
+2026-12-04 and set aside unapplied when the work was stopped:
+`Code/testing/dramatis/2026-12-04_custodian_under_owner_parked.patch`. It is not a plan of record.
+- What D11 and D12 settle: the custodian is a process under the owner's account, started by Djinn
+  on demand, its state in the owner's profile, nothing elevated; every `vault.json` moves under a
+  padlock; the old file goes once the new one is proven; muniment migrates a redb-2 store.
+- What D13 adds: before anything here is built, each part is checked against the established
+  tool or standard that already does that job (an agent started on demand under the user, as
+  ssh-agent and gpg-agent are; the OS's own per-user secret store), and ours is the adapter. This
+  phase has not had that assessment. No update or move machinery is designed here.
+- Done when: on O-PC the custodian runs under the owner's account with no service installed,
+  nothing in install or adopt asks for elevation, one passphrase opens the vault and the adopted
+  wallet, Signalman's station opens on COM7, and `remote-approval.redb` opens under the current
+  muniment; Linux and macOS pass the same on a fleet host each; the docs say so.
+- Needs: the assessment above; Eidetic (muniment); Graphshell's resident (it starts the custodian).
+- Rulings: custody D9, D11, D12, D13
+- Docs that still describe the separate account: Constraints "Defaults", H1, the fleet rollout
+  plan's recipes. The custodian README marks its own.
 
 ### H1. Enforced custody boundary and adversarial vertical slice
 The portable custodian and its contract are on main with the H1 negative controls in CI-runnable tests; the macOS synthetic
@@ -748,6 +778,13 @@ SS8 parked the plan.
 
 ## Open questions
 
+- custody D13: which established tool carries an update to an installed custodian and resident,
+  and what thin adapter it needs. Unassessed; `rngit` on Windows and its fit with the Rust
+  Reticulum stack are unverified.
+- custody D13: what is still installed on fleet machines from the withdrawn design (updater
+  accounts, receivers, sudoers and sshd drop-ins, service accounts and units) and when it goes.
+- H0: O-PC's custodian still runs as `NT SERVICE\djinn-custodian` on the 2026-11-04 build and
+  cannot open the adopted wallet, so Signalman's station does not open there.
 - VL-U: which existing native storage backends can accept remote approval, and
   which require an additional protected opening method? How should an
   authenticated remote work session affect the configurable idle timer?
@@ -901,3 +938,7 @@ SS8 parked the plan.
   Steam Guard generation and our HMAC and truncation code are gone, their stored items kept.
 - 2026-12-04: custody D10: `adopt --data-from` carries a wallet into a root that holds only a catalog, and the reverse; a held
   catalog is no longer read as a finished adoption (Findings). Source and synthetic tests only; O-PC's custodian is not rebuilt.
+- 2026-12-04: custody D11, D12 and D13 recorded. Deleted under D13: the push route (upgrade adapters,
+  updater enrolment, fleet sign, send and operator scripts), the Windows policy-update and restore
+  scripts, and the Linux and Windows installers with the system units. Nothing was built or run for
+  it; no fleet machine was changed. H0 is unbuilt.

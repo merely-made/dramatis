@@ -353,7 +353,86 @@ Dramatis", over moving the catalog aside by hand and over giving Djinn a new wal
 - What the root held before is not compared with the source, cleared on a restart or a failed
   seal, or counted among the adopted files.
 
+### custody D11. The custodian runs under the owner, authorized by the owner (2026-12-04)
+
+O-PC's custodian ran as `NT SERVICE\djinn-custodian`, from the "Defaults" sentence under
+Constraints, which no ruling stood behind. Its cost that night: every install, adoption and
+restart needed elevation, and an adopted wallet whose root was sealed by the owner's DPAPI could
+not be opened by the service (Findings, 2026-12-04). Shown this, the owner: **"Have i ever
+accepted the idea of a separate user account for this service? Does any service on any of my
+computers do that?"**, **"I've told you not to do this multiple times"**, and **"Think about any
+other service like this. Would they have their own account running? Or would they run as the user
+that authorized the fucking account?"**
+
+- On every OS the custodian is a process under the account of the user who owns the vault, as
+  ssh-agent, gpg-agent and a password manager's agent are. No dedicated UID, virtual service
+  account or system service.
+- The wording is the model. The owner, correcting "runs as the user": **"That is not the authority
+  model in any OS. The authority model is under the user. You are not running as the user. You're
+  not sufficing for the user. You do not have the user's authority. You're running under the user,
+  authorized by the user."** The custodian holds what the owner has authorized (an unlock, a
+  grant, a consent) and nothing by virtue of the account it sits in.
+- Its state lives in the owner's profile, under the owner's own file permissions. Installing,
+  adopting and restarting need no elevation.
+- The OS slot of the padlock is the owner's own store (user-scope DPAPI, the login Keychain, the
+  session's Secret Service). D8's "service-account key later" has no account left to serve.
+- Worker confinement (the other half of "Two separate enforcement controls") is unchanged.
+- What this gives up, knowingly: the OS no longer keeps another program in the owner's login from
+  the vault's files, which stay encrypted at rest, or from the unlocked custodian's memory.
+
+Two forks, answered the same night:
+- How it starts: **"Djinn starts it on demand"**. Djinn launches the custodian when it first needs
+  it and reuses a running one, as gpg-agent is started. Nothing is registered with a service
+  manager and nothing needs elevation.
+- The fleet updater's own accounts (`_djinnupdates` and its Linux counterpart): **"Yes, remove
+  them"**. An update arrives under the owner's account and replaces the binary in the owner's profile.
+
+The fleet rollout plan's D11 follow-up had already recorded the same answer for login accounts
+("the separate login used in that test is not a product requirement") without carrying it to the
+custodian's service account.
+
+Links: area custody · contradicts the Constraints "Defaults" (service accounts), custody D8 OP 11 · refines fleet rollout D11 · plans H1, H2 · summary The custodian runs under the owner's account on every OS, with the authority the owner gives it; no separate account.
+
+### custody D12. Step two's answers (2026-12-04)
+
+D9 asked that step two come back as a design. The owner's answers to its forks:
+- Which vaults move: **"Every vault.json"**. A vault is `vault.json` plus a padlock file; format
+  v2 is read only by the migration and by `adopt --from`.
+- The old v2 file after migration: **"Remove once proven"**, that is once the new file is
+  written, synced and reopened to the same master key.
+- A store written by redb 2 (`remote-approval.redb` under an installed custodian): **"Teach
+  muniment to migrate"**, in Eidetic.
+
+Links: area custody · refines custody D9 · plans H2 · summary Every vault.json moves under a padlock, the old file goes once the new one is proven, and muniment migrates redb-2 stores.
+
 ## Phases
+
+### H0. The custodian under the owner's account (custody D11, D12)
+Replaces the service-account half of H1 and carries D9's step two.
+- State and binary in the owner's profile: `%LOCALAPPDATA%\Merely\djinn-custodian` on Windows,
+  `$XDG_STATE_HOME/djinn-custodian` on Linux, `~/Library/Application Support/Merely/djinn-custodian`
+  on macOS. The config, the client file and the state directory are the owner's files.
+- Djinn finds the custodian's files there, starts it when none answers, and expects the pipe's or
+  socket's server to be a process under the owner's account. The root-ownership check on the client file goes.
+- Removed: the SCM service and its dispatcher, the systemd system units, the service SID and
+  dedicated UID in the installers, the updater accounts and their enrolment scripts, the Windows
+  logon task for the consent helper where the custodian can ask the owner itself.
+- Step two: a vault is `vault.json` (format v3) plus a padlock; the vault's key is derived from
+  the padlock's root; one passphrase slot opens wallet and vault; an explicit migration re-seals
+  a v2 vault and removes it once the v3 file reopens to the same master.
+- A move command carries an installed service-account custodian's state into the owner's
+  profile and removes the service, once, per machine.
+- muniment (Eidetic) upgrades a redb-2 store on open.
+- Done when: on O-PC the custodian runs under the owner's account with no service installed, nothing in the
+  install, adopt or update path asks for elevation, one passphrase opens the vault and the
+  adopted wallet, Signalman's station opens on COM7, and `remote-approval.redb` opens under the
+  current muniment; the Linux and macOS installs pass the same on a fleet host each; no
+  `djinn-custodian-USER`, `NT SERVICE\djinn-custodian` or `_djinnupdates` remains on a fleet
+  machine; the docs below say so.
+- Needs: Eidetic (muniment), Graphshell's resident (it starts the custodian), a fleet host per OS.
+- Rulings: custody D9, D11, D12
+- Docs that still describe the separate account until this lands: Constraints "Defaults", H1,
+  the custodian README, the fleet rollout plan's protected recipe.
 
 ### H1. Enforced custody boundary and adversarial vertical slice
 The portable custodian and its contract are on main with the H1 negative controls in CI-runnable tests; the macOS synthetic
@@ -757,6 +836,19 @@ SS8 parked the plan.
   (`src/wallet/adopt.rs`, `adopt_sealed.rs`, `src/tests/adopt_beside_tests.rs`). Not shown: the
   rebuilt custodian adopting on O-PC, and whether the service opens a wallet whose root is the
   owner's `vault-root.auto.json` before `wallet-root --action migrate`.
+
+- 2026-12-04, the separate account. O-PC's installed custodian (2026-11-04 build) took the
+  adopted wallet's eleven files and reported no wallet key once unlocked: the wallet's root is
+  `vault-root.auto.json`, sealed by the owner's DPAPI, and the service runs as
+  `NT SERVICE\djinn-custodian`. Read from `host.rs` `wallet_public_key` and castellan's
+  `os_kek.rs`; the failure itself was seen only as Signalman's "the wallet is Locked or absent".
+  `wallet-root --action migrate` would not have helped: its OS slot is DPAPI under whoever runs
+  it. The account traces to the "Defaults" sentence, carried from Mere's hardening plan of
+  2026-10-21 with the installer (`b4bce8b`); no ruling stood behind it (custody D11).
+- 2026-12-04, redb. A custodian built from `13ba873` stopped at `start: remote-store-open`. The
+  installed build links redb 2.6.3 and muniment 0.2.1; a fresh resolve gives redb 4.6.0 and
+  muniment 0.3.0, which refuses redb-2 files. Versions read from the two executables' strings;
+  the file itself was not read.
 
 ## Progress
 

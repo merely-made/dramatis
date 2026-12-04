@@ -27,7 +27,8 @@ use std::sync::Arc;
 use dramatis::authentication::PassphraseChangeFailureV1;
 use dramatis::intents::{CreateProfileIntentV1, ImportSshKeyNativeIntentV1, SwitchProfileIntentV1};
 use castellan_client::custody::{
-    CustodyRefusal, EpochKeyRequest, KeySource, ReleasedEpochKey, ReleasedKey, StationGrantRequest,
+    CustodyRefusal, EpochKeyRequest, KeySource, ReleasedEpochKey, ReleasedKey, ResidentStatus,
+    StationGrantRequest,
 };
 use castellan_client::custody_payload::{PayloadRequest, PayloadResult};
 use dramatis::view::{IdentitySurfaceSnapshot, VaultLockView};
@@ -100,6 +101,37 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     }
     /// The public identity read model, answerable while locked.
     fn snapshot(&self) -> std::io::Result<IdentitySurfaceSnapshot>;
+    /// Public identity for an application opening a custody session.
+    fn application_status(
+        &self,
+        wallet_root: Option<&Path>,
+    ) -> Result<ResidentStatus, CustodyRefusal> {
+        let custody_epoch = self.custody_epoch()?;
+        let snapshot = self.snapshot().map_err(|error| CustodyRefusal::Failed {
+            reason: error.to_string(),
+        })?;
+        let unlocked = snapshot.vault.lock == VaultLockView::Unlocked;
+        let status = ResidentStatus {
+            lock: snapshot.vault.lock,
+            protection: snapshot.vault.protection,
+            profile: snapshot.profiles.into_iter().find(|profile| profile.selected)
+                .map(|profile| ProfileId(profile.id)),
+            persona_public_key: unlocked.then(|| self.master_public_key().to_bytes()),
+            wallet_public_key: if unlocked {
+                self.root_public_key(KeySource::Wallet, None).ok()
+            } else {
+                None
+            },
+            wallet_root: wallet_root.map(Path::to_owned),
+            custody_epoch,
+        };
+        if self.custody_epoch()? != status.custody_epoch {
+            return Err(CustodyRefusal::Refused {
+                reason: "custody changed during status observation".into(),
+            });
+        }
+        Ok(status)
+    }
     fn is_locked(&self) -> bool;
     /// The lock as observers see it (a UI, the status route).
     fn lock_state(&self) -> tokio::sync::watch::Receiver<VaultLockView>;

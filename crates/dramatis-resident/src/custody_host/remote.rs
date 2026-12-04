@@ -165,11 +165,16 @@ impl RemoteHost {
         }
     }
 
-    /// Re-read public status: lock, profile and master.
-    fn refresh(&self) -> Result<(), CustodyRefusal> {
-        let Answer::Status { status } = self.call(Operation::Status {}, NONINTERACTIVE)? else {
+    fn read_status(&self, deadline: Duration) -> Result<custody_wire::contract::Status, CustodyRefusal> {
+        let Answer::Status { status } = self.call(Operation::Status {}, deadline)? else {
             return Err(unexpected());
         };
+        Ok(status)
+    }
+
+    /// Re-read public status: lock, profile and master.
+    fn refresh(&self) -> Result<(), CustodyRefusal> {
+        let status = self.read_status(NONINTERACTIVE)?;
         let mut state = lock(&self.state);
         state.locked = status.locked;
         if let Some(master) = status.master_public_key {

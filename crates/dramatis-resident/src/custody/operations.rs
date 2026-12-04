@@ -128,33 +128,7 @@ pub(super) fn unlocked(keeper: &Keeper) -> Result<(), CustodyRefusal> {
 }
 
 pub(super) fn status(keeper: &Keeper) -> Result<ResidentStatus, CustodyRefusal> {
-    let custody_epoch = keeper.host().custody_epoch()?;
-    let snapshot = keeper.snapshot().map_err(failed)?;
-    let lock = snapshot.vault.lock;
-    let profile = snapshot
-        .profiles
-        .iter()
-        .find(|profile| profile.selected)
-        .map(|profile| ProfileId(profile.id.clone()));
-    let (persona_public_key, wallet_public_key) = match lock {
-        VaultLockView::Locked => (None, None),
-        VaultLockView::Unlocked => (
-            Some(keeper.master_public_key().to_bytes()),
-            keeper.host().root_public_key(KeySource::Wallet, None).ok(),
-        ),
-    };
-    if keeper.host().custody_epoch()? != custody_epoch {
-        return Err(refused("custody changed during status observation"));
-    }
-    Ok(ResidentStatus {
-        lock,
-        protection: snapshot.vault.protection,
-        profile,
-        persona_public_key,
-        wallet_public_key,
-        wallet_root: keeper.wallet_root().map(Into::into),
-        custody_epoch,
-    })
+    keeper.host().application_status(keeper.wallet_root())
 }
 
 /// The roster from the keeper's public view, which it keeps while Locked

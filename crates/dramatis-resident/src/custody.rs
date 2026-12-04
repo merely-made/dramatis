@@ -31,7 +31,6 @@ use castellan_client::custody::{
 };
 use dramatis::intents::{CreateProfileIntentV1, SwitchProfileIntentV1};
 use dramatis::roster::{Roster, RosterEntry};
-use dramatis::view::VaultLockView;
 use ostiary::app_admission::AppId;
 use ostiary::declaration::{AppAuthority, SaltPattern};
 use personae::ProfileId;

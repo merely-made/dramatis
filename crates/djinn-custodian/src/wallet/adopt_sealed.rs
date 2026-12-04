@@ -33,7 +33,7 @@ use castellan::custody::wallet::{
 use sporran::wallet_store::identity_auto_unlock_root_path;
 use zeroize::Zeroizing;
 
-use super::adopt::{Adopted, adopt_files, carry_files, prune, wallet_files};
+use super::adopt::{Adopted, Kind, adopt_files, already, carry_files, held_of, kind, prune, wallet_files};
 
 /// The flag a store-less custodian needs, named in its refusal.
 pub const PASSPHRASE_FLAG: &str = "--passphrase stdin";
@@ -100,13 +100,16 @@ pub fn adopt_wallet(
         .map(|path| fs::read(&path).map(|bytes| (relative(source, &path), Zeroizing::new(bytes))))
         .collect::<io::Result<_>>()
         .map_err(described)?;
-    if wallet_files(source).map_err(described)?.is_empty() {
+    let brought = wallet_files(source).map_err(described)?;
+    if brought.is_empty() {
         return Err(format!(
             "no wallet or credential catalog under {}",
             source.display()
         ));
     }
-    let has_dest_files = !wallet_files(dest).map_err(described)?.is_empty();
+    // Only what `dest` holds of a kind being brought can be this adoption's
+    // or stand in its way; a catalog beside an adopted wallet is neither.
+    let has_dest_files = !held_of(dest, &brought).map_err(described)?.is_empty();
     if raw.is_empty() && !has_dest_files {
         return adopt_files(source, dest);
     }
@@ -135,14 +138,14 @@ pub fn adopt_wallet(
                 .into(),
         );
     }
-    let prior = prior_state(source, dest, &opener)?;
+    let prior = prior_state(source, dest, &opener, &brought)?;
     if prior == Prior::Restart {
-        clear(dest)?;
+        clear(dest, &brought)?;
     }
     if prior != Prior::Finish {
         carry_files(source, dest)?;
         if let Err(reason) = seal(dest, &opener, &raw) {
-            clear(dest)?;
+            clear(dest, &brought)?;
             return Err(format!(
                 "the wallet was not adopted: {reason}; {} is untouched",
                 source.display()
@@ -185,16 +188,22 @@ fn seal(
     .map_err(described)
 }
 
-/// Classify what `dest` already holds. Every file must be a copy of the
-/// source's, a sealed form of one of its raw secrets, the padlock, or a staged
-/// copy; anything else is another wallet and the adoption is refused.
-fn prior_state(source: &Path, dest: &Path, opener: &Opener<'_>) -> Result<Prior, String> {
-    let held = wallet_files(dest).map_err(described)?;
+/// Classify what `dest` already holds of the kinds `brought`. Every such file
+/// must be a copy of the source's, a sealed form of one of its raw secrets,
+/// the padlock, or a staged copy; anything else is another wallet or catalog
+/// and the adoption is refused. What `dest` holds of a kind not brought is
+/// not this adoption's and is not looked at.
+fn prior_state(
+    source: &Path,
+    dest: &Path,
+    opener: &Opener<'_>,
+    brought: &[PathBuf],
+) -> Result<Prior, String> {
+    let held = held_of(dest, brought).map_err(described)?;
     if held.is_empty() {
         return Ok(Prior::Fresh);
     }
-    let refused =
-        || "the custodian's data root already holds a wallet or credential catalog".to_string();
+    let refused = || already(&held);
     let (mut sealed, mut retired) = (Vec::new(), false);
     for rel in &held {
         let staged = rel.extension().is_some_and(|e| e == "adopting");
@@ -210,6 +219,12 @@ fn prior_state(source: &Path, dest: &Path, opener: &Opener<'_>) -> Result<Prior,
             Err(error) if error.kind() == io::ErrorKind::NotFound => retired = true,
             Err(error) => return Err(error.to_string()),
         }
+    }
+    // A file here that the source lacks is one the source retired only if
+    // this root is the source's whole copy. Where the source still has a
+    // file this root lacks, what is held is not its copy at all.
+    if retired && brought.iter().any(|rel| !dest.join(rel).exists()) {
+        return Err(refused());
     }
     if !sealed.is_empty() {
         let unlock = opener.unlock().ok_or_else(refused)?;
@@ -270,11 +285,13 @@ fn retire(
     Ok(left)
 }
 
-/// Remove every wallet file from the custodian's root, staged copies
-/// included (copies of a source that is still whole).
-fn clear(dest: &Path) -> Result<(), String> {
-    let mut held = wallet_files(dest).map_err(described)?;
-    if let Ok(personas) = fs::read_dir(dest.join(sporran::PERSONAS_DIR)) {
+/// Remove from the custodian's root every file of the kinds `brought`,
+/// staged copies included (copies of a source that is still whole). A kind
+/// not brought was there before and stays.
+fn clear(dest: &Path, brought: &[PathBuf]) -> Result<(), String> {
+    let mut held = held_of(dest, brought).map_err(described)?;
+    let wallet = brought.iter().any(|file| kind(file) == Kind::Wallet);
+    if wallet && let Ok(personas) = fs::read_dir(dest.join(sporran::PERSONAS_DIR)) {
         for persona in personas.flatten() {
             for staged in fs::read_dir(persona.path()).into_iter().flatten().flatten() {
                 if staged.path().extension().is_some_and(|e| e == "adopting") {

@@ -66,6 +66,34 @@ pub fn wallet_files(root: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(files)
 }
 
+/// The two things an adoption carries. They share no path, so a root that
+/// holds one may take the other; a root never takes a second of either.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Kind {
+    Wallet,
+    Catalog,
+}
+
+pub(super) fn kind(relative: &Path) -> Kind {
+    if relative.starts_with(CATALOG_DIR) { Kind::Catalog } else { Kind::Wallet }
+}
+
+/// The files `root` holds of a kind `brought` also holds: what an adoption
+/// of `brought` would collide with, or an earlier run of it left.
+pub(super) fn held_of(root: &Path, brought: &[PathBuf]) -> io::Result<Vec<PathBuf>> {
+    let held = wallet_files(root)?;
+    Ok(held.into_iter().filter(|held| brought.iter().any(|file| kind(file) == kind(held))).collect())
+}
+
+/// The refusal for a root that already holds what is being brought.
+pub(super) fn already(held: &[PathBuf]) -> String {
+    let what = match held.first().map(|file| kind(file)) {
+        Some(Kind::Catalog) => "credential catalog",
+        _ => "wallet",
+    };
+    format!("the custodian's data root already holds a {what}")
+}
+
 fn irregular(relative: &Path) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, format!("{} is not a regular file", relative.display()))
 }
@@ -108,7 +136,8 @@ pub fn adopt_files(source: &Path, dest: &Path) -> Result<Adopted, String> {
 /// The carrying half of [`adopt_files`]: copy, then prove the copy.
 ///
 /// Refused, with nothing changed, when `source` holds neither wallet nor
-/// catalog, when `dest` already holds either, or when the two overlap. If
+/// catalog, when `dest` already holds one that `source` brings, or when the
+/// two overlap. What `dest` holds of the other kind is left as it is. If
 /// the copy differs from the source in any byte, holds another seed file, or
 /// opens to another persona index, roster or manifest, it is removed again. The source is
 /// only read.
@@ -118,8 +147,9 @@ pub fn carry_files(source: &Path, dest: &Path) -> Result<Vec<PathBuf>, String> {
     if files.is_empty() {
         return Err(format!("no wallet or credential catalog under {}", source.display()));
     }
-    if !wallet_files(dest).map_err(described)?.is_empty() {
-        return Err("the custodian's data root already holds a wallet or credential catalog".into());
+    let held = held_of(dest, &files).map_err(described)?;
+    if !held.is_empty() {
+        return Err(already(&held));
     }
     let (from, to) = (resolved(source).map_err(described)?, resolved(dest).map_err(described)?);
     if from.starts_with(&to) || to.starts_with(&from) {
@@ -127,7 +157,10 @@ pub fn carry_files(source: &Path, dest: &Path) -> Result<Vec<PathBuf>, String> {
     }
     fs::create_dir_all(dest).map_err(described)?;
     let mut written = Vec::new();
-    let carried = copy_all(&files, source, dest, &mut written).and_then(|()| same_wallet(source, dest));
+    // A catalog carried alone is proved by its bytes; the wallet beside it in
+    // `dest` is not the source's and is not compared.
+    let brings_wallet = files.iter().any(|file| kind(file) == Kind::Wallet);
+    let carried = copy_all(&files, source, dest, &mut written).and_then(|()| if brings_wallet { same_wallet(source, dest) } else { Ok(()) });
     if let Err(reason) = carried {
         for path in &written {
             let _ = fs::remove_file(path);

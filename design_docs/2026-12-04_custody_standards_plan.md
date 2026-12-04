@@ -429,7 +429,8 @@ Asked as two card rounds with the evidence in sections 4 to 7; answers in Mark's
 - **A. The fleet SSH login key: "Stock OpenSSH agent (Recommended)".** The OS's own agent holds
   it (Windows OpenSSH Authentication Agent, ssh-agent or gcr-ssh-agent on Linux, the macOS
   agent), unlocked by the OS login. The persona vault lock no longer gates SSH. Our agent and
-  the `mark-ik/ssh-agent-lib` fork go.
+  the `mark-ik/ssh-agent-lib` fork go. Custody D15 refines this: the fork waits for upstream's
+  release on `ssh-key` 0.7 and is not retired ahead of it.
 - **B. Certificates: "Thin adapter (Recommended)".** Personae's CA stays as a small adapter that
   writes OpenSSH certificate files for `ssh-add` and `TrustedUserCAKeys`; host certificates and
   revocation-list deploy are finished with OpenSSH's own directives. step-ca was explained

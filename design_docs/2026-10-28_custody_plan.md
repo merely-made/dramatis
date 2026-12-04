@@ -455,6 +455,25 @@ The assessment is `2026-12-04_custody_standards_plan.md`; Mark answered its eigh
 
 Links: area custody · refines custody D11, custody D13 · contradicts custody D1 (remote approval) · plans H0 · summary The fleet SSH key moves to the OS agent, remote approval and our credential manager go, the CA becomes an adapter, unlock is the resident's consent.
 
+### custody D15. The ssh-agent-lib fork waits for upstream's release (2026-12-04)
+
+D14's first answer said the fork goes with our agent. Asked whether `ssh-key` should return to
+stable 0.6, which would retire the fork and the release candidate at once, Mark: **"Wait on the
+fork until the release."** His aim, stated just before: "I don't mind using SSH agent live. I just
+don't want to own a fork of cryptographic and security sensitive code ... There's no reason for
+me to be the guy making a cryptographic protocol."
+- `ssh-key` stays on the 0.7 candidate; nothing is ported back to 0.6.
+- `mark-ik/ssh-agent-lib` stays as it is, patch-only, and retires on its own `FORK.md`'s
+  condition: upstream releasing ssh-agent-lib on `ssh-key` 0.7. It is not retired or replaced
+  ahead of that.
+- *Measured:* the fork differs from upstream `v0.6.0` in 12 files; the source change is about 12
+  lines in `src/proto/privatekey.rs` and `src/proto/extension/message.rs`, the rest tests,
+  examples and the lockfile. It holds no protocol, key-handling or encoding logic of ours.
+- *My reading, to be judged:* the fork stops being a reason for or against D14's first answer.
+  Whether code of ours serves or speaks the agent protocol stays D14's question.
+
+Links: area custody · refines custody D14 · summary The ssh-agent-lib fork and the ssh-key 0.7 candidate stay until upstream releases on ssh-key 0.7; nothing is ported back to 0.6.
+
 ## Phases
 
 ### H0. The custodian under the owner's account (custody D11 to D13)

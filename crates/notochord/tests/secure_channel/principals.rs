@@ -14,7 +14,7 @@ fn an_explicit_bound_proof_can_use_an_independent_native_endpoint_identity() {
     let remote_endpoint = InMemoryProvider::from_seed([22; 32])
         .master_public_key()
         .to_bytes();
-    let facts = SessionFacts::authenticated(PROTOCOL, CarrierKind::P2panda, endpoint);
+    let facts = SessionFacts::authenticated(PROTOCOL, CarrierKind::Iroh, endpoint);
     let channel = SecureChannelFacts::new(
         b"mere/iroh-tls-exporter-bistream".to_vec(),
         1,
@@ -144,7 +144,7 @@ fn an_explicit_bound_proof_can_use_an_independent_native_endpoint_identity() {
 
 #[test]
 fn an_attested_session_signer_can_be_the_secure_peer_without_becoming_the_subject() {
-    let facts = SessionFacts::authenticated(PROTOCOL, CarrierKind::P2panda, [11; 32]);
+    let facts = SessionFacts::authenticated(PROTOCOL, CarrierKind::Iroh, [11; 32]);
     let mut channel = channel();
     channel.initiator = subject()
         .derive_keypair(&notochord::network_session_signing_salt(&NETWORK))

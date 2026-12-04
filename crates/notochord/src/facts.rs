@@ -24,15 +24,15 @@
 ///
 /// Mirrors `mere-transport::TransportKind`. It is redeclared here rather than
 /// imported because this crate must not depend on the transport stack (and
-/// therefore on iroh, p2panda, and QUIC); the carrier adapter maps between
+/// therefore on iroh and QUIC); the carrier adapter maps between
 /// them. Named `CarrierKind` so the two can be imported side by side in that
 /// adapter without a rename.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CarrierKind {
     /// In-process paired fixture.
     Memory,
-    /// p2panda / iroh.
-    P2panda,
+    /// iroh, the carrier Murm binds.
+    Iroh,
     /// Reticulum, over any retinue interface.
     Reticulum,
     /// A carrier this crate has no specific knowledge of.
@@ -59,7 +59,7 @@ pub struct IngressFacts {
 /// What the carrier observed about one inbound session.
 ///
 /// Constructed by the accepting adapter, never decoded. `authenticated_initiator`
-/// is `Some` only when the carrier itself proved the initiator: p2panda
+/// is `Some` only when the carrier itself proved the initiator: iroh
 /// authenticates its connections, Memory knows its counterparty by
 /// construction, and Reticulum best-effort acceptance honestly reports `None`
 /// and lets the session proof establish a subject instead.
@@ -291,7 +291,7 @@ mod tests {
 
         // Responder: reads the initiator identity off its own acceptance.
         let responder =
-            SessionFacts::authenticated(b"p".to_vec(), CarrierKind::P2panda, initiator_key)
+            SessionFacts::authenticated(b"p".to_vec(), CarrierKind::Iroh, initiator_key)
                 .with_ingress(Some(41), Some(link))
                 .proof_binding();
         // Initiator: uses its own transport identity.

@@ -111,9 +111,9 @@ fn hello_from(
     .expect("issue hello")
 }
 
-/// A p2panda-shaped connection, as the responder observes it.
+/// An iroh-shaped connection, as the responder observes it.
 fn carrier_authenticating(initiator: [u8; 32]) -> SessionFacts {
-    SessionFacts::authenticated(PROTOCOL, CarrierKind::P2panda, initiator)
+    SessionFacts::authenticated(PROTOCOL, CarrierKind::Iroh, initiator)
 }
 
 /// The same connection as the initiator signs it: from its own identity.
@@ -178,7 +178,7 @@ fn an_authorized_hello_is_admitted_and_the_reply_decodes() {
 
 #[test]
 fn a_valid_certificate_presented_by_the_wrong_carrier_peer_is_rejected() {
-    // The p2panda property the plan names: a stranger holds a perfectly good
+    // The iroh property the plan names: a stranger holds a perfectly good
     // certificate issued to the member, and replays that authority over their
     // own authenticated connection.
     let policy = policy(ServiceAccess::MemberOnly);

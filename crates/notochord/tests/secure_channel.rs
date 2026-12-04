@@ -231,7 +231,7 @@ fn an_opaque_outer_protocol_can_carry_an_independently_bound_inner_protocol() {
 
 #[test]
 fn explicit_policy_controls_distinct_carrier_and_application_keys() {
-    let facts = SessionFacts::authenticated(PROTOCOL, CarrierKind::P2panda, [11; 32]);
+    let facts = SessionFacts::authenticated(PROTOCOL, CarrierKind::Iroh, [11; 32]);
     let channel = channel();
     let hello = hello(&facts, &channel);
     assert_eq!(

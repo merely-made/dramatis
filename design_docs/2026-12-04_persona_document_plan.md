@@ -1,7 +1,7 @@
 # The persona document and a carrier key per device
 
-**Status:** 2026-12-04: plan. Nothing is built. Four forks are open (section 6); no phase starts
-before the forks it names are ruled.
+**Status:** 2026-12-04: plan. Nothing is built. The four forks are ruled (section 6, persona
+document D1 to D4); what is still open is listed under them.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -24,8 +24,8 @@ at the foot. *Memory*: said from memory, not checked. *Inferred*: my reading, to
 | Key | Signs or does | Scope | Leaves custody |
 |---|---|---|---|
 | Master | the persona document, delegations, attestations | one per persona | never |
-| Author (writer) | log operations | per fork F4 | never (D18) |
-| Carrier | binds a transport, is the peer's address | one per device per persona (D19) | yes, to the transport (D18) |
+| Author (writer) | log operations | one per device (D4) | never (D18) |
+| Carrier | binds a transport, is the peer's address | one per device per persona (D19), made on the device (D3) | yes, to the transport (D18) |
 | Key agreement | Noise static, Reticulum, I2P, group sealing | per carrier or per purpose | yes (D18) |
 
 The **persona document** is the one record that relates them. It is a controlled identifier
@@ -37,7 +37,7 @@ Illustrative, not compile-ready:
 
 ```json
 {
-  "id": "<persona identifier, fork F1>",
+  "id": "did:key:z6Mk<master key>",
   "verificationMethod": [
     { "id": "#author-mesh", "type": "Multikey", "controller": "<id>", "publicKeyMultibase": "z6Mk…" },
     { "id": "#carrier-<device>", "type": "Multikey", "controller": "<id>", "publicKeyMultibase": "z6Mk…" },
@@ -66,7 +66,7 @@ Illustrative, not compile-ready:
 5. An author is resolved to an address through the document (author key, to the document that
    lists it, to that document's service endpoints), never by treating the author key as an address.
 6. A newer document replaces an older one whole; a device leaves by being absent from the next
-   one. How "newer" is decided belongs to fork F1.
+   one (D1: the newest valid one wins). What "newest" compares is open, below D1.
 
 **Transformations.**
 - *Publish:* custody assembles the document from the persona's known devices and keys, the master
@@ -151,25 +151,29 @@ Illustrative, not compile-ready:
   admits it until the newer one arrives; how fast that must be is F1's question.
 - **A locked host.** The document is public and readable while locked. The carrier key is a
   release, so a transport still cannot bind until unlock, as today.
-- **Epoch rotation.** Device-bound keys derive from the epoch secret (`wallet.rs:54-70`), so a
-  rotation changes them and the document must be reissued in the same step.
-- **One author on two devices.** Distillery's and personal sync's author keys are persona-wide;
-  two devices appending under one author race the log position (`mesh/src/sync.rs:122`). D19 rules
-  carrier keys only; author keys are fork F4.
+- **Epoch rotation.** Keys made from a machine's own `device_seed` (D3) do not move when the
+  epoch rotates. Knot's writer still derives from the epoch secret (`wallet.rs:54-70`) and would.
+- **One author on two devices.** Ruled out by D4. Distillery's and personal sync's persona-wide
+  author keys, which race the log position when two devices append (`mesh/src/sync.rs:122`),
+  become per-device keys; their old operations stay readable.
 - **Old records.** Operations already signed carry `DerivedKeyAttestation`; they stay readable.
 
 ## 5. Phases
 
-Each is a feature target; a phase names the forks it waits on.
+Each is a feature target, with the decisions it carries out.
 
-**P1. The persona document** (F1, F2). Done when: a document with author, carrier and
-key-agreement entries for two devices round-trips; the published `eddsa-jcs-2022` test vectors
+**P1. The persona document** (D1, D2). Done when: a document under a `did:key` id with author,
+carrier and key-agreement entries for two devices round-trips through the Affinidi types; its
+`eddsa-jcs-2022` proof is made through the library's `Signer` with the master held by custody,
+and verifies from the raw master key with no resolver; the W3C `eddsa-jcs-2022` test vectors
 pass; a document with a bad proof, a key under both `assertionMethod` and `authentication`, or one
-carrier key on two devices is refused, each by its own test.
+carrier key on two devices is refused, each by its own test; the build resolves and
+`house convergence` passes with the Affinidi crates in the tree.
 
-**P2. A device's carrier key from custody** (F3). Done when: two custody roots holding one persona
-yield different carrier keys and the same author key or keys (per F4); the returned type is a
-`CarrierKeypair`; a locked custodian refuses it.
+**P2. A device's keys from custody** (D3, D4). Done when: two custody roots holding one persona
+yield different carrier keys and different author keys; neither root can produce the other's;
+the carrier key is returned as a `CarrierKeypair` and the author key is never returned; a locked
+custodian refuses both.
 
 **P3. Resolution.** Done when: given an author key and a replicated document, a peer dials the
 right device; given a newer document without that device, it stops; a carrier key absent from
@@ -184,24 +188,65 @@ tests pass.
 other than carrier and key agreement, with a test per refused purpose; no production caller in
 Dramatis, Graphshell, Distillery, Knot, Turnstone, Murm or Gemot obtains an author keypair.
 
-## 6. Forks for Mark
+## 6. Decisions
 
-- **F1. How the document is found and updated** (the DID method). *Memory:* `did:key` fixes its
-  document to one key and cannot list devices; `did:peer` variant 4 carries the document in the
-  identifier, so adding a device changes the identifier; `did:web` and its kin need a web host.
-  A document replicated in our own log under the master's key is a standard format with a lookup
-  of ours. Needs the specs read before it is put.
-- **F2. Whose types and proof code.** *Web:* SpruceID `ssi` 0.16.0 (2026-04-16, Apache-2.0, one
-  Trail of Bits review in 2022) exports a DID `Document`; whether it implements `eddsa-jcs-2022`
-  and `Multikey` offline was not confirmed. Affinidi's `affinidi-tdk-rs` (Apache-2.0) lists a
-  data-integrity crate with both EdDSA suites. The third option is serde types of ours against
-  the Recommendation, with JCS and Ed25519 from maintained crates and the published vectors as the
-  measure. Needs the crates' source and dependency trees read before it is put.
-- **F3. Where a device's carrier key comes from.** Custody's device-bound epoch derivation, which
-  Knot uses; a personae salt carrying a device id, as Gemot and the station salts do; or a key
-  made on the device and only listed. Three mechanisms exist today for one job.
-- **F4. Whether author keys are per device.** Knot and Gemot: per device. Distillery and personal
-  sync: one per persona.
+The four forks, put to Mark as cards on 2026-12-04 after the specs and crate listings were read.
+
+### persona document D1. The identifier is did:key; the device list is a signed document (2026-12-04)
+
+*Web:* `did:key` "does not support updating the DID Document" and expands from one key;
+`did:peer` encodes keys and services in the identifier, so a new device is a new identifier;
+`did:plc` needs a central directory and secp256k1 or P-256 rotation keys; Pkarr packets, which
+`did:dht` rides on, are "less than 1000 bytes" and no `did-dht` crate exists; Controlled
+Identifiers v1.0 lets any URL be a document's `id`. `did:webvh`'s spec could not be fetched.
+Mark: **"did:key plus signed document (Recommended)"**.
+- The persona's identifier is `did:key` of its master key. The device list is a controlled
+  identifier document signed by that key and replicated in our logs; the newest valid one wins.
+- Format, key encoding and signature are standard; how the document travels is ours. A plain
+  `did:key` resolver sees only the master key.
+- Open: what "newest" compares (the proof's `created` time, a counter, or the log's own order).
+
+Links: area custody · draws on custody D19 · plans P1, P3 · summary The persona is did:key of its master key; its devices and keys are a controlled identifier document signed by that key, replicated in our logs, newest valid one wins.
+
+### persona document D2. The Affinidi crates build and check the document (2026-12-04)
+
+*Web:* `affinidi-data-integrity` 0.10.0 (Apache-2.0, 2026-12-02) ships `eddsa-jcs-2022` by
+default, verifies from a raw public key (`verify_with_public_key`) and signs through a `Signer`
+trait; it depends on `ed25519-dalek ^3` and `sha2 ^0.11`, which Dramatis already uses
+(`Cargo.toml:80`, `personae/Cargo.toml:27`). No audit; advisory GHSA-vxhf-955f-34c3 (moderate,
+2026-11-09). SpruceID `ssi` has `eddsa_rdfc_2022` and no JCS suite. Mark: **"Affinidi crates
+(Recommended)"**.
+- `affinidi-data-integrity` for the proof, `affinidi-did-common` for the document types.
+- Not read: the trees of `affinidi-rdf-encoding`, `affinidi-secrets-resolver` and
+  `affinidi-crypto`, pulled by default; whether `affinidi-did-common`'s `Document` derives serde
+  and carries verification relationships. P1's done-condition tests both.
+
+Links: area custody · draws on custody D6, custody D19 · plans P1 · summary affinidi-data-integrity makes and checks the eddsa-jcs-2022 proof and affinidi-did-common supplies the document types; no signature code of ours.
+
+### persona document D3. A device's keys are made on the device (2026-12-04)
+
+*Read:* custody's device-bound derivation is `blake3::derive_key(context, epoch_secret ‖
+device_public_root)` (`djinn-custodian/src/wallet.rs:66-70, 90`), so any device holding the
+persona can compute a sibling's key. Each machine also holds a random `device_seed` that stays on
+it (`castellan/src/custody/wallet/devices.rs:118`). Mark: **"Made on the device (Recommended)"**.
+- A carrier key comes from that machine's own `device_seed` and is only listed in the document.
+- Not taken: the device-bound epoch derivation; a persona salt carrying a device id.
+- *Inferred, not ruled:* Knot's writer (`SIGNING_KEY_CONTEXT`, device-bound) and Gemot's
+  `device_salt` are the two mechanisms not taken; whether they move is a question for Mark.
+
+Links: area custody · draws on custody D19 · plans P2 · summary A device's carrier key comes from that machine's own device seed and is listed in the persona document; no sibling device or master holder can recompute it.
+
+### persona document D4. Author keys are one per device (2026-12-04)
+
+*Read:* Knot and Gemot sign per device; Distillery and personal sync sign with one key per
+persona, and Distillery notes that concurrent appends under one keypair "would race the log
+position" (`mesh/src/sync.rs:122`). Mark: **"One per device (Recommended)"**.
+- Distillery's `MESH_AUTHOR_SALT` key and personal sync's writer key become per-device keys made
+  as D3 rules. The document lists each under `assertionMethod`, so authorship resolves to the
+  persona.
+- Operations already signed under a persona-wide key stay readable through their attestations.
+
+Links: area custody · draws on custody D17, custody D19 · plans P2, P4 · summary Each device signs its own log with its own author key; the persona document lists them so authorship resolves to the persona.
 
 ## 7. Not verified
 
@@ -223,6 +268,7 @@ Dramatis, Graphshell, Distillery, Knot, Turnstone, Murm or Gemot obtains an auth
 ## Progress
 
 - 2026-12-04. Plan written from custody D17 to D19.
+- 2026-12-04. The four forks ruled as persona document D1 to D4.
 
 ## Sources
 
@@ -232,3 +278,9 @@ Dramatis, Graphshell, Distillery, Knot, Turnstone, Murm or Gemot obtains an auth
 - https://docs.rs/ssi/latest/ssi/
 - https://github.com/spruceid/ssi
 - https://github.com/affinidi/affinidi-tdk-rs
+- https://crates.io/crates/affinidi-data-integrity
+- https://crates.io/crates/affinidi-did-common
+- https://w3c-ccg.github.io/did-key-spec/
+- https://identity.foundation/peer-did-method-spec/
+- https://web.plc.directory/spec/v0.1/did-plc
+- https://github.com/pubky/pkarr

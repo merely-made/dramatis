@@ -62,8 +62,8 @@ is tracked in the repository plan and Mere's workspace hygiene plan.
   receiving gates and the parked Secret Service design; moved with
   the custodian under D14. [Current receipts](archive_docs/receipts/2026-10-28_custody_plan_receipts.md);
   historical sources and receipts retain Mere paths.
-- [persona_document_plan](2026-12-04_persona_document_plan.md): **plan, 2026-12-04; nothing built, four forks
-  open.** A carrier key per device, split from the author key, and a persona-signed DID document that lists a
+- [persona_document_plan](2026-12-04_persona_document_plan.md): **plan, 2026-12-04; nothing built, its four
+  forks ruled (D1 to D4).** A carrier key per device, split from the author key, and a persona-signed DID document that lists a
   persona's keys by purpose and its devices' addresses (custody D17 to D19).
 - [padlock_profile](2026-11-14_padlock_profile.md): the wallet root as a COSE_Encrypt
   profile (custody D8): passphrase and OS-KEK slots, strict decoding, the decision record.

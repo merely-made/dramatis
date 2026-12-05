@@ -139,6 +139,13 @@ impl From<Ed25519PublicKey> for DevicePublicKey {
 #[serde(transparent)]
 pub struct PersonaChainRoot(pub [u8; 32]);
 
+impl PersonaChainRoot {
+    /// The persona this root is the master of (persona document D23).
+    pub fn persona_id(&self) -> PersonaId {
+        PersonaId::for_master(&self.0)
+    }
+}
+
 /// How a device was enrolled.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DeviceMode {

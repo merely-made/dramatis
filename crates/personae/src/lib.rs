@@ -102,7 +102,7 @@ pub use crate::startup_unlock::StartupUnlockMode;
 pub use crate::unassociated::{CarrierKeypair, KeyTier, UnassociatedKeypair};
 pub use crate::vault::{
     CredentialLineage, ProfileId, ProfileSummary, ProtocolKey, PublicProfile, SlotSummary,
-    UnlockTier, default_vault_dir,
+    UnlockTier, default_vault_dir, wallet_dir,
 };
 
 /// Identity of a persona — the user's mode-scoped identity boundary.
@@ -128,6 +128,12 @@ impl PersonaId {
     /// Borrow the underlying UUID.
     pub fn as_uuid(&self) -> &uuid::Uuid {
         &self.0
+    }
+
+    /// The persona whose master is the Ed25519 key `master`: version 5 over
+    /// its `did:key` (persona document D23), the persona document's id too.
+    pub fn for_master(master: &[u8; 32]) -> Self {
+        Self(insigne::persona_uuid(master))
     }
 
     /// The single default persona used by every session in v0.

@@ -36,6 +36,15 @@ pub fn default_vault_dir() -> std::path::PathBuf {
     base.join("personae").join("vault")
 }
 
+/// The machine's one wallet directory, `wallet` beside the vault directory
+/// (persona document D24). Every host derives it; none is handed one.
+pub fn wallet_dir(vault_dir: &std::path::Path) -> std::path::PathBuf {
+    match vault_dir.parent() {
+        Some(parent) => parent.join("wallet"),
+        None => vault_dir.join("wallet"),
+    }
+}
+
 /// Stable identifier for a profile within a vault.
 ///
 /// Profiles are independent: per-profile master keys do not derive from
@@ -168,4 +177,22 @@ pub struct SlotSummary {
     pub lineage: CredentialLineage,
     /// Unlock tier (consent, per ruling 12).
     pub unlock_tier: UnlockTier,
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+
+    #[test]
+    fn the_wallet_is_beside_the_vault() {
+        assert_eq!(
+            wallet_dir(Path::new("base/personae/vault")),
+            Path::new("base/personae/wallet")
+        );
+        let vault = default_vault_dir();
+        assert_eq!(wallet_dir(&vault).parent(), vault.parent());
+        assert!(wallet_dir(&vault).ends_with("personae/wallet") || wallet_dir(&vault).ends_with(r"personae\wallet"));
+    }
 }

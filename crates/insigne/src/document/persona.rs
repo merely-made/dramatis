@@ -21,7 +21,7 @@ use serde_json::{Map, Value};
 
 use super::controlled::{
     KeyKind, PROOF_PURPOSE, check_context, from_multikey, head, insert_list, method, objects, only,
-    read_method, read_references, references, string, uuid_urn,
+    read_method, read_references, references, string,
 };
 use super::did_key::{did_key, public_key_from_did_key, verification_method};
 use super::names::check_tag;
@@ -83,9 +83,10 @@ impl PersonaDocument {
         did_key(&self.controller)
     }
 
-    /// `urn:uuid:` version 5 over the controller's `did:key`.
+    /// `urn:uuid:` version 5 over the controller's `did:key`: the same
+    /// value as the persona's wallet id ([`crate::persona_uuid`]).
     pub fn id(&self) -> String {
-        uuid_urn(&self.controller_did_key())
+        crate::persona_uuid(&self.controller).urn().to_string()
     }
 
     /// Each device's signing key, by tag.

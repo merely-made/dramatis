@@ -106,3 +106,18 @@ fn device_public_key_round_trips_through_identity_type() {
     let stored = DevicePublicKey::from(keypair.public_key());
     assert_eq!(stored.to_public_key().unwrap(), keypair.public_key());
 }
+
+/// A wallet persona's id is computed from its chain root (persona document
+/// D23), pinned on the did:key spec's own example key.
+#[test]
+fn a_chain_root_names_its_persona_by_the_fixed_vector() {
+    let key: insigne::TypedKey = "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"
+        .parse()
+        .unwrap();
+    let root = PersonaChainRoot(key.as_bytes().try_into().unwrap());
+    assert_eq!(
+        root.persona_id().as_uuid().to_string(),
+        "509bf747-ace8-576b-abc9-2508e82582dd"
+    );
+    assert_eq!(root.persona_id(), PersonaId::for_master(&root.0));
+}

@@ -4,8 +4,8 @@
 its wallet record is made with each profile (D22) under a UUID computed from that key (D23), in a
 wallet beside the vault (D24); an existing persona is carried when unambiguous (D25, D27); the
 credential catalog stays in the host's data root (D26). Phase R, which builds these, landed on
-`main` at `b44f6cd`. D28 (a carried record remembering its old UUID) is ruled and not built: put
-back to Mark with two later findings. Decisions D1 to D28 are in section 6; D17 makes the record
+`main` at `b44f6cd`. D28 (a carried record remembering its old UUID) was dropped by D29 and never
+built. Decisions D1 to D29 are in section 6; D17 makes the record
 two documents. Also on `main`: the proof envelope (P1a), the two document types (P1b), device
 keys through custody, its client and the resident (P2). Graphshell, Knot and Retinue call items
 phase R removed or changed and do not build against this `main` until they follow. Not built:
@@ -659,7 +659,7 @@ three answers.
 
 Links: area custody · refines persona document D25 · plans P2 · summary The carry leaves and reports an old wallet that holds persona grants or does not open at unlock, and never replaces a wallet already in place.
 
-### persona document D28. A carried record remembers its old UUID, for reading (2026-12-05)
+### persona document D28. A carried record remembers its old UUID, for reading (2026-12-05; dropped by D29)
 
 *Read, R lane branch:* every payload sealed through custody carries the persona UUID in its
 authenticated data (`sporran/src/codicil_seal.rs`, `aad`), so content sealed under a minted UUID
@@ -681,6 +681,17 @@ record remembers its old UUID (Recommended)"**.
   UUID kept there would travel unless stripped or held in a separate local record.
 
 Links: area custody · refines persona document D23, persona document D25 · plans P2 · summary A carried persona keeps its former UUID for opening payloads sealed under it, and seals new ones under the computed id.
+
+### persona document D29. D28 is dropped (2026-12-05)
+
+Put back with D28's two later findings (no payload sealed under the old UUID found on this
+laptop; a former UUID in the manifest would travel to delegated devices), Mark: **"Drop D28"**.
+- A carried record keeps no former UUID. The carry stands as landed in phase R.
+- A payload sealed under an old minted UUID, if one exists anywhere, does not open through the
+  carried record. The old wallet directory is left untouched by the carry and still opens it.
+- Not verified: the fleet's stores; Graphshell's `blobs.db` on this laptop, in use when searched.
+
+Links: area custody · contradicts persona document D28 (a carried record remembering its old UUID) · refines persona document D25 · plans P2 · summary No former UUID is kept; payloads sealed under an old minted UUID are reachable only through the untouched old wallet.
 
 ### Choices of mine, to be judged
 

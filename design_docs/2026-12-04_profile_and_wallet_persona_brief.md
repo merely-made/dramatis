@@ -1,7 +1,7 @@
 # A vault profile and a wallet persona: what each is, and what they could be to each other
 
 **Status:** judged 2026-12-05: option A (persona document D21), the record made with each
-profile (D22); the persona UUID question of section 6 is still open. Nothing is built from this. Asked for by persona document
+profile (D22), its UUID computed from the key (D23). Nothing is built from this yet. Asked for by persona document
 D20, in Mark's words: **"Stop and reconcile the two first"**. Until it is judged, the persona and
 device documents (`2026-12-04_persona_document_plan.md`) wait.
 

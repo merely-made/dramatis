@@ -63,12 +63,12 @@ is tracked in the repository plan and Mere's workspace hygiene plan.
   the custodian under D14. [Current receipts](archive_docs/receipts/2026-10-28_custody_plan_receipts.md);
   historical sources and receipts retain Mere paths.
 - [persona_document_plan](2026-12-04_persona_document_plan.md): **2026-12-05: a persona is its profile's master key (D21), its wallet
-  record made with each profile (D22); the bound persona UUID open; D1 to D22 ruled; the proof envelope (P1a), both document types (P1b) and device keys
+  record made with each profile (D22) under a UUID computed from the key (D23), none of it in code yet; D1 to D23 ruled; the proof envelope (P1a), both document types (P1b) and device keys
   (P2) landed.** A carrier key per device, split from
   the author key; a persona-signed document listing each device's key, and each device's own signed document of its
   keys by purpose and its addresses (custody D17 to D19). Not built: publishing from custody, resolution, the consumers.
 - [profile_and_wallet_persona_brief](2026-12-04_profile_and_wallet_persona_brief.md): **judged 2026-12-05
-  (persona document D21, D22); the persona UUID open.** What a vault profile and a wallet persona each are in code, where they already meet, who
+  (persona document D21 to D23).** What a vault profile and a wallet persona each are in code, where they already meet, who
   uses and who makes each, how they came to be two, and four ways to reconcile them.
 - [document_proof_brief](2026-12-04_document_proof_brief.md): **judged 2026-12-04 (persona document D9, D10).** The
   `eddsa-jcs-2022` spec in full, the Rust crates that implement it, and what code of our own is measured by; also

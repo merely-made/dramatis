@@ -1,7 +1,7 @@
 # The persona document and a carrier key per device
 
 **Status:** 2026-12-05: D20's hold is answered in part: a persona is its profile's master key (D21) and a
-wallet persona record is made with each profile (D22); the bound persona UUID is still open. Decisions D1 to D22 are in section 6; D17 makes the record two documents. Landed on `main`: the
+wallet persona record is made with each profile (D22), under a UUID computed from that key (D23). The code does not yet carry D21 to D23. Decisions D1 to D23 are in section 6; D17 makes the record two documents. Landed on `main`: the
 proof envelope (P1a), the persona and device document types (P1b), and device keys through
 custody, its client and the resident (P2). Not built: publishing (custody making and signing the
 documents, the tag, a device's document key and key-agreement key), resolution (P3), the
@@ -531,10 +531,29 @@ Four production paths make a profile and none makes a wallet; P2's device-key op
 - Making a profile also makes the wallet, if absent, and the profile's bound persona record.
 - A profile that exists already gets its record once. *Mine:* at its next unlock.
 - Not taken: when first needed.
-- Open, asked again: where the bound persona UUID comes from. Mark, to the first card: **"Is 2
-  insecure? What's the standard path? 1 or 2?"**
+- Where the bound persona UUID comes from: D23.
 
 Links: area custody · refines persona document D21 · plans P2 · summary Creating a vault profile also creates its wallet persona record, and existing profiles get one once.
+
+### persona document D23. The wallet persona UUID is computed from the key (2026-12-05)
+
+Mark asked of computing it: **"Is 2 insecure? What's the standard path? 1 or 2?"** Answered: not
+insecure while a verifier checks the key and never the UUID alone, as D10 and D11 already
+require (matching another's UUID costs about 2^122 under v5's truncated SHA-1; colliding two
+keys of one's own, about 2^61, gains nothing); and computing the id from the key is what
+identity systems without a server do (did:key, did:webvh's SCID, libp2p peer ids), where minted
+ids with a binding record belong to systems whose server owns the binding. *Seen, this laptop:*
+the existing minted UUID has an empty reservoir and one settings file; epoch keys do not take
+the UUID as an input (`djinn-custodian/src/wallet.rs:66-72`). Put again, Mark: **"Computed from
+the key (Recommended)"**.
+- A profile's wallet persona UUID is D11's value: UUID v5 over the profile master's `did:key`.
+  One id per persona on every machine, and no binding record.
+- A persona that exists under a minted UUID moves to the computed one: its directory, its epoch
+  file, and Graphshell's reservoir id for it.
+- Not taken: minted and recorded; computed for new personas with existing ones kept.
+- Not verified: data Knot or Graphshell keep elsewhere under the old UUID; the fleet's wallets.
+
+Links: area custody · refines persona document D11, persona document D21, persona document D22 · plans P2 · summary A profile's wallet persona UUID is the v5 UUID over its master's did:key, the same value as the persona document's id, and existing minted UUIDs move to it.
 
 ### Choices of mine, to be judged
 

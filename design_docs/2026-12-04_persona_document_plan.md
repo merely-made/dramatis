@@ -2,7 +2,7 @@
 
 **Status:** 2026-12-05: D20's hold is answered in part: a persona is its profile's master key (D21) and a
 wallet persona record is made with each profile (D22), under a UUID computed from that key (D23), in a wallet kept beside the vault (D24), an existing
-persona carried when unambiguous (D25). Phase R builds D21 to D25 and is not yet landed. Decisions D1 to D25 are in section 6; D17 makes the record two documents. Landed on `main`: the
+persona carried when unambiguous (D25). Phase R builds D21 to D26: R1 to R5 and R7 pass on the lane branch (1003 tests), R6 is in work, nothing is merged. Decisions D1 to D26 are in section 6; D17 makes the record two documents. Landed on `main`: the
 proof envelope (P1a), the persona and device document types (P1b), and device keys through
 custody, its client and the resident (P2). Not built: publishing (custody making and signing the
 documents, the tag, a device's document key and key-agreement key), resolution (P3), the
@@ -604,11 +604,32 @@ when unambiguous (Recommended)"**.
   UUID (D23) and writes the new manifest. The old directory is left as it was.
 - Any other count: nothing is touched and status reports it for the owner.
 - Not taken: a consent prompt each time; starting fresh.
-- *Mine, to be judged:* the old directory is named to custody by the host or by the custodian's
-  existing `adopt --data-from` (custody D10), since nothing here can compute Mere's shared root.
+- *Read, R lane:* sealed wallet records are bound to their file path
+  (`personae/src/sealed_record_storage.rs`), so the carry opens each record in the old directory
+  and seals it again under its new path. The keys inside are the same; the file bytes are not.
+- *Read, R lane:* `adopt --data-from` removes its source (`djinn-custodian/src/wallet/adopt.rs`),
+  so it cannot be the carry.
+- *Mine, to be judged:* the old directory is named to custody by the host or the custodian's
+  configuration, since nothing here can compute Mere's shared root. The carry is looked for
+  before a fresh record is made. An old directory with any other count leaves the profile
+  without a record until the owner decides; with no old directory named, D22 makes a fresh one.
+- *Seen, this laptop:* one wallet outside test leftovers, in `%APPDATA%\mere`; 134 fixture
+  wallets left in the temp directory by old test runs.
 - Not verified: the fleet's wallets.
 
 Links: area custody · refines persona document D23, custody D10 · plans P2 · summary With one profile and one old wallet persona, custody copies the old wallet under the computed id at first unlock and leaves the original; otherwise it reports and touches nothing.
+
+### persona document D26. The credential catalog stays where the host keeps it (2026-12-05)
+
+The R lane found the custodian's `data_root` holds the wallet and also the credential catalog,
+filed per profile (`djinn-custodian/src/host.rs`, `credential_profile_root`). D24 named only the
+wallet. *Seen, this laptop:* the catalog is under `%LOCALAPPDATA%\Graphshell\data\castellan`.
+Mark: **"Leave the catalog where it is (Recommended)"**.
+- `data_root` stays, for the catalog only. No credential data moves.
+- `adopt --data-from` puts a wallet beside the vault and a catalog in the data root.
+- Not taken: the catalog beside the vault too.
+
+Links: area custody · refines persona document D24, custody D10 · plans P2 · summary The custodian's data root keeps the credential catalog only; the wallet is beside the vault, and adopt places each kind accordingly.
 
 ### Choices of mine, to be judged
 

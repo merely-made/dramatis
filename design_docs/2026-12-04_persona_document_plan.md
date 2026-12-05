@@ -1,11 +1,16 @@
 # The persona document and a carrier key per device
 
-**Status:** 2026-12-05: D20's hold is answered in part: a persona is its profile's master key (D21) and a
-wallet persona record is made with each profile (D22), under a UUID computed from that key (D23), in a wallet kept beside the vault (D24), an existing
-persona carried when unambiguous (D25). Phase R builds D21 to D26: R1 to R5 and R7 pass on the lane branch (1003 tests), the adopt split and the carry pass on the lane branch, D28's former id is in work, nothing is merged. Decisions D1 to D28 are in section 6; D17 makes the record two documents. Landed on `main`: the
-proof envelope (P1a), the persona and device document types (P1b), and device keys through
-custody, its client and the resident (P2). Not built: publishing (custody making and signing the
-documents, the tag, a device's document key and key-agreement key), resolution (P3), the
+**Status:** 2026-12-05: D20's hold is answered. A persona is its profile's master key (D21);
+its wallet record is made with each profile (D22) under a UUID computed from that key (D23), in a
+wallet beside the vault (D24); an existing persona is carried when unambiguous (D25, D27); the
+credential catalog stays in the host's data root (D26). Phase R, which builds these, landed on
+`main` at `b44f6cd`. D28 (a carried record remembering its old UUID) is ruled and not built: put
+back to Mark with two later findings. Decisions D1 to D28 are in section 6; D17 makes the record
+two documents. Also on `main`: the proof envelope (P1a), the two document types (P1b), device
+keys through custody, its client and the resident (P2). Graphshell, Knot and Retinue call items
+phase R removed or changed and do not build against this `main` until they follow. Not built:
+publishing (custody making and signing the documents, the tag, a device's document key and
+key-agreement key), a production path for enrolling a second device, resolution (P3), the
 consumers (P4), the signing rule on the wire (P5).
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
@@ -667,6 +672,14 @@ record remembers its old UUID (Recommended)"**.
 - Nothing is rewritten. A fresh record has no former id.
 - Not taken: apps re-sealing at the carry; old payloads no longer opening.
 
+- **Not built; put back to Mark (2026-12-05).** Two findings after the ruling. *Seen, this
+  laptop:* the sealed-payload format marker (`xchacha20poly1305-v1`) occurs 0 times in Mere's
+  old content store (journal and three segments, where "http" occurs on 275 and 183 lines), in
+  Graphshell's three blobs and in personal-sync; `blobs.db` was in use and not read. *Read, R
+  lane:* a persona's manifest goes whole to a delegated device at enrolment
+  (`sporran/src/wallet_grant/enroll.rs`, `castellan/src/custody/wallet/enroll.rs`), so a former
+  UUID kept there would travel unless stripped or held in a separate local record.
+
 Links: area custody · refines persona document D23, persona document D25 · plans P2 · summary A carried persona keeps its former UUID for opening payloads sealed under it, and seals new ones under the computed id.
 
 ### Choices of mine, to be judged
@@ -831,6 +844,14 @@ Not rulings. Each is what the P2 lane was briefed to build.
   (async and blocking), `DeviceKeyProvider` in personae with `CustodyIdentity::device_keys`, and
   three `ResidentCustody` methods, each admitted against the app's declared device labels. Rerun
   before merging: personae 106, castellan-client 26, resident 21 and `device_keys` 4.
+- 2026-12-05. The profile and wallet persona brief written and judged (D21 to D23); D24 to D28
+  ruled as the R lane met them. Phase R landed on `main` at `b44f6cd` from lane branch `one-key`
+  (`f35755d`): the shared id function, the wallet beside the vault, a record with each profile,
+  device certificates signed by the profile master, the id-matches-key refusal, the adopt split
+  and the carry. `cargo test --workspace` on the lane tip, rerun by me: 1017 passed, 0 failed,
+  3 ignored; the merged tree compiles. Not run: a real OS key store across directories, the
+  Unix process tests. Other repositories that call what R removed or changed: Graphshell 17
+  files, Knot 2, Retinue 1.
 
 ## Sources
 

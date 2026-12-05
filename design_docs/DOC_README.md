@@ -65,6 +65,9 @@ is tracked in the repository plan and Mere's workspace hygiene plan.
 - [persona_document_plan](2026-12-04_persona_document_plan.md): **plan, 2026-12-04; nothing built, its four
   forks ruled (D1 to D4).** A carrier key per device, split from the author key, and a persona-signed DID document that lists a
   persona's keys by purpose and its devices' addresses (custody D17 to D19).
+- [document_proof_brief](2026-12-04_document_proof_brief.md): **for judgement, 2026-12-04.** The `eddsa-jcs-2022`
+  spec in full, the Rust crates that implement it, and what code of our own would be measured by; also the finding
+  that persona document D1's shape is not what Controlled Identifiers describes.
 - [padlock_profile](2026-11-14_padlock_profile.md): the wallet root as a COSE_Encrypt
   profile (custody D8): passphrase and OS-KEK slots, strict decoding, the decision record.
   Phase 1 (the container in `castellan::custody::padlock`) landed; phase 2 (wiring, OS slots,

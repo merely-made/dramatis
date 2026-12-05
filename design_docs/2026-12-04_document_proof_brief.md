@@ -1,6 +1,7 @@
 # The persona document's proof: the spec, the Rust ecosystem, and code of our own
 
-**Status:** 2026-12-04: for Mark's judgement. Nothing is built. Asked for when thin code of our
+**Status:** 2026-12-04: judged the same day. Mark took option C, "Ours, on five measures", and
+"Own id, did:key as controller" for section 6 (persona document D9 and D10). Nothing is built. Asked for when thin code of our
 own was put as the recommendation for the persona document's proof: "This is a big deal, no? You
 need to make a doc and research thoroughly the spec and the gap in the ecosystem for 1 to get
 approval." Until it is judged, persona document D2 (the Affinidi crates) stands and phase P1 of

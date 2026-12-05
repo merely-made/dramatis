@@ -1,7 +1,8 @@
 # The persona document and a carrier key per device
 
-**Status:** 2026-12-04: plan. Nothing is built. The four forks are ruled (section 6, persona
-document D1 to D4); what is still open is listed under them.
+**Status:** 2026-12-04: in progress. Decisions D1 to D10 are in section 6. Two lanes are
+building in their own worktrees (the proof envelope, P1a; device keys, P2); nothing has merged.
+The document type (P1b) waits on the shape questions listed under D10.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -162,13 +163,21 @@ Illustrative, not compile-ready:
 
 Each is a feature target, with the decisions it carries out.
 
-**P1. The persona document** (D1, D2). Done when: a document under a `did:key` id with author,
-carrier and key-agreement entries for two devices round-trips through the Affinidi types; its
-`eddsa-jcs-2022` proof is made through the library's `Signer` with the master held by custody,
-and verifies from the raw master key with no resolver; the W3C `eddsa-jcs-2022` test vectors
-pass; a document with a bad proof, a key under both `assertionMethod` and `authentication`, or one
-carrier key on two devices is refused, each by its own test; the build resolves and
-`house convergence` passes with the Affinidi crates in the tree.
+**P1a. The proof envelope** (D5, D9). Done when, in insigne behind `document`: a JSON object is
+signed and verified with `eddsa-jcs-2022` under a `did:key` verification method, the signer being
+a caller-supplied signing function so custody keeps the master; the spec's B.3 example matches at
+five points (both canonical forms, both hashes, the hash data, the signature from the example's
+secret key, the `proofValue`); documents signed here verify in `affinidi-data-integrity` and
+documents it signs verify here, over generated documents with non-ASCII text and escapes; each
+silent failure in the brief's §2 has a refusal test; a JSON number is refused; the "Taming the
+many EdDSAs" vectors give the expected results under the verify call used; the default build of
+insigne is unchanged and `house convergence` passes.
+
+**P1b. The persona document type** (D1, D10; waits on the open shape questions under D10). Done
+when: a document with its own id, the master's `did:key` as controller, and author, carrier and
+key-agreement entries for two devices round-trips; a proof by any key other than the controller's
+is refused; a key under both `assertionMethod` and `authentication`, or one carrier key on two
+devices, is refused, each by its own test.
 
 **P2. A device's keys from custody** (D3, D4). Done when: two custody roots holding one persona
 yield different carrier keys and different author keys; neither root can produce the other's;
@@ -291,16 +300,41 @@ Links: area custody · plans P2 · summary Armillary gains three declared device
 
 Links: area custody · plans P2 · summary A device-made carrier key is its own DeviceKeypair type and reports KeyTier::Device.
 
-### Under review: the proof code (D2)
+### persona document D9. The proof code is ours, held to five measures (2026-12-04)
 
 The P1 lane stopped before writing code: `affinidi-data-integrity` 0.10.0 always pulls tokio
 through `affinidi-secrets-resolver` 0.7.0, its signing call is async, and the `document` feature
-would take insigne from 8 crates to 124. *Measured:* SpruceID `ssi` 0.16 with Ed25519-only
-features resolves to 334 crates including tokio, hyper, reqwest and rustls, and its source has no
-`eddsa-jcs-2022`. Thin code of ours against the Recommendation was put as the recommendation.
-Mark: "This is a big deal, no? You need to make a doc and research thoroughly the spec and the
-gap in the ecosystem for 1 to get approval." D2 stands and P1 waits until that document is
-judged.
+would take insigne from 8 crates to about 122. Thin code of ours was put; Mark: "This is a big
+deal, no? You need to make a doc and research thoroughly the spec and the gap in the ecosystem
+for 1 to get approval." The document is `2026-12-04_document_proof_brief.md`. On it, Mark:
+**"Ours, on five measures (Recommended)"**.
+- About 100 lines of envelope in insigne over `serde_json_canonicalizer`, `ed25519-dalek`
+  `verify_strict`, `sha2` and base58. No primitive and no canonicalization is ours.
+- The five measures, each a test: the spec's B.3 example at five points; cross-verification both
+  ways against `affinidi-data-integrity` as a test-only dependency; one refusal test per silent
+  failure in the brief's §2; any JSON number refused; the "Taming the many EdDSAs" vectors
+  against the verify call used.
+- If the example, the cross-check or the vectors cannot pass, this is withdrawn and D2 stands.
+- Not taken: Affinidi as shipped; `vta-signing`.
+
+Links: area custody · contradicts persona document D2 · draws on custody D6 · plans P1 · summary The eddsa-jcs-2022 envelope is about 100 lines of ours over maintained primitives, judged by the spec's example, a two-way cross-check against Affinidi's crate, refusal tests and the EdDSA edge vectors; withdrawn if those cannot pass.
+
+### persona document D10. The document has its own id; the did:key is its controller (2026-12-04)
+
+*Spec:* Controlled Identifiers §3.3 finds a key by dereferencing the `id`, which for a `did:key`
+yields the one-key document generated from the key, and §2.1.1 makes any other document carrying
+that `id` not authoritative. D1's shape would be ignored by a verifier that follows the standard.
+Mark: **"Own id, did:key as controller (Recommended)"**.
+- The document carries an identifier of its own and names the master's `did:key` as its
+  `controller`; the proof's verification method is the `did:key`. The persona is still the
+  `did:key` (D1's first half stands).
+- Not taken: a Verifiable Credential; D1's shape as ruled.
+- Open: the form of the document's own identifier; how keys and endpoints are grouped by device;
+  which `@context` values it carries; the service `type` strings. These are the document's public
+  shape and go to Mark before the document type is built.
+- *Spec, noted:* `did:key` has no rotation, so a compromised master is permanent.
+
+Links: area custody · contradicts persona document D1 (the document's id) · plans P1 · summary The persona document has its own identifier and names the master's did:key as controller and proof signer, so standard key retrieval works; the persona remains the did:key.
 
 ### Choices of mine, to be judged
 
@@ -333,6 +367,8 @@ Not rulings. Each is what the P2 lane was briefed to build.
 
 - 2026-12-04. Plan written from custody D17 to D19.
 - 2026-12-04. The four forks ruled as persona document D1 to D4.
+- 2026-12-04. Both lanes stopped at forks before writing code. D5 to D8 ruled; the proof brief
+  written and judged (D9, D10); P1 split into the envelope and the document type.
 
 ## Sources
 

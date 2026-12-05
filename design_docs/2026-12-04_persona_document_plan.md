@@ -2,9 +2,10 @@
 
 **Status:** 2026-12-04: in progress. Decisions D1 to D19 are in section 6; D17 makes the record
 two documents. Landed on `main`: the
-proof envelope (P1a) and device keys through custody, its client and the resident (P2). Not
-built: the document type (P1b), publishing, resolution (P3), the consumers (P4), the signing rule
-on the wire (P5).
+proof envelope (P1a), the persona and device document types (P1b), and device keys through
+custody, its client and the resident (P2). Not built: publishing (custody making and signing the
+documents, the tag, a device's document key and key-agreement key), resolution (P3), the
+consumers (P4), the signing rule on the wire (P5).
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -521,6 +522,13 @@ Not rulings. Each is what the P2 lane was briefed to build.
   URL to a key, beside the `did:key` path.
 - For D18: the tag is the first 10 bytes of `blake3::derive_key("dramatis.device.tag.v1",
   device_seed ‖ persona id)`.
+- In the document types as built: `uuid` enters insigne with its `v5` feature alone; one error
+  enum serves both documents; an empty list is left out when writing and read as empty; every
+  key entry must be named exactly once by its role's relationship; unknown members are refused.
+- In the document types, not refused: one carrier key under two labels of one device; an
+  author key reused on two devices (no single document shows it); a device key equal to the
+  master; key bytes that are not a curve point; a carrier name that is a role word, unless its
+  fragment collides.
 - In the client and resident as built: `CustodyAnswer::DeviceCarrierKey` and `DeviceAuthorKey`;
   `ReleasedDeviceKey` zeroizes its seed and redacts its Debug; the in-process host has no size
   cap or consent on an author signature, where the custodian has both.
@@ -535,6 +543,8 @@ Not rulings. Each is what the P2 lane was briefed to build.
   date validator and the errors. The five measures pass at that size.
 - insigne now holds two base58 and `did:key` codecs: its own in `key.rs` and `bs58` in
   `document/did_key.rs`. A test shows they agree. Ruled in D16: `bs58` stays.
+- No reader outside insigne has read a persona or device document. The cross-check against
+  Affinidi's crate covers the proof, not either document's shape.
 - The packaged `djinn-grants.json.in` names no device labels, so an installed custodian refuses
   every device key until its owner's grants name some.
 - No test runs from the client through a door to the custodian; Dramatis has no door server. The
@@ -596,6 +606,14 @@ Not rulings. Each is what the P2 lane was briefed to build.
   `bs58`; twelve texts written by the old encoder are pinned and byte-identical. Rerun before
   merging: insigne 15 by default, and with `document` 18, 3, 25, 9, 2 and 7. The lane then
   stopped on the relationship a device's key is listed under; ruled as D19 and the lane resumed.
+- 2026-12-04. P1b landed (`3c05fb2`, `e04d0ec`, merged as `2a6255a`): `PersonaDocument` and
+  `DeviceDocument` in `insigne::document`, and a second path through the envelope
+  (`SignedDocument::check_with`, `sign_with_key`) for a verification method that is not a
+  `did:key`. Rerun before merging and again on `main`: persona 11, device 15, resolver 5, and
+  the envelope's own 25, 9, 3 and 2 untouched. A device's document signed by another device's
+  key is refused (`BadSignature`); a device a newer persona document drops is refused
+  (`UnlistedSigner`). The id is checked against a value computed with Python's `uuid`, the
+  instrument against RFC 9562 A.4. insigne's tree: 9 by default, 34 with `document`.
 - 2026-12-04. P1a landed (`f9149d6`, merged as `d85b18b`): `insigne::document` behind the
   `document` feature. The five measures, rerun in the lane's checkout before merging: the B.3
   example at nine stages (9 tests); the two-way cross-check against `affinidi-data-integrity`

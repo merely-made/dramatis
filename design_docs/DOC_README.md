@@ -62,10 +62,10 @@ is tracked in the repository plan and Mere's workspace hygiene plan.
   receiving gates and the parked Secret Service design; moved with
   the custodian under D14. [Current receipts](archive_docs/receipts/2026-10-28_custody_plan_receipts.md);
   historical sources and receipts retain Mere paths.
-- [persona_document_plan](2026-12-04_persona_document_plan.md): **in progress, 2026-12-04; D1 to D13 ruled; the
-  proof envelope (P1a) and device keys (P2) landed.** A carrier key per device, split from the author key, and a
-  persona-signed DID document that lists a persona's keys by purpose and its devices' addresses (custody D17 to D19).
-  Not built: the document type, publishing, resolution, the consumers.
+- [persona_document_plan](2026-12-04_persona_document_plan.md): **in progress, 2026-12-04; D1 to D19 ruled; the
+  proof envelope (P1a), both document types (P1b) and device keys (P2) landed.** A carrier key per device, split from
+  the author key; a persona-signed document listing each device's key, and each device's own signed document of its
+  keys by purpose and its addresses (custody D17 to D19). Not built: publishing from custody, resolution, the consumers.
 - [document_proof_brief](2026-12-04_document_proof_brief.md): **judged 2026-12-04 (persona document D9, D10).** The
   `eddsa-jcs-2022` spec in full, the Rust crates that implement it, and what code of our own is measured by; also
   the finding that persona document D1's shape is not what Controlled Identifiers describes.

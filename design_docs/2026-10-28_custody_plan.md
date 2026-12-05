@@ -525,6 +525,23 @@ doubling as the carrier address, so that sign-only covers authorship?", Mark: **
 
 Links: area custody · refines custody D16 · contradicts mere:vault lock ruling 92 · summary The author key is no longer the carrier address, so releasing a carrier key does not release a log-signing key.
 
+### custody D18. The carrier salt, D17's reach and the signing rule (2026-12-04)
+
+D17's three open forks, put to Mark as cards.
+- Carrier salt: **"One per persona (Recommended)"**. One carrier key for everything a persona
+  carries, the shape Murm's `murm-carrier` has; an author is found by a master-signed attestation
+  naming its carrier key. The cost put with it: the same address appears in every mesh, so a
+  persona's meshes can be linked. Not taken: a salt per mesh or graph; a choice by profile.
+- Reach: **"Everywhere it doubles (Recommended)"**: Distillery, Graphshell personal sync and
+  carriage, Mere's pandect, and Knot if tracing shows it doubles.
+- Signing rule: **"Rule it now (Recommended)"**. Custody signs by default and releases only
+  carrier keys and key-agreement secrets; every other `Release` and `Derive` caller moves to a
+  signing operation. This closes D16's unruled line.
+- *Not checked when asked:* the key-agreement call sites; Knot's `signing_seed`; whether two
+  devices of one persona can hold one carrier address on iroh at the same time.
+
+Links: area custody · refines custody D16, custody D17 · summary One carrier key per persona, split from the author key everywhere the two are one; custody signs by default and releases only carrier keys and key-agreement secrets.
+
 ## Phases
 
 ### H0. The custodian under the owner's account (custody D11 to D13)

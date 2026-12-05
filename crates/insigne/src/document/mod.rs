@@ -15,20 +15,36 @@
 //! What is refused beyond the suite's own checks, so that no rule of JCS or
 //! of proof sets is ever reached: any JSON number, duplicate keys in input
 //! text, a proof array, `previousProof`, and any verification method other
-//! than a `did:key`.
+//! than a `did:key` unless the caller resolves it
+//! ([`SignedDocument::check_with`], [`sign_with_key`]).
 //!
 //! [`sign`] takes the signing step as a function, so the key can stay in a
 //! custody process. [`SignedDocument::check`] yields a [`CheckedDocument`],
 //! which only a passing check makes.
+//!
+//! On the envelope sit two controlled identifier documents: the
+//! [`persona::PersonaDocument`], the master's list of its devices' signing
+//! keys, and the [`device::DeviceDocument`], one device's own keys and
+//! services, signed by the key the persona document lists for it.
 
+mod controlled;
 mod datetime;
+pub mod device;
 pub mod did_key;
 mod error;
 mod json;
+mod names;
+pub mod persona;
+mod persona_error;
 mod suite;
 mod verify;
 
+pub use controlled::{CONTEXT, PROOF_PURPOSE, uuid_urn};
 pub use datetime::is_date_time_stamp;
 pub use error::{DocumentError, SignError};
-pub use suite::{CRYPTOSUITE, PROOF_TYPE, ProofOptions, configure, hash, sign, transform};
+pub use names::Role;
+pub use persona_error::PersonaError;
+pub use suite::{
+    CRYPTOSUITE, PROOF_TYPE, ProofOptions, configure, hash, sign, sign_with_key, transform,
+};
 pub use verify::{CheckedDocument, Expectations, SignedDocument};

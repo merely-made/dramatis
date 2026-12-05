@@ -6,7 +6,7 @@
 
 //! §3.3.2 Verify Proof, with the checks Data Integrity §4.4 leaves to the
 //! verifier: purpose, domain and challenge as expected, the key from a
-//! `did:key` verification method.
+//! `did:key` verification method or from the caller's resolver.
 
 use serde_json::{Map, Value};
 
@@ -82,6 +82,35 @@ impl SignedDocument {
     /// expectations, `created`, `proofValue`, the `@context` prefix, the
     /// verification method's key, and the signature.
     pub fn check(&self, expected: &Expectations<'_>) -> Result<CheckedDocument, DocumentError> {
+        self.check_resolving(expected, public_key_from_verification_method)
+    }
+
+    /// Check the proof as [`SignedDocument::check`] does, but find the key
+    /// through `resolve`, which maps the proof's verification method URL to
+    /// the Ed25519 key it names, or `None`. For a verification method that is
+    /// not a `did:key`, such as one listed in a controlled identifier
+    /// document the caller has already verified.
+    ///
+    /// # Errors
+    ///
+    /// As [`SignedDocument::check`], with
+    /// [`DocumentError::UnresolvedVerificationMethod`] in place of the
+    /// `did:key` errors when `resolve` returns `None`.
+    pub fn check_with(
+        &self,
+        expected: &Expectations<'_>,
+        resolve: impl FnOnce(&str) -> Option<[u8; 32]>,
+    ) -> Result<CheckedDocument, DocumentError> {
+        self.check_resolving(expected, |url| {
+            resolve(url).ok_or(DocumentError::UnresolvedVerificationMethod)
+        })
+    }
+
+    fn check_resolving(
+        &self,
+        expected: &Expectations<'_>,
+        resolve: impl FnOnce(&str) -> Result<[u8; 32], DocumentError>,
+    ) -> Result<CheckedDocument, DocumentError> {
         let proof = match self.object.get("proof") {
             Some(Value::Object(proof)) => proof,
             Some(Value::Array(_)) => return Err(DocumentError::ProofIsArray),
@@ -108,7 +137,8 @@ impl SignedDocument {
             }
             unsecured.insert("@context".into(), context.clone());
         }
-        let public_key = public_key_from_verification_method(string(proof, "verificationMethod")?)?;
+        let verification_method = string(proof, "verificationMethod")?;
+        let public_key = resolve(verification_method)?;
         // Steps 5 to 7: transform, configure, hash.
         let transformed = transform(&unsecured, &options)?;
         let configuration = configure(&options)?;
@@ -118,6 +148,8 @@ impl SignedDocument {
             return Err(DocumentError::BadSignature);
         }
         Ok(CheckedDocument {
+            verification_method: verification_method.into(),
+            proof_purpose: expected.proof_purpose.into(),
             document: unsecured,
             public_key,
         })
@@ -134,6 +166,8 @@ impl SignedDocument {
 pub struct CheckedDocument {
     document: Map<String, Value>,
     public_key: [u8; 32],
+    verification_method: String,
+    proof_purpose: String,
 }
 
 impl CheckedDocument {
@@ -151,6 +185,16 @@ impl CheckedDocument {
     /// The signer's Ed25519 public key bytes.
     pub fn public_key(&self) -> &[u8; 32] {
         &self.public_key
+    }
+
+    /// The proof's verification method URL.
+    pub fn verification_method(&self) -> &str {
+        &self.verification_method
+    }
+
+    /// The proof purpose that was checked.
+    pub fn proof_purpose(&self) -> &str {
+        &self.proof_purpose
     }
 
     /// The signer's key, typed.

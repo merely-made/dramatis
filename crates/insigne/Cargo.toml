@@ -22,6 +22,7 @@ document = [
     "dep:serde_json",
     "dep:serde_json_canonicalizer",
     "dep:sha2",
+    "dep:uuid",
 ]
 
 [dependencies]
@@ -33,6 +34,8 @@ serde.workspace = true
 serde_json = { workspace = true, optional = true }
 serde_json_canonicalizer = { version = ">=0.4.1", optional = true }
 sha2 = { workspace = true, optional = true }
+# Version 5 ids for the persona and device documents (persona document D11).
+uuid = { version = ">=1", default-features = false, features = ["v5"], optional = true }
 
 [dev-dependencies]
 # The cross-check of the `document` proof against an independent

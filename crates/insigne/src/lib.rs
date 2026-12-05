@@ -67,7 +67,8 @@
 //!   always used, and the conclusions they yield; implies `digest`.
 //! - `document`: JSON documents signed with the W3C Data Integrity
 //!   cryptosuite `eddsa-jcs-2022` under a `did:key`, checked with
-//!   `verify_strict`; see [`document`].
+//!   `verify_strict`, and on it the persona document (the master's list of
+//!   its devices' keys) and each device's own document; see [`document`].
 
 #![warn(missing_docs)]
 #![doc(html_no_source)]

@@ -70,6 +70,8 @@ pub enum DocumentError {
     MultikeyPrefix,
     /// A Multikey value is not exactly 34 bytes.
     MultikeyLength,
+    /// The caller's resolver found no key for the verification method.
+    UnresolvedVerificationMethod,
     /// The 32 key bytes are not an Ed25519 point.
     BadPublicKey,
     /// The signature returned by the signing function does not check under
@@ -112,6 +114,9 @@ impl fmt::Display for DocumentError {
             Self::MultikeyEncoding => f.write_str("Multikey is not base58-btc multibase"),
             Self::MultikeyPrefix => f.write_str("Multikey is not an Ed25519 key (0xed01)"),
             Self::MultikeyLength => f.write_str("Multikey is not 34 bytes"),
+            Self::UnresolvedVerificationMethod => {
+                f.write_str("verification method names no key the caller knows")
+            },
             Self::BadPublicKey => f.write_str("key bytes are not an Ed25519 point"),
             Self::SignerKeyMismatch => {
                 f.write_str("signing function's signature does not match the verification method")

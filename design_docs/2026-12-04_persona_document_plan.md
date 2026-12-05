@@ -258,6 +258,60 @@ direct dependencies. Mark: **"A feature of insigne (Recommended)"**.
 
 Links: area custody · refines persona document D2 · plans P1 · summary The persona document lives in insigne behind a document feature that is off by default, so other consumers keep today's small tree.
 
+### persona document D6. Device keys are granted by label (2026-12-04)
+
+The P2 lane stopped before writing code on who may ask for a device key. *Read:* the custodian
+admits epoch-key release under the coarse wallet grant with no per-key check, and `SignDerived`
+only under a signing grant whose rules name the salts (`djinn-custodian/src/core/admission/
+approval.rs:176-199, 328-337`). Mark: **"Rules per label (Recommended)"**.
+- A client's grant names the device-key labels it may use, for the author public key, the author
+  signature and the carrier key alike. Not taken: everything under the wallet grant; a new grant
+  kind.
+
+Links: area custody · draws on custody D16 · plans P2 · summary A client's grant names the device-key labels it may use; each app signs and binds only as itself.
+
+### persona document D7. Armillary declares the device-key operations (2026-12-04)
+
+*Read:* every custody call an app makes maps to a declared operation in Armillary
+(`armillary/crates/ostiary/src/declaration.rs:94`), which has `ReleaseEpochKeys`, `Sign` and
+`Attest` and nothing for device keys. Mark: **"Add operations in Armillary (Recommended)"**.
+- Three declared operations with label declarations: device carrier key, device author public
+  key, device author signature. This clears Armillary for that change and no other.
+
+Links: area custody · plans P2 · summary Armillary gains three declared device-key operations so an app's declaration says truthfully what it asks custody for.
+
+### persona document D8. A Device key tier (2026-12-04)
+
+*Read:* `KeyTier` is `Associated` ("Derived from a root as a disposable persona") or
+`Unassociated` ("Born outside any root's derivation tree") (`personae/src/unassociated.rs:
+105-112`); Turnstone matches on it at 6 sites in 2 files. Mark: **"A new Device tier
+(Recommended)"**.
+- A `DeviceKeypair` type reporting `KeyTier::Device`. Turnstone's matches gain an arm when it
+  next takes Dramatis.
+
+Links: area custody · plans P2 · summary A device-made carrier key is its own DeviceKeypair type and reports KeyTier::Device.
+
+### Under review: the proof code (D2)
+
+The P1 lane stopped before writing code: `affinidi-data-integrity` 0.10.0 always pulls tokio
+through `affinidi-secrets-resolver` 0.7.0, its signing call is async, and the `document` feature
+would take insigne from 8 crates to 124. *Measured:* SpruceID `ssi` 0.16 with Ed25519-only
+features resolves to 334 crates including tokio, hyper, reqwest and rustls, and its source has no
+`eddsa-jcs-2022`. Thin code of ours against the Recommendation was put as the recommendation.
+Mark: "This is a big deal, no? You need to make a doc and research thoroughly the spec and the
+gap in the ecosystem for 1 to get approval." D2 stands and P1 waits until that document is
+judged.
+
+### Choices of mine, to be judged
+
+Not rulings. Each is what the P2 lane was briefed to build.
+- A device key is `blake3::derive_key(context, device_seed ‖ persona id ‖ label length ‖ label)`,
+  contexts `dramatis.device.carrier.v1` and `dramatis.device.author.v1`.
+- A carrier key takes a label too, so two processes on one machine never bind one key; a single
+  endpoint per device is then one fixed label.
+- A machine with no device identity is treated as epoch-key release treats it today; an author
+  signature is size-capped and consented as `SignDerived` is.
+
 ## 7. Not verified
 
 - Whether the fleet's machines hold one master or one each. Personal sync's roster holds "paired

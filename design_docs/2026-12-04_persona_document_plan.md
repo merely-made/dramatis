@@ -581,7 +581,35 @@ Not rulings. Each is what the P2 lane was briefed to build.
   held the persona, none a delegated one. The same bundle is where a persona document could
   reach a new device.
 - 2026-12-04. P2 made carrier and author keys. A device's document also lists key-agreement
-  keys, and nothing yet makes one on the device.
+  keys, and nothing yet makes one on the device. No X25519 code exists in `crates/`; the one
+  key-agreement secret custody releases is Reticulum's exchange half, an Ed25519 seed derived
+  under a salt (`personae/src/reticulum.rs:171-204`).
+- 2026-12-04. **Two things are called a persona, and nothing ties their keys together.**
+  - A *vault profile*: a free-text id (`castellan/src/authority/profiles.rs:71-83`) with its own
+    master key in the vault. Every app derives, signs and attests from it: `Release`, `Derive`,
+    `Sign`, `PublicKey { source: Persona }` (`djinn-custodian/src/host.rs:252-289`). `Sign` with
+    `Purpose::Root` is this key and takes consent each time; no production code sends it.
+  - A *wallet persona*: a UUID under a wallet whose identity seed (`identity/master.seed`)
+    derives a key per persona (`personae/src/carry/mod.rs:489-502`). Epochs, the device roster,
+    device grants, pairing, and P2's device keys hang off it
+    (`djinn-custodian/src/wallet/device.rs:18-40` refuses `no-persona` without its record).
+  - By search across Dramatis, Graphshell, Mere, Knot, Distillery, Turnstone, Gemot, Murm and
+    Eidetic: wallet state is created only by fixtures, examples and receipt hosts
+    (`ensure_wallet_state`, `bootstrap_wallet_state`); the pairing ticket, response and bundle
+    have no caller outside tests, and nothing carries them between machines; refresh sends
+    nothing; a station grant is the one production use of the wallet seed
+    (`djinn-custodian/src/wallet.rs:114-129`). *Not checked:* what exists on installed machines.
+  - What this unsettles: D1's "master key" names neither; D17's "at enrolment, when the two
+    machines already talk" describes an exchange that runs only in tests; P2's device keys need
+    a wallet record production does not make. Pairing's own notes call its six-digit code "a
+    known defect" that "cannot authenticate the exchange" (`sporran/src/wallet_grant/pairing.rs:
+    10-21`).
+- 2026-12-04. Storage and wire, for whatever builds the documents: public per-persona records
+  live under `personas/<id>/` and `identity/` in the wallet root, written through
+  `sporran/src/wallet_store/`; `PersonaWalletManifest.public_roots` has no production writer;
+  no replication code for public records exists in this repository. A new custody operation
+  touches the wire contract, the custodian's admission, core, host and policy, the client's
+  call and `admitted_by`, the resident's dispatch, and a `CustodyOperation` in Armillary.
 - 2026-12-04. The existing device grant names the machine's one device key as its subject for
   every persona on that machine (`issue_device_grant_set` passes one `holder` and one `DeviceId`
   to each persona's certificate, `personae/src/carry/grant/mod.rs:133-155, 194-216`), so two

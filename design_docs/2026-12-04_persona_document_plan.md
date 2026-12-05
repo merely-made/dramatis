@@ -1,6 +1,7 @@
 # The persona document and a carrier key per device
 
-**Status:** 2026-12-04: in progress. Decisions D1 to D16 are in section 6. Landed on `main`: the
+**Status:** 2026-12-04: in progress. Decisions D1 to D18 are in section 6; D17 makes the record
+two documents. Landed on `main`: the
 proof envelope (P1a) and device keys through custody, its client and the resident (P2). Not
 built: the document type (P1b), publishing, resolution (P3), the consumers (P4), the signing rule
 on the wire (P5).
@@ -61,6 +62,14 @@ Illustrative, not compile-ready:
 
 The shape is D10 to D13. Whether a verification method's own `controller` is the document's id or
 the `did:key` is checked against Controlled Identifiers §3.3 when the type is built.
+
+**Superseded in part by D17.** The record is two documents. The persona document, signed by the
+master, keeps the `id` and `controller` above and lists one key per device as
+`<id>#<tag>`. Each device's own document carries the author, carrier, key-agreement and service
+entries shown above, names the persona document's id as its `controller`, and is signed by the
+device's key under the verification method `<persona document id>#<tag>`. Invariants 1, 5 and 6
+below read through that chain: a device's entries count when its document verifies under a key
+the newest persona document lists.
 
 **Invariants.**
 1. Every key and endpoint a peer acts on appears in a document whose proof verifies under the
@@ -180,16 +189,21 @@ silent failure in the brief's §2 has a refusal test; a JSON number is refused; 
 many EdDSAs" vectors give the expected results under the verify call used; the default build of
 insigne is unchanged and `house convergence` passes.
 
-**P1b. The persona document type** (D1, D10 to D16). Done when: a document whose id is the
-version 5 UUID of the master's `did:key`, with that `did:key` as controller and author, carrier
-and key-agreement entries for two devices named by tag, round-trips; a proof by any key other
-than the controller's is refused; an id that is not the controller's UUID, a label that is not a
-plain name, a key under both `assertionMethod` and `authentication`, or one carrier key on two
-devices, is refused, each by its own test; insigne's own base58 is gone and every existing
-`did:key` text is byte-identical under `bs58`. The type takes a device's tag as given text.
+**P1b. The two document types** (D1, D10 to D18). Done when: a persona document whose id is the
+version 5 UUID of the master's `did:key`, with that `did:key` as controller and one key per
+device by tag, round-trips; each device's document, with author, carrier and key-agreement
+entries and a service, round-trips and verifies through the persona document; a device's
+document signed by another device's key, or by a device a newer persona document dropped, is
+refused; a proof on the persona document by any key other than the controller's, an id that is
+not the expected UUID, a tag or label outside its grammar, and a key under both
+`assertionMethod` and `authentication` are refused, each by its own test; insigne's own base58
+is gone and every existing `did:key` text is byte-identical under `bs58`. The types take a
+device's tag as given text.
 
-**Publishing** (not yet a phase; see Findings). Section 1 says custody assembles and signs the
-document; no phase builds that, and D13's tag needs a custody operation.
+**Publishing** (not yet a phase; see Findings). Custody on a seed-copy device signs the persona
+document at enrolment; custody on each device answers its tag and its document key's public
+half, and signs that device's document. None of this is built, and what an app may put in a
+device's document (addresses, labels) is not decided.
 
 **P2. A device's keys from custody** (D3, D4). Done when: two custody roots holding one persona
 yield different carrier keys and different author keys; neither root can produce the other's;
@@ -427,6 +441,34 @@ A test shows the two agree on four keys. Mark: **"bs58 everywhere (Recommended)"
 
 Links: area custody · draws on custody D13 · plans P1 · summary insigne's hand-written base58 is replaced by the bs58 crate for did:key text and proofs alike.
 
+### persona document D17. Two documents: the persona lists devices, each device lists its keys (2026-12-04)
+
+*Read:* a wallet's first device is a seed copy and holds the master
+(`castellan/src/custody/wallet/bootstrap.rs:128`); every device enrolled after it is delegated by
+default and holds only its own key and an expiring certificate from the persona
+(`personae/src/carry/grant/mod.rs:12-17`, `carry/mod.rs:143-150`). A delegated device can make
+its keys (P2) and cannot have the master sign them where it sits. Mark: **"Two documents
+(Recommended)"**.
+- The master signs a persona document listing each device's own key, at enrolment, when the two
+  machines already talk. Each device signs its own document listing its carrier, author and
+  key-agreement keys and its addresses, naming the persona document as its controller. This is
+  the controller chain Controlled Identifiers describes.
+- A device adds a label or changes address alone. The master is needed to add or drop a device.
+- Not taken: one document re-signed by a master holder for every change; seed-copy devices only.
+- D12's fragment form is kept inside a device's document; the tag prefix now repeats what the
+  document already says, and stays until ruled otherwise.
+
+Links: area custody · refines persona document D10, persona document D12 · draws on custody D19 · plans P1, P2 · summary The master signs a persona document that lists each device's key; each device signs its own document of carrier, author and agreement keys and addresses under the persona document as controller.
+
+### persona document D18. A device's tag is 16 lowercase characters (2026-12-04)
+
+A persona holds a handful of devices; 40 bits would not collide in practice. Mark: **"16
+characters, lowercase (Recommended)"**.
+- 80 bits in lowercase base32 (RFC 4648's alphabet, no padding).
+- Not taken: 8 characters; base58 like the keys.
+
+Links: area custody · refines persona document D13 · plans P1 · summary A device's tag is 80 bits written as 16 lowercase base32 characters.
+
 ### Choices of mine, to be judged
 
 Not rulings. Each is what the P2 lane was briefed to build.
@@ -449,6 +491,15 @@ Not rulings. Each is what the P2 lane was briefed to build.
   dropped from the verified document; `sign` refuses a verification method that is not a
   `did:key` and checks the returned signature under that key; `expires` and unknown proof fields
   are signed but not checked.
+- For D17: the key a device signs its document with is a third device-made key, per persona
+  (context `dramatis.device.document.v1`), since the roster's device key is one per machine and
+  would link two personas on it; a device document's id is the version 5 UUID of its
+  verification method URL in the persona document (`<persona document id>#<tag>`); the persona
+  document lists a device's key under `assertionMethod`, pending the spec check the lane was
+  given; the envelope gains a check that takes the caller's resolver from a verification method
+  URL to a key, beside the `did:key` path.
+- For D18: the tag is the first 10 bytes of `blake3::derive_key("dramatis.device.tag.v1",
+  device_seed ‖ persona id)`.
 - In the client and resident as built: `CustodyAnswer::DeviceCarrierKey` and `DeviceAuthorKey`;
   `ReleasedDeviceKey` zeroizes its seed and redacts its Debug; the in-process host has no size
   cap or consent on an author signature, where the custodian has both.
@@ -490,6 +541,16 @@ Not rulings. Each is what the P2 lane was briefed to build.
   answer the device's tag (D13). An app cannot be handed the master's signature over a document
   it wrote, or it could list a key of its own as the persona's. What custody builds itself, what
   an app may supply, and whether Armillary declares it are forks for Mark.
+- 2026-12-04. Most devices do not hold the master: only a wallet's first device is a seed copy;
+  the rest are delegated. Section 1's "custody assembles the document ... the master signs it"
+  held only for seed copies. Ruled as D17. *Not verified:* whether a delegated device's custody
+  holds a persona wallet record, which `device_carrier_key` requires (`no-persona` otherwise);
+  P2's tests used two roots that both held the persona.
+- 2026-12-04. The existing device grant names the machine's one device key as its subject for
+  every persona on that machine (`issue_device_grant_set` passes one `holder` and one `DeviceId`
+  to each persona's certificate, `personae/src/carry/grant/mod.rs:133-155, 194-216`), so two
+  personas' grants seen together link them. D13 and D17
+  avoid this in the documents; the grants are unchanged.
 
 ## Progress
 
@@ -503,6 +564,8 @@ Not rulings. Each is what the P2 lane was briefed to build.
   before merging. Not yet built: castellan-client's calls and the resident layer.
 - 2026-12-04. The document's shape ruled as D11 to D13, then D14 to D16 (namespace, label form,
   one base58 codec).
+- 2026-12-04. Delegated devices found unable to sign; ruled as two documents (D17) and the tag's
+  form (D18). The P1b lane, already running, was redirected to build both types.
 - 2026-12-04. P1a landed (`f9149d6`, merged as `d85b18b`): `insigne::document` behind the
   `document` feature. The five measures, rerun in the lane's checkout before merging: the B.3
   example at nine stages (9 tests); the two-way cross-check against `affinidi-data-integrity`

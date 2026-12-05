@@ -65,6 +65,9 @@
 //! - `digest`: certificate ids and attenuation, which hash with BLAKE3.
 //! - `verify`: signature checks on ed25519-dalek, in the lax mode personae
 //!   always used, and the conclusions they yield; implies `digest`.
+//! - `document`: JSON documents signed with the W3C Data Integrity
+//!   cryptosuite `eddsa-jcs-2022` under a `did:key`, checked with
+//!   `verify_strict`; see [`document`].
 
 #![warn(missing_docs)]
 #![doc(html_no_source)]
@@ -74,6 +77,8 @@ pub mod attestation;
 #[cfg(feature = "verify")]
 mod check;
 pub mod delegation;
+#[cfg(feature = "document")]
+pub mod document;
 mod encoding;
 pub mod key;
 

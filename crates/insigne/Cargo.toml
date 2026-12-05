@@ -15,13 +15,30 @@ categories = ["authentication", "cryptography"]
 digest = ["dep:blake3"]
 # Signature checks on ed25519-dalek, the version personae signs with.
 verify = ["digest", "dep:ed25519-dalek"]
+# The W3C Data Integrity proof `eddsa-jcs-2022` over JSON documents, signed
+# under a did:key (persona document D5, D9).
+document = [
+    "dep:bs58",
+    "dep:ed25519-dalek",
+    "dep:serde_json",
+    "dep:serde_json_canonicalizer",
+    "dep:sha2",
+]
 
 [dependencies]
 blake3 = { version = "1.5", optional = true }
+bs58 = { version = ">=0.5.1", optional = true }
 ed25519-dalek = { version = "3", optional = true }
 serde.workspace = true
+serde_json = { workspace = true, optional = true }
+serde_json_canonicalizer = { version = ">=0.4.1", optional = true }
+sha2 = { workspace = true, optional = true }
 
 [dev-dependencies]
+# The cross-check of the `document` proof against an independent
+# implementation; never a normal dependency (persona document D9).
+affinidi-data-integrity = ">=0.10.0"
+affinidi-secrets-resolver = ">=0.7.0"
 ed25519-dalek = "3"
 # The checks under test sit behind `verify`; this turns it on for every test
 # target, so `cargo test -p insigne` cannot silently skip them.

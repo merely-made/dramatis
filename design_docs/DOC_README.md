@@ -63,7 +63,8 @@ is tracked in the repository plan and Mere's workspace hygiene plan.
   the custodian under D14. [Current receipts](archive_docs/receipts/2026-10-28_custody_plan_receipts.md);
   historical sources and receipts retain Mere paths.
 - [persona_document_plan](2026-12-04_persona_document_plan.md): **2026-12-05: a persona is its profile's master key (D21), its wallet
-  record made with each profile (D22) under a UUID computed from the key (D23), none of it in code yet; D1 to D23 ruled; the proof envelope (P1a), both document types (P1b) and device keys
+  record made with each profile (D22) under a UUID computed from the key (D23), the wallet beside the vault (D24),
+  an existing persona carried when unambiguous (D25); phase R builds these and is not landed; D1 to D25 ruled; the proof envelope (P1a), both document types (P1b) and device keys
   (P2) landed.** A carrier key per device, split from
   the author key; a persona-signed document listing each device's key, and each device's own signed document of its
   keys by purpose and its addresses (custody D17 to D19). Not built: publishing from custody, resolution, the consumers.

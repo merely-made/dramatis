@@ -1,7 +1,8 @@
 # The persona document and a carrier key per device
 
 **Status:** 2026-12-05: D20's hold is answered in part: a persona is its profile's master key (D21) and a
-wallet persona record is made with each profile (D22), under a UUID computed from that key (D23). The code does not yet carry D21 to D23. Decisions D1 to D23 are in section 6; D17 makes the record two documents. Landed on `main`: the
+wallet persona record is made with each profile (D22), under a UUID computed from that key (D23), in a wallet kept beside the vault (D24), an existing
+persona carried when unambiguous (D25). Phase R builds D21 to D25 and is not yet landed. Decisions D1 to D25 are in section 6; D17 makes the record two documents. Landed on `main`: the
 proof envelope (P1a), the persona and device document types (P1b), and device keys through
 custody, its client and the resident (P2). Not built: publishing (custody making and signing the
 documents, the tag, a device's document key and key-agreement key), resolution (P3), the
@@ -205,6 +206,27 @@ device's tag as given text.
 document at enrolment; custody on each device answers its tag and its document key's public
 half, and signs that device's document. None of this is built, and what an app may put in a
 device's document (addresses, labels) is not decided.
+
+**R. One persona, one key** (D21 to D25). Done when, in Dramatis:
+- R1. A profile's wallet persona id is the version 5 UUID over its master's `did:key`, equal to
+  the persona document's id for the same key, pinned by a fixed vector.
+- R2. The wallet directory is derived from the vault directory; the custodian and the resident
+  agree on it for one vault, and no production path takes one from its caller.
+- R3. Each production path that makes a profile leaves a wallet, a roster and a persona record
+  whose `chain_root` is the profile master's public key; opening a profile that lacks a record
+  makes one; either done twice changes nothing.
+- R4. A persona's device certificate and its revocation verify under the profile master's key
+  and are refused under the old seed-derived key; neither is issued while the profile is locked.
+- R5. A persona record whose id is not the UUID of its `chain_root` is refused on load and at
+  enrolment.
+- R6. With one profile and one old persona in a named old directory, first unlock copies the
+  wallet and the persona under the computed id, epoch keys for a fixed context are byte-identical
+  before and after, and the old directory is byte-unchanged; with two of either, nothing is
+  written and status gives the counts.
+- R7. `Source::Wallet` answers from the wallet seed in the new place; P2's tests pass with the
+  computed id.
+The consumers that pass a wallet directory or read Mere's shared root (Djinn in Graphshell,
+Knot) follow in their own repositories.
 
 **P2. A device's keys from custody** (D3, D4). Done when: two custody roots holding one persona
 yield different carrier keys and different author keys; neither root can produce the other's;
@@ -518,8 +540,7 @@ key is a persona, Mark: **"Profile master (Recommended)"**.
   wallet seed no longer carries personas.
 - Not taken: the wallet's derived key; both keys cross-signed; new profile masters derived from
   the wallet seed.
-- *Mine, to be judged:* that one wallet persona is bound to one profile and never rebound, after
-  the precedent of the namespace bindings. The card did not ask it.
+- One wallet persona per profile, fixed: D23 makes the id a function of the key.
 
 Links: area custody · refines persona document D1, persona document D20 · contradicts Mere wallet carry plan 2026-06-25 (persona keys derived from the wallet seed) · plans P1, P2 · summary A persona is its vault profile's master key, which signs the persona document and device certificates; the wallet record is how a persona sits on a device.
 
@@ -554,6 +575,40 @@ the key (Recommended)"**.
 - Not verified: data Knot or Graphshell keep elsewhere under the old UUID; the fleet's wallets.
 
 Links: area custody · refines persona document D11, persona document D21, persona document D22 · plans P2 · summary A profile's wallet persona UUID is the v5 UUID over its master's did:key, the same value as the persona document's id, and existing minted UUIDs move to it.
+
+### persona document D24. The wallet is kept beside the vault (2026-12-05)
+
+*Read:* no code names one wallet directory. The custodian takes an optional `data_root`
+(`djinn-custodian/src/host.rs:92`), the resident an optional `wallet_root`
+(`dramatis-resident/src/keeper.rs:142`), and Knot reads Mere's shared root. *Seen, this laptop:*
+Djinn's directory `%LOCALAPPDATA%\Graphshell\data` holds no wallet; the July wallet is in
+`%APPDATA%\mere`; the vault is `%LOCALAPPDATA%\personaeault`. P2's device keys come from the
+wallet directory, so two directories on one machine are two devices. Mark: **"Beside the vault
+(Recommended)"**.
+- One place, owned here: `wallet` beside `vault` under the `personae` directory
+  (`personae::vault::default_vault_dir`). Every host uses it and passes nothing.
+- One machine is one device. The hosts' wallet-directory parameters go; Knot and Djinn stop
+  choosing their own.
+- Not taken: Mere's shared root; a directory per host.
+
+Links: area custody · refines persona document D22 · plans P2 · summary A machine's wallet lives in one Dramatis-owned directory beside the vault, used by every host without configuration.
+
+### persona document D25. An existing wallet persona is carried when unambiguous (2026-12-05)
+
+*Seen, this laptop:* 1 profile, 1 wallet persona under a minted UUID, no grants, empty
+reservoir. *Read:* Knot's vault and writer keys derive from the persona's epoch secret
+(`djinn-custodian/src/wallet.rs:56-72`), so a fresh record would change them. Mark: **"Carry it
+when unambiguous (Recommended)"**.
+- At first unlock, when exactly one profile has no record and exactly one old persona exists,
+  custody copies the old wallet and that persona's epoch file and settings under the computed
+  UUID (D23) and writes the new manifest. The old directory is left as it was.
+- Any other count: nothing is touched and status reports it for the owner.
+- Not taken: a consent prompt each time; starting fresh.
+- *Mine, to be judged:* the old directory is named to custody by the host or by the custodian's
+  existing `adopt --data-from` (custody D10), since nothing here can compute Mere's shared root.
+- Not verified: the fleet's wallets.
+
+Links: area custody · refines persona document D23, custody D10 · plans P2 · summary With one profile and one old wallet persona, custody copies the old wallet under the computed id at first unlock and leaves the original; otherwise it reports and touches nothing.
 
 ### Choices of mine, to be judged
 

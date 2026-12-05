@@ -2,7 +2,7 @@
 
 **Status:** 2026-12-05: D20's hold is answered in part: a persona is its profile's master key (D21) and a
 wallet persona record is made with each profile (D22), under a UUID computed from that key (D23), in a wallet kept beside the vault (D24), an existing
-persona carried when unambiguous (D25). Phase R builds D21 to D26: R1 to R5 and R7 pass on the lane branch (1003 tests), the adopt split passes (1006 tests by the lane's count), R6 is in work, nothing is merged. Decisions D1 to D27 are in section 6; D17 makes the record two documents. Landed on `main`: the
+persona carried when unambiguous (D25). Phase R builds D21 to D26: R1 to R5 and R7 pass on the lane branch (1003 tests), the adopt split and the carry pass on the lane branch, D28's former id is in work, nothing is merged. Decisions D1 to D28 are in section 6; D17 makes the record two documents. Landed on `main`: the
 proof envelope (P1a), the persona and device document types (P1b), and device keys through
 custody, its client and the resident (P2). Not built: publishing (custody making and signing the
 documents, the tag, a device's document key and key-agreement key), resolution (P3), the
@@ -653,6 +653,21 @@ three answers.
   **"Leave it and report (Recommended)"**. Not taken: a passphrase prompt in the carry.
 
 Links: area custody · refines persona document D25 · plans P2 · summary The carry leaves and reports an old wallet that holds persona grants or does not open at unlock, and never replaces a wallet already in place.
+
+### persona document D28. A carried record remembers its old UUID, for reading (2026-12-05)
+
+*Read, R lane branch:* every payload sealed through custody carries the persona UUID in its
+authenticated data (`sporran/src/codicil_seal.rs`, `aad`), so content sealed under a minted UUID
+does not open under the computed one, though the epoch key is the same. *Seen, this laptop:* the
+reservoir is empty; 8 files from July under `%APPDATA%\mere\content` and 5 under Graphshell's
+content directory, not opened, so whether any is sealed this way is not known. Mark: **"Carried
+record remembers its old UUID (Recommended)"**.
+- A carried persona's manifest keeps its former UUID. Opening a payload tries the computed id,
+  then the former one. New payloads seal under the computed id.
+- Nothing is rewritten. A fresh record has no former id.
+- Not taken: apps re-sealing at the carry; old payloads no longer opening.
+
+Links: area custody · refines persona document D23, persona document D25 · plans P2 · summary A carried persona keeps its former UUID for opening payloads sealed under it, and seals new ones under the computed id.
 
 ### Choices of mine, to be judged
 

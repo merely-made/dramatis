@@ -109,15 +109,18 @@ pub enum KeyTier {
     Associated,
     /// Born outside any root's derivation tree.
     Unassociated,
+    /// Made from one machine's own device seed (persona document D8).
+    Device,
 }
 
 mod sealed {
     pub trait Sealed {}
     impl Sealed for crate::DerivedKeypair {}
     impl Sealed for crate::UnassociatedKeypair {}
+    impl Sealed for crate::DeviceKeypair {}
 }
 
-/// A key a transport may bind: one of the two custody types.
+/// A key a transport may bind: one of the three custody types.
 ///
 /// Sealed, so a master `Ed25519Keypair` cannot be given an implementation
 /// (vault lock plan, ruling 96).
@@ -146,6 +149,16 @@ impl CarrierKeypair for UnassociatedKeypair {
 
     fn tier(&self) -> KeyTier {
         KeyTier::Unassociated
+    }
+}
+
+impl CarrierKeypair for crate::DeviceKeypair {
+    fn keypair(&self) -> &Ed25519Keypair {
+        self
+    }
+
+    fn tier(&self) -> KeyTier {
+        KeyTier::Device
     }
 }
 

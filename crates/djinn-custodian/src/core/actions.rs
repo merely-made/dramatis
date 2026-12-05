@@ -270,6 +270,9 @@ impl Core {
                 |e| text("credentials-refused", e),
                 |value| success(Answer::Value { value }),
             ),
+            operation @ (Operation::DeviceCarrierKey { .. }
+            | Operation::DeviceAuthorKey { .. }
+            | Operation::DeviceAuthorSign { .. }) => self.perform_device(operation),
             Operation::RemoteApproval { .. }
             | Operation::Status {}
             | Operation::Lock {}

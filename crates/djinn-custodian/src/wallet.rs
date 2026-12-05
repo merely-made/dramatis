@@ -14,9 +14,11 @@ use std::path::Path;
 
 mod adopt;
 mod adopt_sealed;
+mod device;
 pub mod root_admin;
 pub use adopt::{Adopted, adopt_files, carry_files, retire_files, wallet_files};
 pub use adopt_sealed::{PASSPHRASE_FLAG, adopt_wallet};
+pub use device::{device_author, device_carrier_key};
 
 use custody_wire::contract::{EpochKeyRequest, PayloadOperation, ReleasedEpochKey};
 use custody_wire::secret::Secret;
@@ -82,12 +84,17 @@ pub fn epoch_keys(root: &Path, persona: PersonaId, device_label: Option<&str>, r
 
 /// This machine's public device key; a label mints the identity when none.
 fn device_root(root: &Path, label: Option<&str>) -> Result<[u8; 32], Refusal> {
+    Ok(local_device(root, label)?.public_key().0)
+}
+
+/// This machine's device identity; a label mints it when there is none.
+fn local_device(root: &Path, label: Option<&str>) -> Result<personae::carry::LocalDeviceIdentity, Refusal> {
     let identity = match label {
         Some(label) => castellan::custody::wallet::ensure_local_device_identity(root, label).map(Some).map_err(storage)?,
         None => castellan::custody::wallet::load_local_device_identity(root).map_err(storage)?,
     };
     match identity {
-        Some(identity) => Ok(Ed25519Keypair::from_seed(identity.device_seed).public_key().to_bytes()),
+        Some(identity) => Ok(identity),
         None if sporran::wallet_store::local_device_identity_path(root).is_file() => Err(Refusal("locked")),
         None => Err(Refusal("no-device-identity")),
     }

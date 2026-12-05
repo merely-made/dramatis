@@ -146,6 +146,29 @@ pub enum Operation {
     },
     /// The credential catalog the custodian holds.
     Credentials { operation: CredentialOperation },
+    /// This machine's carrier key for wallet `persona` under `label`, made
+    /// from its own device seed; answered as [`Answer::Seed`]. A
+    /// `device_label` mints the device identity when there is none.
+    DeviceCarrierKey {
+        persona: String,
+        device_label: Option<String>,
+        label: Bytes,
+    },
+    /// The public key of this machine's author key for `persona` under
+    /// `label`; answered as [`Answer::PublicKey`]. The key never leaves.
+    DeviceAuthorKey {
+        persona: String,
+        device_label: Option<String>,
+        label: Bytes,
+    },
+    /// Sign `message` with this machine's author key for `persona` under
+    /// `label`, inside custody; answered as [`Answer::Signature`].
+    DeviceAuthorSign {
+        persona: String,
+        device_label: Option<String>,
+        label: Bytes,
+        message: Bytes,
+    },
 }
 
 /// Which root a derivation, attestation or signature comes from.
@@ -337,7 +360,8 @@ pub enum Answer {
         master_public_key: [u8; 32],
         keys: Vec<ReleasedKey>,
     },
-    /// A released unassociated key: its public half and seed.
+    /// A released unassociated key or device carrier key: its public half
+    /// and seed.
     Seed {
         #[serde(with = "fixed")]
         public_key: [u8; 32],

@@ -560,4 +560,5 @@ mod h2_tests;
 mod wallet_tests;
 mod lifetime_tests;
 mod unassociated_tests;
+mod device_key_tests;
 mod envelope_policy_tests;

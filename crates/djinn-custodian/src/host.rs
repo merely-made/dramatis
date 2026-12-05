@@ -30,6 +30,7 @@ use zeroize::Zeroizing;
 
 use crate::Refusal;
 
+mod device;
 mod unassociated;
 
 type Host = PersonaeHost<Box<dyn IdentityStorage>>;

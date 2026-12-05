@@ -37,7 +37,9 @@ Built today:
 
 Features: `digest` gives certificate ids and attenuation, on BLAKE3. `verify`
 gives signature checks on ed25519-dalek, in the lax mode personae always used,
-and implies `digest`.
+and implies `digest`. `document` signs and checks JSON documents with the W3C
+Data Integrity cryptosuite `eddsa-jcs-2022` under a `did:key`, checked with
+`verify_strict`; it is off by default.
 
 Lives in the [dramatis](https://github.com/merely-made/dramatis) repository,
 which left mere on 2026-10-09.

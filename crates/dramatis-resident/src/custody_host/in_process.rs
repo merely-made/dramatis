@@ -19,7 +19,7 @@ use custody_wire::contract::PayloadOperation;
 use custody_wire::secret::Bytes;
 use dramatis::authentication::PassphraseChangeFailureV1;
 use dramatis::intents::{CreateProfileIntentV1, ImportSshKeyNativeIntentV1, SwitchProfileIntentV1};
-use castellan_client::custody::{CustodyRefusal, EpochKeyRequest, KeySource, ReleasedEpochKey, ReleasedKey, StationGrantRequest};
+use castellan_client::custody::{CustodyRefusal, EpochKeyRequest, KeySource, ReleasedDeviceKey, ReleasedEpochKey, ReleasedKey, StationGrantRequest};
 use castellan_client::custody_payload::{PayloadBytes, PayloadOperation as AppPayload, PayloadRequest, PayloadResult};
 use dramatis::view::{IdentitySurfaceSnapshot, VaultLockView};
 use personae::{IdentityError, IdentityProvider, InMemoryProvider, PersonaId, ProfileId, RetainedKeys};
@@ -219,6 +219,30 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
             private = private.decrypt(passphrase).map_err(|_| NativeIdentityFailure::IncorrectPassphrase)?;
         }
         self.import_ssh_private(private, options).map_err(|_| NativeIdentityFailure::ImportRejected)
+    }
+
+    fn device_carrier_key(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8]) -> Result<ReleasedDeviceKey, CustodyRefusal> {
+        if PersonaeHost::is_locked(self) {
+            return Err(CustodyRefusal::Locked);
+        }
+        let key = djinn_custodian::wallet::device_carrier_key(wallet_root, persona, device_label, label).map_err(wallet_refusal)?;
+        Ok(ReleasedDeviceKey { public_key: key.public_key().to_bytes(), seed: key.to_seed() })
+    }
+
+    fn device_author_key(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8]) -> Result<[u8; 32], CustodyRefusal> {
+        if PersonaeHost::is_locked(self) {
+            return Err(CustodyRefusal::Locked);
+        }
+        let author = djinn_custodian::wallet::device_author(wallet_root, persona, device_label, label).map_err(wallet_refusal)?;
+        Ok(author.public_key().to_bytes())
+    }
+
+    fn device_author_sign(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8], message: &[u8]) -> Result<([u8; 32], Vec<u8>), CustodyRefusal> {
+        if PersonaeHost::is_locked(self) {
+            return Err(CustodyRefusal::Locked);
+        }
+        let author = djinn_custodian::wallet::device_author(wallet_root, persona, device_label, label).map_err(wallet_refusal)?;
+        Ok((author.public_key().to_bytes(), author.sign(message).to_bytes().to_vec()))
     }
 
     fn epoch_keys(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, requests: &[EpochKeyRequest]) -> Result<Vec<ReleasedEpochKey>, CustodyRefusal> {

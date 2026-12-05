@@ -27,8 +27,8 @@ use std::sync::Arc;
 use dramatis::authentication::PassphraseChangeFailureV1;
 use dramatis::intents::{CreateProfileIntentV1, ImportSshKeyNativeIntentV1, SwitchProfileIntentV1};
 use castellan_client::custody::{
-    CustodyRefusal, EpochKeyRequest, KeySource, ReleasedEpochKey, ReleasedKey, ResidentStatus,
-    StationGrantRequest,
+    CustodyRefusal, EpochKeyRequest, KeySource, ReleasedDeviceKey, ReleasedEpochKey, ReleasedKey,
+    ResidentStatus, StationGrantRequest,
 };
 use castellan_client::custody_payload::{PayloadRequest, PayloadResult};
 use dramatis::view::{IdentitySurfaceSnapshot, VaultLockView};
@@ -172,6 +172,25 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     fn import_ssh_key(&self, openssh: &[u8], passphrase: Option<&[u8]>, options: ImportSshKeyNativeIntentV1) -> Result<ImportedSshKey, NativeIdentityFailure>;
     /// Keys derived from a persona wallet's current private epoch.
     fn epoch_keys(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, requests: &[EpochKeyRequest]) -> Result<Vec<ReleasedEpochKey>, CustodyRefusal>;
+    /// This machine's carrier key for `persona` under `label` (persona
+    /// document D3); `device_label` mints the device identity when none.
+    ///
+    /// # Errors
+    ///
+    /// Locked, not releasable, or the custodian's other refusals.
+    fn device_carrier_key(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8]) -> Result<ReleasedDeviceKey, CustodyRefusal>;
+    /// The public key of this machine's author key under `label`; the key stays where it is.
+    ///
+    /// # Errors
+    ///
+    /// Locked, not releasable, or the custodian's other refusals.
+    fn device_author_key(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8]) -> Result<[u8; 32], CustodyRefusal>;
+    /// Sign with this machine's author key under `label`: its public key and the signature.
+    ///
+    /// # Errors
+    ///
+    /// Locked, not releasable, or the custodian's other refusals.
+    fn device_author_sign(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8], message: &[u8]) -> Result<([u8; 32], Vec<u8>), CustodyRefusal>;
     fn station_grant(&self, wallet_root: &Path, request: &StationGrantRequest, issuer: [u8; 32]) -> Result<personae::carry::DeviceGrantSet, CustodyRefusal>;
     fn revoke_device(&self, wallet_root: &Path, device: uuid::Uuid) -> Result<personae::carry::RemoteAuthRevocationOutcome, CustodyRefusal>;
     /// The wallet's public records: its persona index and device roster. A

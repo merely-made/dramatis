@@ -6,7 +6,7 @@
 
 use super::*;
 
-fn actorless_fixture() -> (CustodyIdentity, mpsc::Receiver<Job>) {
+pub(super) fn actorless_fixture() -> (CustodyIdentity, mpsc::Receiver<Job>) {
     use personae::IdentityProvider as _;
     let root = personae::InMemoryProvider::from_seed([7; 32]);
     let master = root.master_public_key();

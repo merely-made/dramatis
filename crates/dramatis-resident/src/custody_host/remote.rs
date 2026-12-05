@@ -19,7 +19,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use castellan_client::custody::{
-    CustodyRefusal, EpochKeyRequest, KeySource, ReleasedEpochKey, ReleasedKey, StationGrantRequest,
+    CustodyRefusal, EpochKeyRequest, KeySource, ReleasedDeviceKey, ReleasedEpochKey, ReleasedKey,
+    StationGrantRequest,
 };
 use castellan_client::custody_payload::{
     PayloadBytes, PayloadOperation as AppPayload, PayloadRequest, PayloadResult,
@@ -337,3 +338,4 @@ fn verify(
 }
 
 mod resident;
+mod wallet_keys;

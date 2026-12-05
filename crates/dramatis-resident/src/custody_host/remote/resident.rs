@@ -390,33 +390,38 @@ impl ResidentCustody for RemoteHost {
         device_label: Option<&str>,
         requests: &[EpochKeyRequest],
     ) -> Result<Vec<ReleasedEpochKey>, CustodyRefusal> {
-        let operation = Operation::EpochKeys {
-            persona: persona.as_uuid().to_string(),
-            device_label: device_label.map(str::to_string),
-            keys: requests
-                .iter()
-                .map(|r| custody_wire::EpochKeyRequest {
-                    context: r.context.clone(),
-                    device_bound: r.device_bound,
-                    public_only: r.public_only,
-                })
-                .collect(),
-        };
-        let Answer::EpochKeys { keys } = self.call(operation, PROMPTED)? else {
-            return Err(unexpected());
-        };
-        if keys.len() != requests.len() {
-            return Err(unexpected());
-        }
-        keys.into_iter()
-            .zip(requests)
-            .map(|(key, request)| {
-                Ok(ReleasedEpochKey {
-                    request: request.clone(),
-                    key: <[u8; 32]>::try_from(key.key.expose()).map_err(|_| unexpected())?,
-                })
-            })
-            .collect()
+        self.wallet_epoch_keys(persona, device_label, requests)
+    }
+
+    fn device_carrier_key(
+        &self,
+        _wallet_root: &Path,
+        persona: PersonaId,
+        device_label: Option<&str>,
+        label: &[u8],
+    ) -> Result<ReleasedDeviceKey, CustodyRefusal> {
+        self.wallet_device_carrier(persona, device_label, label)
+    }
+
+    fn device_author_key(
+        &self,
+        _wallet_root: &Path,
+        persona: PersonaId,
+        device_label: Option<&str>,
+        label: &[u8],
+    ) -> Result<[u8; 32], CustodyRefusal> {
+        self.wallet_device_author(persona, device_label, label)
+    }
+
+    fn device_author_sign(
+        &self,
+        _wallet_root: &Path,
+        persona: PersonaId,
+        device_label: Option<&str>,
+        label: &[u8],
+        message: &[u8],
+    ) -> Result<([u8; 32], Vec<u8>), CustodyRefusal> {
+        self.wallet_device_sign(persona, device_label, label, message)
     }
 
     fn station_grant(

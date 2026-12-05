@@ -112,6 +112,27 @@ impl BlockingCustodyClient {
         })
     }
 
+    /// A client over an already-open stream, for a test host.
+    #[cfg(test)]
+    pub(crate) fn over_stream(stream: tokio::io::DuplexStream, app: AppId) -> Self {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let hello = ostiary::app_admission::AppHello::new(app);
+        let inner = runtime
+            .block_on(AppConnection::open_over(Box::new(stream), hello))
+            .unwrap();
+        Self {
+            runtime,
+            client: CustodyClient {
+                inner,
+                profile: None,
+            },
+            timeout: None,
+        }
+    }
+
     /// Connect to the configured endpoint as `app`, carrying its declaration.
     pub fn open_declared(
         app: AppId,
@@ -265,6 +286,65 @@ impl BlockingCustodyClient {
             device_label,
             keys,
         })?)
+    }
+
+    /// See [`CustodyClient::device_carrier_key`].
+    ///
+    /// # Errors
+    ///
+    /// As [`CustodyClient::device_carrier_key`].
+    pub fn device_carrier_key(
+        &mut self,
+        persona: uuid::Uuid,
+        device_label: Option<String>,
+        label: Vec<u8>,
+    ) -> Result<ReleasedDeviceKey, CustodyClientError> {
+        let call = CustodyCall::DeviceCarrierKey {
+            persona,
+            device_label,
+            label,
+        };
+        expect_device_carrier(self.call(call)?)
+    }
+
+    /// See [`CustodyClient::device_author_key`].
+    ///
+    /// # Errors
+    ///
+    /// As [`CustodyClient::device_author_key`].
+    pub fn device_author_key(
+        &mut self,
+        persona: uuid::Uuid,
+        device_label: Option<String>,
+        label: Vec<u8>,
+    ) -> Result<[u8; 32], CustodyClientError> {
+        let call = CustodyCall::DeviceAuthorKey {
+            persona,
+            device_label,
+            label,
+        };
+        expect_device_author(self.call(call)?)
+    }
+
+    /// See [`CustodyClient::device_author_sign`].
+    ///
+    /// # Errors
+    ///
+    /// As [`CustodyClient::device_author_sign`].
+    pub fn device_author_sign(
+        &mut self,
+        persona: uuid::Uuid,
+        device_label: Option<String>,
+        label: Vec<u8>,
+        message: Vec<u8>,
+    ) -> Result<([u8; 32], Vec<u8>), CustodyClientError> {
+        let call = CustodyCall::DeviceAuthorSign {
+            persona,
+            device_label,
+            label,
+            message,
+        };
+        expect_signature(self.call(call)?)
     }
 
     /// See [`CustodyClient::revoke_device`].

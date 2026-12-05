@@ -60,6 +60,12 @@ impl DeviceKeypair {
         derive(DEVICE_CARRIER_CONTEXT, device, persona, label).map(Self)
     }
 
+    /// A carrier key custody released, as [`DeviceKeyProvider::device_carrier`]
+    /// wraps it; nothing outside personae builds one from bytes.
+    pub(crate) fn new(keypair: Ed25519Keypair) -> Self {
+        Self(keypair)
+    }
+
     /// The keypair itself, for an API that takes a plain one.
     pub fn into_keypair(self) -> Ed25519Keypair {
         self.0
@@ -106,6 +112,58 @@ impl DeviceAuthor {
 }
 
 impl ZeroizeOnDrop for DeviceAuthor {}
+
+/// Where an application gets this device's keys: custody in process or over
+/// its route. The carrier key crosses; an author key answers only its public
+/// key and signatures.
+pub trait DeviceKeyProvider {
+    /// The released carrier keypair for `persona` under `label`.
+    ///
+    /// # Errors
+    ///
+    /// Whatever custody refused: locked, not granted, no such persona.
+    fn carrier_keypair(
+        &self,
+        persona: PersonaId,
+        label: &[u8],
+    ) -> Result<Ed25519Keypair, IdentityError>;
+
+    /// The carrier key as the type a transport binds.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::carrier_keypair`].
+    fn device_carrier(
+        &self,
+        persona: PersonaId,
+        label: &[u8],
+    ) -> Result<DeviceKeypair, IdentityError> {
+        self.carrier_keypair(persona, label).map(DeviceKeypair::new)
+    }
+
+    /// The public key of the author key for `persona` under `label`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::carrier_keypair`].
+    fn author_public_key(
+        &self,
+        persona: PersonaId,
+        label: &[u8],
+    ) -> Result<Ed25519PublicKey, IdentityError>;
+
+    /// A signature over `message` with that author key, made where it is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::carrier_keypair`].
+    fn author_sign(
+        &self,
+        persona: PersonaId,
+        label: &[u8],
+        message: &[u8],
+    ) -> Result<Ed25519Signature, IdentityError>;
+}
 
 #[cfg(test)]
 mod tests {

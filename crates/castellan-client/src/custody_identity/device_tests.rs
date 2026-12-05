@@ -1,0 +1,233 @@
+// Copyright 2026 Mark Alan Boykin
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+// SPDX-License-Identifier: MPL-2.0
+
+//! An application's device keys through the client: a test host answers the
+//! custody route as the resident does (the application's declaration and
+//! grant first, then this device's keys, or Locked).
+
+use super::epoch_tests::actorless_fixture;
+use super::*;
+use crate::custody::{CustodyRefusal, ReleasedDeviceKey};
+use ostiary::declaration::{AppAuthority, AppGrant, CustodyOperation, CustodyUse, NamePattern};
+use ostiary::frame::{read_cbor_message_async, write_cbor_message_async};
+use ostiary::wire::{AppHostMessage, AppMessage, BrowserChallenge};
+use personae::carry::{DeviceId, LocalDeviceIdentity};
+use personae::{
+    CarrierKeypair, DeviceAuthor, DeviceKeyProvider, DeviceKeypair, KeyTier, PersonaId,
+};
+
+/// An application declaring `declared` device labels, granted `granted`.
+fn authority(declared: &[&str], granted: &[&str]) -> AppAuthority {
+    let labels = |names: &[&str]| names.iter().map(|n| NamePattern::exact(*n)).collect();
+    let usage = CustodyUse {
+        operations: [
+            CustodyOperation::DeviceCarrierKey,
+            CustodyOperation::DeviceAuthorKey,
+            CustodyOperation::DeviceAuthorSign,
+        ]
+        .into(),
+        device_labels: labels(declared),
+        ..CustodyUse::default()
+    };
+    let mut grant = AppGrant::new(AppId::new("app"));
+    grant.custody.operations = usage.operations.clone();
+    grant.custody.device_labels = labels(granted);
+    AppAuthority::new(
+        AppDeclaration {
+            custody: usage,
+            ..AppDeclaration::default()
+        },
+        grant,
+    )
+}
+
+/// What the resident and custodian would answer for `call`.
+fn respond(
+    authority: &AppAuthority,
+    device: &LocalDeviceIdentity,
+    locked: bool,
+    call: CustodyCall,
+) -> Result<CustodyAnswer, CustodyRefusal> {
+    call.admitted_by(authority)?;
+    if locked {
+        return Err(CustodyRefusal::Locked);
+    }
+    let made =
+        |persona, label: &[u8]| DeviceAuthor::new(device, PersonaId::from_uuid(persona), label);
+    match call {
+        CustodyCall::DeviceCarrierKey { persona, label, .. } => {
+            let key =
+                DeviceKeypair::carrier(device, PersonaId::from_uuid(persona), &label).unwrap();
+            Ok(CustodyAnswer::DeviceCarrierKey(ReleasedDeviceKey {
+                public_key: key.public_key().to_bytes(),
+                seed: key.to_seed(),
+            }))
+        },
+        CustodyCall::DeviceAuthorKey { persona, label, .. } => Ok(CustodyAnswer::DeviceAuthorKey {
+            public_key: made(persona, &label).unwrap().public_key().to_bytes(),
+        }),
+        CustodyCall::DeviceAuthorSign {
+            persona,
+            label,
+            message,
+            ..
+        } => {
+            let author = made(persona, &label).unwrap();
+            Ok(CustodyAnswer::Signature {
+                public_key: author.public_key().to_bytes(),
+                signature: author.sign(&message).to_bytes().to_vec(),
+            })
+        },
+        _ => Err(CustodyRefusal::NotServed),
+    }
+}
+
+/// Serve the custody route on `server` until the client goes.
+async fn host(
+    mut server: tokio::io::DuplexStream,
+    authority: AppAuthority,
+    device: LocalDeviceIdentity,
+    locked: bool,
+) {
+    let hello: ostiary::app_admission::AppHello =
+        read_cbor_message_async(&mut server).await.unwrap().unwrap();
+    let challenge = AppHostMessage::<(), (), ()>::Challenge {
+        challenge: BrowserChallenge::fresh().unwrap(),
+    };
+    write_cbor_message_async(&mut server, &challenge)
+        .await
+        .unwrap();
+    let _: AppMessage<(), ()> = read_cbor_message_async(&mut server).await.unwrap().unwrap();
+    let connected = AppHostMessage::<(), (), ()>::Connected {
+        app: hello.app,
+        session: "device".into(),
+    };
+    write_cbor_message_async(&mut server, &connected)
+        .await
+        .unwrap();
+    while let Ok(Some(AppMessage::Call { id, call })) =
+        read_cbor_message_async::<_, AppMessage<(), CustodyCall>>(&mut server).await
+    {
+        let answer = AppHostMessage::<(), (), _>::Answer {
+            id,
+            answer: respond(&authority, &device, locked, call),
+        };
+        write_cbor_message_async(&mut server, &answer)
+            .await
+            .unwrap();
+    }
+}
+
+/// A provider whose jobs run against the test host.
+fn provider(authority: AppAuthority, device: LocalDeviceIdentity, locked: bool) -> CustodyIdentity {
+    let (identity, jobs) = actorless_fixture();
+    let (client, server) = tokio::io::duplex(64 * 1024);
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(host(server, authority, device, locked));
+    });
+    std::thread::spawn(move || {
+        let mut client = BlockingCustodyClient::over_stream(client, AppId::new("app"));
+        while let Ok(job) = jobs.recv() {
+            job.run(Some(&mut client));
+        }
+    });
+    identity
+}
+
+fn device() -> LocalDeviceIdentity {
+    LocalDeviceIdentity::new(DeviceId::new(), [3; 32], "this device".into())
+}
+
+#[test]
+fn a_granted_label_yields_a_device_carrier_and_a_verifying_author_signature() {
+    let (persona, device) = (PersonaId::new(), device());
+    let identity = provider(authority(&["mesh"], &["mesh"]), device.clone(), false);
+    let keys = identity.device_keys(Some("this device".into()));
+    let carrier = keys.device_carrier(persona, b"mesh").unwrap();
+    assert_eq!(carrier.tier(), KeyTier::Device);
+    let expected = DeviceKeypair::carrier(&device, persona, b"mesh").unwrap();
+    assert_eq!(
+        carrier.public_key().to_bytes(),
+        expected.public_key().to_bytes()
+    );
+    let author = keys.author_public_key(persona, b"mesh").unwrap();
+    assert_ne!(author.to_bytes(), carrier.public_key().to_bytes());
+    let signature = keys.author_sign(persona, b"mesh", b"op").unwrap();
+    assert!(author.verify(b"op", &signature));
+}
+
+#[test]
+fn an_undeclared_label_is_refused_for_each_operation() {
+    let persona = *PersonaId::new().as_uuid();
+    let identity = provider(authority(&["mesh"], &["mesh"]), device(), false);
+    let label = || b"other".to_vec();
+    let refused = |result: Result<(), CustodyClientError>| {
+        matches!(
+            result,
+            Err(CustodyClientError::Refused(
+                CustodyRefusal::Undeclared { .. }
+            ))
+        )
+    };
+    assert!(refused(identity.ask(move |c| {
+        c.device_carrier_key(persona, None, label()).map(drop)
+    })));
+    assert!(refused(identity.ask(move |c| {
+        c.device_author_key(persona, None, label()).map(drop)
+    })));
+    assert!(refused(identity.ask(move |c| {
+        c.device_author_sign(persona, None, label(), vec![1])
+            .map(drop)
+    })));
+}
+
+#[test]
+fn a_declared_but_ungranted_label_is_refused_for_each_operation() {
+    let persona = *PersonaId::new().as_uuid();
+    let identity = provider(authority(&["mesh", "other"], &["mesh"]), device(), false);
+    let label = || b"other".to_vec();
+    let refused = |result: Result<(), CustodyClientError>| {
+        matches!(
+            result,
+            Err(CustodyClientError::Refused(
+                CustodyRefusal::NotGranted { .. }
+            ))
+        )
+    };
+    assert!(refused(identity.ask(move |c| {
+        c.device_carrier_key(persona, None, label()).map(drop)
+    })));
+    assert!(refused(identity.ask(move |c| {
+        c.device_author_key(persona, None, label()).map(drop)
+    })));
+    assert!(refused(identity.ask(move |c| {
+        c.device_author_sign(persona, None, label(), vec![1])
+            .map(drop)
+    })));
+}
+
+#[test]
+fn a_locked_custodian_reads_as_locked_for_every_device_key() {
+    let persona = PersonaId::new();
+    let identity = provider(authority(&["mesh"], &["mesh"]), device(), true);
+    let keys = identity.device_keys(None);
+    assert!(matches!(
+        keys.device_carrier(persona, b"mesh"),
+        Err(IdentityError::Locked)
+    ));
+    assert!(matches!(
+        keys.author_public_key(persona, b"mesh"),
+        Err(IdentityError::Locked)
+    ));
+    assert!(matches!(
+        keys.author_sign(persona, b"mesh", b"op"),
+        Err(IdentityError::Locked)
+    ));
+}

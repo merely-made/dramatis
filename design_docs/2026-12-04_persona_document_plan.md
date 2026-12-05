@@ -5,8 +5,10 @@ its wallet record is made with each profile (D22) under a UUID computed from tha
 wallet beside the vault (D24); an existing persona is carried when unambiguous (D25, D27); the
 credential catalog stays in the host's data root (D26). Phase R, which builds these, landed on
 `main` at `b44f6cd`. D28 (a carried record remembering its old UUID) was dropped by D29 and never
-built. Decisions D1 to D29 are in section 6; D17 makes the record
-two documents. Also on `main`: the proof envelope (P1a), the two document types (P1b), device
+built. D30 to D32 settle how Graphshell and Knot follow phase R: carriage leases signed by a
+derived key the persona document is to list, no app data migrated to the computed UUID, Knot's
+persona taken from custody's open profile. Decisions D1 to D32 are in section 6; D17 makes the
+record two documents. Also on `main`: the proof envelope (P1a), the two document types (P1b), device
 keys through custody, its client and the resident (P2). Graphshell, Knot and Retinue call items
 phase R removed or changed and do not build against this `main` until they follow. Not built:
 publishing (custody making and signing the documents, the tag, a device's document key and
@@ -692,6 +694,61 @@ laptop; a former UUID in the manifest would travel to delegated devices), Mark: 
 - Not verified: the fleet's stores; Graphshell's `blobs.db` on this laptop, in use when searched.
 
 Links: area custody · contradicts persona document D28 (a carried record remembering its old UUID) · refines persona document D25 · plans P2 · summary No former UUID is kept; payloads sealed under an old minted UUID are reachable only through the untouched old wallet.
+
+### persona document D30. Carriage leases are signed by a derived key, named in the persona document (2026-12-05)
+
+Graphshell's carriage passes (publish and retract a device's wrapped-epoch slot) signed each
+lease with the seed-derived persona key that phase R removed; verifiers check a lease against a
+key they hold for the persona. Asked who signs now, Mark: **"I would think signing with a master
+and a key derived from a master should both be possible, but which is desirable, standards and
+security wise?"** Answered (*Memory*, not checked on the web): the root certifies and a key it
+vouches for signs (X.509 CA keys, OpenPGP primary and subkeys, NIST SP 800-57's one key for one
+purpose, Controlled Identifiers' keys listed per purpose); leases are refreshed often, the master
+cannot be replaced without becoming another persona (D1), and a lease key can. Put again, Mark:
+**"A derived key, named in the persona document (Recommended)"**.
+- A persona's lease key derives from its profile master under a salt of its own. Custody signs
+  with it and does not release it. What the master signs stays as D21 lists it.
+- The persona document lists the lease key, so the persona's other devices learn it. Not built;
+  it belongs with publishing.
+- Mine: the salt is `mere.graphshell/carriage-lease-key/v1` (Graphshell
+  `sync::carriage::LEASE_KEY_SALT`). The pass takes any signer and the verifier any list of
+  trusted keys, so which key signs is the caller's. Which verification relationship lists the key
+  is not chosen.
+- Read: an installed custodian signs with a derived key only under a policy grant naming the
+  salt (`djinn-custodian/src/policy.rs`, deny by default); no grant names this salt. Neither pass
+  has a caller outside tests.
+
+Links: area custody · refines persona document D21 (what the master signs) · plans P4 · summary Leases are signed in custody by a key derived from the profile master; the persona document is to list it.
+
+### persona document D31. App data under an old persona UUID is left where it is (2026-12-05)
+
+Graphshell and Knot keep per-persona app data under the shared root in a folder named by the
+persona UUID: settings, the reservoir, Knot's sync settings. D23 changes that UUID for an existing
+persona. Read on this laptop: the old persona is the fixed default
+`00000000-0000-0000-0000-000000000001`, holding one settings file of 650 bytes and an empty
+reservoir. Mark: **"Leave it, start fresh (Recommended)"**.
+- Graphshell and Knot carry nothing across. The new persona's folder starts empty and the old
+  one is untouched.
+- Consequence: the carry's copy of `personas/<old>/settings/` into the wallet directory (a lane
+  choice under D25) is read by nothing, since Graphshell reads settings under the shared root.
+  Not removed.
+- Not verified: the other fleet machines.
+
+Links: area custody · refines persona document D25, D29 · plans P4 · summary No app data is migrated to the computed UUID; settings start from defaults once.
+
+### persona document D32. Knot's sync host takes its persona from custody's open profile (2026-12-05)
+
+Knot's sync host, run with no persona named, listed persona folders in the wallet under the
+shared root and took the only one. D24 moved the wallet, and an app cannot read an installed
+custodian's wallet. Mark: **"From custody's open profile (Recommended)"**.
+- Knot asks custody for its status and computes the UUID from the reported master public key
+  (D23). It reads no wallet file. With several profiles it follows the one custody has open. A
+  persona named explicitly still overrides.
+- Consequence: Graphshell's resident still takes the sole persona in custody's wallet index
+  (`dramatis-resident`, `resolve_persona`) and refuses several. The two differ on a machine with
+  more than one profile. Not changed.
+
+Links: area custody · draws on persona document D21, D23, D24 · plans P4 · summary Knot computes its persona from custody's status and opens no wallet.
 
 ### Choices of mine, to be judged
 

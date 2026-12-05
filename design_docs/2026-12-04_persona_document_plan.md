@@ -248,6 +248,16 @@ position" (`mesh/src/sync.rs:122`). Mark: **"One per device (Recommended)"**.
 
 Links: area custody · draws on custody D17, custody D19 · plans P2, P4 · summary Each device signs its own log with its own author key; the persona document lists them so authorship resolves to the persona.
 
+### persona document D5. The document code is a feature of insigne (2026-12-04)
+
+*Read:* `insigne` depends on blake3, ed25519-dalek and serde only (`crates/insigne/Cargo.toml`),
+and Eidetic's stickleback depends on it. *Web:* `affinidi-data-integrity` 0.10.0 has about 15
+direct dependencies. Mark: **"A feature of insigne (Recommended)"**.
+- A `document` feature, off by default, with the Affinidi crates as optional dependencies.
+- Not taken: a new crate; unconditional dependencies in insigne.
+
+Links: area custody · refines persona document D2 · plans P1 · summary The persona document lives in insigne behind a document feature that is off by default, so other consumers keep today's small tree.
+
 ## 7. Not verified
 
 - Whether the fleet's machines hold one master or one each. Personal sync's roster holds "paired

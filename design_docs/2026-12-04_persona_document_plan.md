@@ -1,7 +1,7 @@
 # The persona document and a carrier key per device
 
-**Status:** 2026-12-04: held by D20 until a vault profile and a wallet persona are reconciled
-(their own brief). Decisions D1 to D20 are in section 6; D17 makes the record two documents. Landed on `main`: the
+**Status:** 2026-12-05: D20's hold is answered in part: a persona is its profile's master key (D21) and a
+wallet persona record is made with each profile (D22); the bound persona UUID is still open. Decisions D1 to D22 are in section 6; D17 makes the record two documents. Landed on `main`: the
 proof envelope (P1a), the persona and device document types (P1b), and device keys through
 custody, its client and the resident (P2). Not built: publishing (custody making and signing the
 documents, the tag, a device's document key and key-agreement key), resolution (P3), the
@@ -503,6 +503,38 @@ keys, and that the wallet's device layer is created only by fixtures. Asked whic
 - Not taken: the profile's master as the persona now; the wallet's per-persona key now.
 
 Links: area custody · refines persona document D1, persona document D17 · plans P1, P2, P3, P4 · summary No more is built on the persona and device documents until the relation between a vault profile and a wallet persona is ruled from its own brief.
+
+### persona document D21. A persona is its profile's master key (2026-12-05)
+
+From the brief `2026-12-04_profile_and_wallet_persona_brief.md`, option A of four. Asked which
+key is a persona, Mark: **"Profile master (Recommended)"**.
+- D1's master key is the vault profile's master. It signs the persona document and a persona's
+  device certificates and their revocations, on a machine that holds it.
+- The wallet's persona record becomes how a persona sits on a device, with or without the
+  master. `PersonaWalletManifest.chain_root` holds the profile master's public key.
+- The wallet seed stops deriving persona keys. It stays this machine's root for `Source::Wallet`
+  and sealing.
+- Contradicts the 2026-06-25 wallet plan's "Persona keys are derived, not stored": carrying a
+  wallet seed no longer carries personas.
+- Not taken: the wallet's derived key; both keys cross-signed; new profile masters derived from
+  the wallet seed.
+- *Mine, to be judged:* that one wallet persona is bound to one profile and never rebound, after
+  the precedent of the namespace bindings. The card did not ask it.
+
+Links: area custody · refines persona document D1, persona document D20 · contradicts Mere wallet carry plan 2026-06-25 (persona keys derived from the wallet seed) · plans P1, P2 · summary A persona is its vault profile's master key, which signs the persona document and device certificates; the wallet record is how a persona sits on a device.
+
+### persona document D22. A wallet persona record is made with each profile (2026-12-05)
+
+Four production paths make a profile and none makes a wallet; P2's device-key operations refuse
+`no-persona` without the record. Asked when the record is made, Mark: **"With each profile
+(Recommended)"**.
+- Making a profile also makes the wallet, if absent, and the profile's bound persona record.
+- A profile that exists already gets its record once. *Mine:* at its next unlock.
+- Not taken: when first needed.
+- Open, asked again: where the bound persona UUID comes from. Mark, to the first card: **"Is 2
+  insecure? What's the standard path? 1 or 2?"**
+
+Links: area custody · refines persona document D21 · plans P2 · summary Creating a vault profile also creates its wallet persona record, and existing profiles get one once.
 
 ### Choices of mine, to be judged
 

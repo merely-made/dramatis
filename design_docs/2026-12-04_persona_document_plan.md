@@ -2,7 +2,7 @@
 
 **Status:** 2026-12-05: D20's hold is answered in part: a persona is its profile's master key (D21) and a
 wallet persona record is made with each profile (D22), under a UUID computed from that key (D23), in a wallet kept beside the vault (D24), an existing
-persona carried when unambiguous (D25). Phase R builds D21 to D26: R1 to R5 and R7 pass on the lane branch (1003 tests), R6 is in work, nothing is merged. Decisions D1 to D26 are in section 6; D17 makes the record two documents. Landed on `main`: the
+persona carried when unambiguous (D25). Phase R builds D21 to D26: R1 to R5 and R7 pass on the lane branch (1003 tests), the adopt split passes (1006 tests by the lane's count), R6 is in work, nothing is merged. Decisions D1 to D27 are in section 6; D17 makes the record two documents. Landed on `main`: the
 proof envelope (P1a), the persona and device document types (P1b), and device keys through
 custody, its client and the resident (P2). Not built: publishing (custody making and signing the
 documents, the tag, a device's document key and key-agreement key), resolution (P3), the
@@ -630,6 +630,29 @@ Mark: **"Leave the catalog where it is (Recommended)"**.
 - Not taken: the catalog beside the vault too.
 
 Links: area custody · refines persona document D24, custody D10 · plans P2 · summary The custodian's data root keeps the credential catalog only; the wallet is beside the vault, and adopt places each kind accordingly.
+
+### persona document D27. What the carry leaves alone (2026-12-05)
+
+The R lane stopped the carry on three cases, each read by me on its branch. Three questions,
+three answers.
+- **Old grants.** A delegated-device grant is signed by the old seed-derived persona key and
+  keyed by the old UUID (`personae/src/carry/grant/mod.rs`, `DeviceGrantSet.personas`), and the
+  epochs wrapped for that device are bound to the old UUID in the encryption
+  (`sporran/src/wallet_grant/types.rs`). No production code issues one; this laptop has none.
+  Mark: **"Leave it and report (Recommended)"**. A wallet holding any persona grant is not
+  unambiguous: nothing is touched, the profile gets no record, status says why. Not taken:
+  re-issuing under the profile master; dropping the grants.
+- **A fresh wallet made first.** D22 makes a wallet at creation or first open; made before the
+  old directory is named, it occupies the place, and `adopt` refuses "already holds a wallet".
+  Mark: **"The fresh wallet stands (Recommended)"**. Nothing replaces a wallet automatically;
+  status reports the old one as not brought. Not taken: an unused fresh wallet giving way.
+- **An old wallet that does not open.** Only one sealed under the OS store opens at unlock; one
+  under its own passphrase is not asked for it, and raw files are refused
+  (`castellan/src/custody/wallet/at_rest.rs`, `refuse_raw`). *Seen, this laptop:* the seed file
+  is 565 bytes beside an auto slot, so it looks OS-sealed; judged from size, not opened. Mark:
+  **"Leave it and report (Recommended)"**. Not taken: a passphrase prompt in the carry.
+
+Links: area custody · refines persona document D25 · plans P2 · summary The carry leaves and reports an old wallet that holds persona grants or does not open at unlock, and never replaces a wallet already in place.
 
 ### Choices of mine, to be judged
 

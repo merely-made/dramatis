@@ -543,9 +543,14 @@ Not rulings. Each is what the P2 lane was briefed to build.
   an app may supply, and whether Armillary declares it are forks for Mark.
 - 2026-12-04. Most devices do not hold the master: only a wallet's first device is a seed copy;
   the rest are delegated. Section 1's "custody assembles the document ... the master signs it"
-  held only for seed copies. Ruled as D17. *Not verified:* whether a delegated device's custody
-  holds a persona wallet record, which `device_carrier_key` requires (`no-persona` otherwise);
-  P2's tests used two roots that both held the persona.
+  held only for seed copies. Ruled as D17. *Read:* a delegated device does hold a persona wallet
+  record, which `device_carrier_key` requires: the enrolment bundle carries `persona_wallets`
+  (`sporran/src/wallet_grant/types.rs:119-135`) and installing it saves them
+  (`castellan/src/custody/wallet/enroll.rs:106`). *Not run:* P2's tests used two roots that both
+  held the persona, none a delegated one. The same bundle is where a persona document could
+  reach a new device.
+- 2026-12-04. P2 made carrier and author keys. A device's document also lists key-agreement
+  keys, and nothing yet makes one on the device.
 - 2026-12-04. The existing device grant names the machine's one device key as its subject for
   every persona on that machine (`issue_device_grant_set` passes one `holder` and one `DeviceId`
   to each persona's certificate, `personae/src/carry/grant/mod.rs:133-155, 194-216`), so two

@@ -19,7 +19,6 @@ pub(super) async fn answer(
     unlocked(keeper)?;
     let root = keeper
         .wallet_root()
-        .map(Path::to_path_buf)
         .unwrap_or_default();
     let host = Arc::clone(keeper.host());
     let answer = tokio::task::spawn_blocking(move || match call {

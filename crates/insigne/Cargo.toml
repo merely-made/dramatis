@@ -15,9 +15,12 @@ categories = ["authentication", "cryptography"]
 digest = ["dep:blake3"]
 # Signature checks on ed25519-dalek, the version personae signs with.
 verify = ["digest", "dep:ed25519-dalek"]
+# A persona's UUID from its master key (persona document D23).
+persona-id = ["dep:uuid"]
 # The W3C Data Integrity proof `eddsa-jcs-2022` over JSON documents, signed
 # under a did:key (persona document D5, D9).
 document = [
+    "persona-id",
     "dep:ed25519-dalek",
     "dep:serde_json",
     "dep:serde_json_canonicalizer",
@@ -34,7 +37,7 @@ serde.workspace = true
 serde_json = { workspace = true, optional = true }
 serde_json_canonicalizer = { version = ">=0.4.1", optional = true }
 sha2 = { workspace = true, optional = true }
-# Version 5 ids for the persona and device documents (persona document D11).
+# Version 5 ids: a persona's, and the documents' (persona document D11, D23).
 uuid = { version = ">=1", default-features = false, features = ["v5"], optional = true }
 
 [dev-dependencies]

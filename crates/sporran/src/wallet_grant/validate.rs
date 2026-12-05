@@ -94,6 +94,11 @@ pub fn validate_remote_auth_enrollment_bundle(
         ));
     }
     check_grant_set(&bundle.grant, "remote-auth enrollment bundle grant")?;
+    // A persona record is the persona its chain root computes (D23).
+    for wallet in &bundle.persona_wallets {
+        crate::wallet_store::check_persona_wallet(wallet)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error.to_string()))?;
+    }
 
     let local = local.ok_or_else(|| {
         io::Error::new(

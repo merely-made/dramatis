@@ -14,12 +14,15 @@ use std::path::Path;
 
 mod adopt;
 mod adopt_sealed;
+mod adopt_split;
 mod device;
 pub mod root_admin;
 pub use adopt::{Adopted, adopt_files, carry_files, retire_files, wallet_files};
 pub use adopt_sealed::{PASSPHRASE_FLAG, adopt_wallet};
+pub use adopt_split::adopt_split;
 pub use device::{device_author, device_carrier_key};
 
+use castellan::custody::wallet::PersonaMasters;
 use custody_wire::contract::{EpochKeyRequest, PayloadOperation, ReleasedEpochKey};
 use custody_wire::secret::Secret;
 use personae::{Ed25519Keypair, IdentityProvider, InMemoryProvider, PersonaId};
@@ -110,8 +113,9 @@ pub struct StationGrantWire {
     pub expires_at_ms: u64,
 }
 
-/// Issue a sited station's narrow RemoteAuth grant with the wallet seed.
-pub fn station_grant(root: &Path, request: &StationGrantWire, issuer: [u8; 32]) -> Result<personae::carry::DeviceGrantSet, String> {
+/// Issue a sited station's narrow RemoteAuth grant with the wallet seed; a
+/// persona's certificate, if any, is signed by its profile master (D21).
+pub fn station_grant<M: PersonaMasters + ?Sized>(root: &Path, request: &StationGrantWire, issuer: [u8; 32], masters: &M) -> Result<personae::carry::DeviceGrantSet, String> {
     use sporran::station_grant::{SitedStationGrant, SitedStationGrantRequest};
     let seed = castellan::custody::wallet::load_identity_seed(root)
         .map_err(|e| e.to_string())?
@@ -126,15 +130,16 @@ pub fn station_grant(root: &Path, request: &StationGrantWire, issuer: [u8; 32]) 
     )
     .map_err(|error| error.to_string())?;
     let grant = SitedStationGrant::issue_with(root, issuer, wallet_public_key, request, |spec| {
-        castellan::custody::wallet::issue_remote_auth_device_grant(root, spec)
+        castellan::custody::wallet::issue_remote_auth_device_grant(root, spec, masters)
     })
     .map_err(|error| error.to_string())?;
     Ok(grant.signed().clone())
 }
 
-/// Revoke one delegated device in the wallet.
-pub fn revoke_device(root: &Path, device: uuid::Uuid) -> Result<personae::carry::RemoteAuthRevocationOutcome, String> {
-    castellan::custody::wallet::revoke_remote_auth_device(root, personae::carry::DeviceId::from_uuid(device)).map_err(|error| error.to_string())
+/// Revoke one delegated device in the wallet; each persona's statement is
+/// signed by its profile master from `masters` (D21).
+pub fn revoke_device<M: PersonaMasters + ?Sized>(root: &Path, device: uuid::Uuid, masters: &M) -> Result<personae::carry::RemoteAuthRevocationOutcome, String> {
+    castellan::custody::wallet::revoke_remote_auth_device(root, personae::carry::DeviceId::from_uuid(device), masters).map_err(|error| error.to_string())
 }
 
 /// Seal or unseal one retained payload under `persona`'s wallet epoch, bound

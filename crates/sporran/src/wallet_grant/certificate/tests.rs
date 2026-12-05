@@ -9,11 +9,29 @@ use personae::carry::{DevicePublicKey, issue_persona_device_grant};
 
 use super::*;
 
-const MASTER_SEED: [u8; 32] = [0x6d; 32];
+const WALLET_SEED: [u8; 32] = [0x6d; 32];
 const NOW_MS: u64 = 1_770_000_000_000;
 
+/// Profile master `n` (persona document D21).
+fn master(n: u8) -> personae::InMemoryProvider {
+    personae::InMemoryProvider::from_seed([n; 32])
+}
+
+fn persona_of(n: u8) -> PersonaId {
+    use personae::IdentityProvider;
+    PersonaId::for_master(&master(n).master_public_key().to_bytes())
+}
+
 fn persona() -> PersonaId {
-    PersonaId::from_uuid(uuid::Uuid::from_u128(0x9001))
+    persona_of(1)
+}
+
+/// Custody's lookup over masters 1 and 2.
+fn lookup(id: PersonaId) -> Result<personae::InMemoryProvider, personae::delegation::DelegationError> {
+    (1..=2)
+        .find(|&n| persona_of(n) == id)
+        .map(master)
+        .ok_or(personae::delegation::DelegationError::Identity)
 }
 
 fn device() -> DeviceId {
@@ -22,8 +40,7 @@ fn device() -> DeviceId {
 
 fn grant(actions: &[&str]) -> SignedDelegationCertificate {
     issue_persona_device_grant(
-        MASTER_SEED,
-        persona(),
+        &master(1),
         device(),
         DevicePublicKey([0x7a; 32]),
         actions,
@@ -149,7 +166,8 @@ fn a_transport_only_grant_needs_no_epoch_material() {
 
 fn issue_set(actions: &[&str], personas: &[PersonaId]) -> DeviceGrantSet {
     personae::carry::issue_device_grant_set(
-        MASTER_SEED,
+        &personae::InMemoryProvider::from_seed(WALLET_SEED),
+        lookup,
         device(),
         DevicePublicKey([0x7a; 32]),
         actions,
@@ -177,7 +195,7 @@ fn a_station_set_round_trips_through_storage() {
 #[test]
 fn a_mixed_set_round_trips_with_every_member() {
     let root = tempfile::tempdir().unwrap();
-    let other = PersonaId::from_uuid(uuid::Uuid::from_u128(0x9004));
+    let other = persona_of(2);
     let set = issue_set(
         &[
             ACTION_TRANSPORT_EGRESS,

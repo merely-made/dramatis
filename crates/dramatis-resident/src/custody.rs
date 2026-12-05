@@ -375,7 +375,6 @@ pub(crate) async fn answer(
             unlocked(&keeper)?;
             let root = keeper
                 .wallet_root()
-                .map(Path::to_path_buf)
                 .unwrap_or_default();
             let host = Arc::clone(keeper.host());
             tokio::task::spawn_blocking(move || {
@@ -389,7 +388,6 @@ pub(crate) async fn answer(
             unlocked(&keeper)?;
             let root = keeper
                 .wallet_root()
-                .map(Path::to_path_buf)
                 .unwrap_or_default();
             let host = Arc::clone(keeper.host());
             tokio::task::spawn_blocking(move || host.revoke_device(&root, device_id))
@@ -408,7 +406,6 @@ pub(crate) async fn answer(
             }
             let root = keeper
                 .wallet_root()
-                .map(Path::to_path_buf)
                 .unwrap_or_default();
             let host = Arc::clone(keeper.host());
             let released = tokio::task::spawn_blocking(move || {

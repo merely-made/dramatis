@@ -23,7 +23,7 @@ mod tests {
     fn seeded(tag: &str) -> (std::path::PathBuf, [u8; 32], [u8; 32]) {
         let root = temp_data_root(tag);
         let seed =
-            crate::custody::wallet::ensure_wallet_state(&root, fixture_persona(), "Studio PC")
+            crate::custody::wallet::ensure_wallet_state(&root, fixture_root(), "Studio PC")
                 .unwrap();
         let master = personae::InMemoryProvider::from_seed(seed)
             .master_public_key()
@@ -45,7 +45,7 @@ mod tests {
         assert!(roots.iter().any(|r| r.authority == master));
         assert_eq!(roots.len(), 2, "the master root plus one persona");
 
-        crate::custody::wallet::ensure_wallet_state(&root, second_persona(), "Studio PC").unwrap();
+        crate::custody::wallet::ensure_wallet_state(&root, second_root(), "Studio PC").unwrap();
         let roots = wallet_trusted_roots(&root, master).unwrap();
         assert_eq!(roots.len(), 3, "a second persona adds a third root");
     }
@@ -57,7 +57,7 @@ mod tests {
         spec.scopes = vec!["transport.egress".into(), "identity.act".into()];
         spec.issued_at_ms = NOW_MS;
         spec.expires_at_ms = Some(NOW_MS + 3_600_000);
-        issue_remote_auth_device_grant(&root, &spec).unwrap();
+        issue_remote_auth_device_grant(&root, &spec, &masters()[..]).unwrap();
 
         let standing =
             assess_device_grant(&root, spec.device_id, holder(), master, NOW_MS + 1_000).unwrap();
@@ -73,8 +73,8 @@ mod tests {
         let mut spec = sample_remote_auth_spec();
         spec.issued_at_ms = NOW_MS;
         spec.expires_at_ms = Some(NOW_MS + 3_600_000);
-        issue_remote_auth_device_grant(&root, &spec).unwrap();
-        revoke_device_certificates(&root, seed, spec.device_id, NOW_MS + 10).unwrap();
+        issue_remote_auth_device_grant(&root, &spec, &masters()[..]).unwrap();
+        revoke_device_certificates(&root, &personae::InMemoryProvider::from_seed(seed), lookup, spec.device_id, NOW_MS + 10).unwrap();
 
         let standing =
             assess_device_grant(&root, spec.device_id, holder(), master, NOW_MS + 1_000).unwrap();
@@ -89,7 +89,7 @@ mod tests {
         let mut spec = sample_remote_auth_spec();
         spec.issued_at_ms = NOW_MS;
         spec.expires_at_ms = Some(NOW_MS + 1_000);
-        issue_remote_auth_device_grant(&root, &spec).unwrap();
+        issue_remote_auth_device_grant(&root, &spec, &masters()[..]).unwrap();
 
         let standing =
             assess_device_grant(&root, spec.device_id, holder(), master, NOW_MS + 5_000).unwrap();
@@ -106,7 +106,7 @@ mod tests {
         let mut spec = sample_remote_auth_spec();
         spec.issued_at_ms = NOW_MS;
         spec.expires_at_ms = Some(NOW_MS + 3_600_000);
-        issue_remote_auth_device_grant(&root, &spec).unwrap();
+        issue_remote_auth_device_grant(&root, &spec, &masters()[..]).unwrap();
 
         let standing = assess_device_grant(
             &root,
@@ -130,7 +130,7 @@ mod tests {
         spec.scopes = vec!["identity.act".into()];
         spec.issued_at_ms = NOW_MS;
         spec.expires_at_ms = Some(NOW_MS + 3_600_000);
-        issue_remote_auth_device_grant(&root, &spec).unwrap();
+        issue_remote_auth_device_grant(&root, &spec, &masters()[..]).unwrap();
 
         let set = load_device_grant_set(&root, spec.device_id).unwrap();
         let certificate = set.personas.values().next().expect("a persona certificate");

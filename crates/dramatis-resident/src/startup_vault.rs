@@ -345,7 +345,21 @@ fn open_under_persisted_lock(
 pub fn open_custody(
     vault_dir: &Path,
     profile: Option<&personae::ProfileId>,
-    data_root: Option<std::path::PathBuf>,
+    passphrase_given: bool,
+    prompt: &mut dyn Prompt,
+    waiting: &mut dyn Waiting,
+    sleep: &mut dyn FnMut(Duration),
+) -> Result<OpenedCustody, String> {
+    open_custody_carrying(vault_dir, profile, &[], passphrase_given, prompt, waiting, sleep)
+}
+
+/// [`open_custody`], naming old wallet directories a persona may be carried
+/// from when the vault opens in this process (D25). An installed custodian
+/// reads its own from its configuration; these are not sent to it.
+pub fn open_custody_carrying(
+    vault_dir: &Path,
+    profile: Option<&personae::ProfileId>,
+    old_wallets: &[std::path::PathBuf],
     passphrase_given: bool,
     prompt: &mut dyn Prompt,
     waiting: &mut dyn Waiting,
@@ -387,15 +401,7 @@ pub fn open_custody(
             VaultChoice::Passphrase => dramatis::view::VaultProtectionView::Passphrase,
             VaultChoice::AutoOs => dramatis::view::VaultProtectionView::OsProtected,
         };
-        let host = Arc::new(
-            castellan::authority::PersonaeHost::new(
-                castellan::custody::IdentityVault::with_profile(opened.storage, record),
-                data_root,
-                protection,
-            )
-            .with_vault_dir(vault_dir.to_path_buf())
-            .with_persisted_lock(vault_dir.to_path_buf()),
-        );
+        let host = in_process_host(vault_dir, opened.storage, record, protection, old_wallets);
         return Ok(OpenedCustody {
             host: host.clone(),
             protection,
@@ -404,12 +410,36 @@ pub fn open_custody(
     }
     #[cfg(not(feature = "in-process-custody"))]
     {
-        let _ = (vault_dir, profile, data_root, passphrase_given);
+        let _ = (vault_dir, profile, old_wallets, passphrase_given);
         Err(format!(
             "no custodian is installed (expected {}); install djinn-custodian, which holds the vault",
             crate::custodian::installed_path().display()
         ))
     }
+}
+
+/// The vault opened in this process, its wallet beside it (persona document
+/// D24) and the open profile's persona record made there (D22).
+#[cfg(feature = "in-process-custody")]
+pub fn in_process_host(
+    vault_dir: &Path,
+    storage: Box<dyn IdentityStorage>,
+    record: castellan::custody::Profile,
+    protection: dramatis::view::VaultProtectionView,
+    old_wallets: &[std::path::PathBuf],
+) -> Arc<castellan::authority::PersonaeHost<Box<dyn IdentityStorage>>> {
+    let host = Arc::new(
+        castellan::authority::PersonaeHost::new(
+            castellan::custody::IdentityVault::with_profile(storage, record),
+            Some(personae::wallet_dir(vault_dir)),
+            protection,
+        )
+        .with_old_wallets(old_wallets.to_vec())
+        .with_vault_dir(vault_dir.to_path_buf())
+        .with_persisted_lock(vault_dir.to_path_buf()),
+    );
+    host.ensure_open_persona_record();
+    host
 }
 
 /// Custody a start reached.

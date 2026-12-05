@@ -33,7 +33,7 @@ use castellan::custody::wallet::{
 use sporran::wallet_store::identity_auto_unlock_root_path;
 use zeroize::Zeroizing;
 
-use super::adopt::{Adopted, Kind, adopt_files, already, carry_files, held_of, kind, prune, wallet_files};
+use super::adopt::{Adopted, Kind, adopt_of, already, carry_of, files_of, held_of, kind, prune};
 
 /// The flag a store-less custodian needs, named in its refusal.
 pub const PASSPHRASE_FLAG: &str = "--passphrase stdin";
@@ -94,13 +94,23 @@ pub fn adopt_wallet(
     dest: &Path,
     passphrase: Option<&str>,
 ) -> Result<Adopted, String> {
+    adopt_sealed(source, dest, passphrase, None)
+}
+
+/// [`adopt_wallet`] of one kind, or of both when `only` is `None`.
+pub(super) fn adopt_sealed(
+    source: &Path,
+    dest: &Path,
+    passphrase: Option<&str>,
+    only: Option<Kind>,
+) -> Result<Adopted, String> {
     let raw: Vec<(PathBuf, Zeroizing<Vec<u8>>)> = raw_legacy_wallet_secrets(source)
         .map_err(described)?
         .into_iter()
         .map(|path| fs::read(&path).map(|bytes| (relative(source, &path), Zeroizing::new(bytes))))
         .collect::<io::Result<_>>()
         .map_err(described)?;
-    let brought = wallet_files(source).map_err(described)?;
+    let brought = files_of(source, only).map_err(described)?;
     if brought.is_empty() {
         return Err(format!(
             "no wallet or credential catalog under {}",
@@ -111,7 +121,7 @@ pub fn adopt_wallet(
     // or stand in its way; a catalog beside an adopted wallet is neither.
     let has_dest_files = !held_of(dest, &brought).map_err(described)?.is_empty();
     if raw.is_empty() && !has_dest_files {
-        return adopt_files(source, dest);
+        return adopt_of(source, dest, only);
     }
     let opener = if os_kek_store(dest).is_some() {
         Opener::Os
@@ -143,7 +153,7 @@ pub fn adopt_wallet(
         clear(dest, &brought)?;
     }
     if prior != Prior::Finish {
-        carry_files(source, dest)?;
+        carry_of(source, dest, only)?;
         if let Err(reason) = seal(dest, &opener, &raw) {
             clear(dest, &brought)?;
             return Err(format!(
@@ -152,7 +162,7 @@ pub fn adopt_wallet(
             ));
         }
     }
-    let files = wallet_files(source).map_err(described)?;
+    let files = files_of(source, only).map_err(described)?;
     let left = retire(source, dest, &opener, &files, &raw)?;
     Ok(Adopted { files, left })
 }

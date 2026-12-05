@@ -20,6 +20,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use personae::carry::{DeviceGrantSet, revoke_device_grant_set};
+use personae::delegation::DelegationError;
+use personae::{IdentityProvider, PersonaId};
 use insigne::delegation::SignedDelegationRevocation;
 use notochord::RevocationLedger;
 
@@ -81,10 +83,13 @@ pub fn fold_revocations(
     Ok(accepted)
 }
 
-/// Mint and fold the statements withdrawing one device's whole grant set.
-pub fn revoke_device_certificates(
+/// Mint and fold the statements withdrawing one device's whole grant set:
+/// the device-scoped one by `device_authority`, each persona's by its master
+/// from `persona_masters` (persona document D21).
+pub fn revoke_device_certificates<D: IdentityProvider, P: IdentityProvider>(
     data_root: &Path,
-    master_seed: [u8; 32],
+    device_authority: &D,
+    persona_masters: impl FnMut(PersonaId) -> Result<P, DelegationError>,
     device_id: DeviceId,
     at_ms: u64,
 ) -> io::Result<Vec<SignedDelegationRevocation>> {
@@ -92,7 +97,7 @@ pub fn revoke_device_certificates(
     if set.is_empty() {
         return Ok(Vec::new());
     }
-    let statements = revoke_device_grant_set(master_seed, &set, at_ms)
+    let statements = revoke_device_grant_set(device_authority, persona_masters, &set, at_ms)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     fold_revocations(data_root, &statements)?;
     Ok(statements)

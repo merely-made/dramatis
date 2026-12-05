@@ -171,6 +171,13 @@ async fn run(args: Args) -> Result<(), String> {
     if created {
         tracing::info!(profile = %args.profile, "profile not found; created it");
     }
+    // The profile's wallet persona record, beside the vault (D22, D24).
+    let wallet = personae::wallet_dir(&args.dir);
+    if let Err(error) =
+        castellan::custody::wallet::ensure_profile_record(&wallet, &profile.master.public_key())
+    {
+        tracing::warn!(%error, "wallet persona record not made");
+    }
     let ssh_slots = profile
         .slots
         .keys()

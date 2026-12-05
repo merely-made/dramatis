@@ -82,6 +82,8 @@ pub mod delegation;
 pub mod document;
 mod encoding;
 pub mod key;
+#[cfg(feature = "persona-id")]
+mod persona_id;
 
 #[cfg(feature = "verify")]
 pub use association::CheckedAssociation;
@@ -101,3 +103,5 @@ pub use delegation::{
 #[cfg(feature = "verify")]
 pub use delegation::{CheckedCertificate, CheckedRevocation};
 pub use key::{KeyAlgorithm, KeyParseError, TypedKey};
+#[cfg(feature = "persona-id")]
+pub use persona_id::persona_uuid;

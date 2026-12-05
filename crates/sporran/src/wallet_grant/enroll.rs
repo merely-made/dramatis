@@ -101,17 +101,20 @@ pub fn decode_remote_auth_enrollment_bundle(
 mod tests {
     use super::super::test_support::*;
     use super::*;
+    use personae::IdentityProvider;
     use uuid::Uuid;
 
     #[test]
     fn remote_auth_enrollment_bundle_round_trips_through_cbor() {
-        let chain_root =
-            crate::wallet_store::derive_persona_chain_root([21; 32], fixture_persona()).unwrap();
+        let chain_root = crate::wallet_store::PersonaChainRoot(
+            fixture_master().master_public_key().to_bytes(),
+        );
         let bundle = RemoteAuthEnrollmentBundle {
             schema_version: REMOTE_AUTH_ENROLLMENT_BUNDLE_SCHEMA_VERSION,
             ticket_id: Some(Uuid::from_u128(0xfeed)),
             grant: personae::carry::issue_device_grant_set(
-                [21; 32],
+                &personae::InMemoryProvider::from_seed([21; 32]),
+                |_| Ok(fixture_master()),
                 fixture_device(),
                 DevicePublicKey::from(delegatee().public_key()),
                 &["identity.act", "private.read"],

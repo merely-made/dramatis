@@ -318,6 +318,10 @@ pub struct ResidentStatus {
     /// Absence is a legacy capability, never a synthetic generation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custody_epoch: Option<CustodyEpoch>,
+    /// Why a persona was or was not carried from an old wallet (persona
+    /// document D25), a sentence a host can show; absent with nothing to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wallet_carry: Option<String>,
 }
 
 /// Authoritative custodian lifetime and invalidation generation. It is public

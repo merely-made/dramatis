@@ -14,10 +14,12 @@
 
 mod at_rest;
 mod bootstrap;
+mod carry;
 mod devices;
 mod enroll;
 mod epochs;
 mod issue;
+mod masters;
 mod padlock_file;
 mod refresh;
 mod revoke;
@@ -26,6 +28,8 @@ mod sealer;
 mod secrets;
 mod wrapping;
 
+#[cfg(test)]
+mod carry_tests;
 #[cfg(test)]
 mod revocation_tests;
 #[cfg(test)]
@@ -52,7 +56,9 @@ pub use root::{
     remove_wallet_padlock_slot, seal_legacy_wallet_secrets, unlock_wallet_with_passphrase,
     wallet_padlock_path, wallet_padlock_slots, with_wallet_unlocked,
 };
-pub use bootstrap::{WalletBootstrapMode, bootstrap_wallet_state, ensure_wallet_state};
+pub use bootstrap::{
+    WalletBootstrapMode, bootstrap_wallet_state, ensure_profile_record, ensure_wallet_state,
+};
 pub use devices::{
     ensure_local_device_identity, load_local_device_identity, load_remote_auth_wrapping_key_bridge,
     save_local_device_identity, save_remote_auth_wrapping_key_bridge,
@@ -68,6 +74,8 @@ pub use issue::{
     issue_remote_auth_device_grant, issue_remote_auth_device_grant_from_pairing,
     issue_remote_auth_device_grant_from_ticket,
 };
+pub use carry::{CarryStatus, carry_or_fresh, carry_staging_dir};
+pub use masters::{NoPersonaMasters, PersonaMasters, no_master};
 pub use revoke::revoke_remote_auth_device;
 pub use sealer::{epoch_sealer_for_persona, unseal_persona_payload};
 pub use secrets::{

@@ -10,7 +10,7 @@
 use std::io;
 use std::path::Path;
 
-use personae::{IdentityProvider, InMemoryProvider, PersonaId};
+use personae::{IdentityProvider, InMemoryProvider};
 
 use personae::carry::CarriagePolicy;
 
@@ -23,7 +23,7 @@ use super::secrets::{
 };
 use super::{
     DeviceExposure, DeviceId, DeviceMode, DevicePublicKey, DeviceRecord, DeviceRoster, KeyEpochId,
-    PersonaWalletManifest, PersonaWalletRef, WALLET_SCHEMA_VERSION, derive_persona_chain_root,
+    PersonaChainRoot, PersonaWalletManifest, PersonaWalletRef, WALLET_SCHEMA_VERSION,
 };
 use sporran::wallet_store::{
     device_roster_ref, load_device_roster, load_identity_wallet, load_persona_wallet,
@@ -59,11 +59,11 @@ pub enum WalletBootstrapMode {
 /// (custody D5).
 pub fn bootstrap_wallet_state(
     data_root: &Path,
-    persona: PersonaId,
+    chain_root: PersonaChainRoot,
     device_label: &str,
 ) -> io::Result<WalletBootstrapMode> {
     if load_identity_seed(data_root)?.is_some() {
-        ensure_wallet_state(data_root, persona, device_label)?;
+        ensure_wallet_state(data_root, chain_root, device_label)?;
         return Ok(WalletBootstrapMode::CopySeeded);
     }
     if identity_seed_locked_at_startup(data_root) {
@@ -81,20 +81,24 @@ pub fn bootstrap_wallet_state(
     if wallet_startup_policy_locked(data_root) {
         return Ok(WalletBootstrapMode::Locked);
     }
-    ensure_wallet_state(data_root, persona, device_label)?;
+    ensure_wallet_state(data_root, chain_root, device_label)?;
     Ok(WalletBootstrapMode::CopySeeded)
 }
 
 /// Ensure the shared identity root and one persona wallet exist, seeding the
 /// minimal carry-layer files on first launch.
 ///
+/// The persona is the profile master whose public key is `chain_root`
+/// (persona document D21); its id is computed from that key (D23).
+///
 /// The seed is a sealed record under `identity/`; with no sealed store this
 /// is refused and nothing is written (custody D5).
 pub fn ensure_wallet_state(
     data_root: &Path,
-    persona: PersonaId,
+    chain_root: PersonaChainRoot,
     device_label: &str,
 ) -> io::Result<[u8; 32]> {
+    let persona = chain_root.persona_id();
     let seed = match load_identity_seed(data_root)? {
         Some(seed) => seed,
         None => {
@@ -140,8 +144,6 @@ pub fn ensure_wallet_state(
     let persona_wallet = match load_persona_wallet(data_root, persona)? {
         Some(wallet) => wallet,
         None => {
-            let chain_root = derive_persona_chain_root(seed, persona)
-                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
             let wallet = PersonaWalletManifest::new(persona, chain_root, KeyEpochId::new());
             save_persona_wallet(data_root, &wallet)?;
             wallet
@@ -152,6 +154,31 @@ pub fn ensure_wallet_state(
     identity_wallet.device_roster_ref = Some(device_roster_ref(&roster)?);
     save_identity_wallet(data_root, &identity_wallet)?;
     Ok(seed)
+}
+
+/// Make a profile's wallet persona record, and the wallet if absent, in the
+/// wallet directory `wallet_dir` (persona document D22, D24). The record's
+/// chain root is the profile master's public key; doing it twice changes
+/// nothing.
+///
+/// # Errors
+///
+/// The wallet store's refusal: no sealed store, or a locked wallet.
+pub fn ensure_profile_record(
+    wallet_dir: &Path,
+    master: &personae::Ed25519PublicKey,
+) -> io::Result<PersonaChainRoot> {
+    let chain_root = PersonaChainRoot(master.to_bytes());
+    ensure_wallet_state(wallet_dir, chain_root, &this_device_label())?;
+    Ok(chain_root)
+}
+
+/// The roster label a wallet made here starts with: the machine's name.
+fn this_device_label() -> String {
+    ["COMPUTERNAME", "HOSTNAME"]
+        .iter()
+        .find_map(|name| std::env::var(name).ok().filter(|v| !v.trim().is_empty()))
+        .unwrap_or_else(|| "this device".into())
 }
 
 #[cfg(test)]
@@ -167,7 +194,7 @@ mod tests {
     fn ensure_wallet_state_seeds_identity_and_persona_files() {
         let root = temp_data_root("bootstrap");
         let persona = fixture_persona();
-        let seed = ensure_wallet_state(&root, persona, "Studio PC").unwrap();
+        let seed = ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
 
         assert_eq!(load_identity_seed(&root).unwrap(), Some(seed));
         let identity_wallet = load_identity_wallet(&root)
@@ -191,7 +218,7 @@ mod tests {
         assert_eq!(persona_wallet.persona_id, persona);
         assert_eq!(
             persona_wallet.chain_root,
-            derive_persona_chain_root(seed, persona).unwrap()
+            fixture_root()
         );
         let epoch = load_current_private_epoch(&root, persona)
             .unwrap()
@@ -204,9 +231,8 @@ mod tests {
     #[test]
     fn ensure_wallet_state_is_idempotent_for_existing_seeded_files() {
         let root = temp_data_root("bootstrap-idempotent");
-        let persona = fixture_persona();
-        let first = ensure_wallet_state(&root, persona, "Studio PC").unwrap();
-        let second = ensure_wallet_state(&root, persona, "Other Label").unwrap();
+        let first = ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
+        let second = ensure_wallet_state(&root, fixture_root(), "Other Label").unwrap();
         assert_eq!(first, second, "bootstrap reuses the same master seed");
         let roster = load_device_roster(&root)
             .unwrap()
@@ -226,7 +252,7 @@ mod tests {
     #[test]
     fn bootstrap_wallet_state_seeds_a_fresh_copy_root() {
         let root = temp_data_root("bootstrap-copy");
-        let mode = bootstrap_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
+        let mode = bootstrap_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
 
         assert_eq!(mode, WalletBootstrapMode::CopySeeded);
         assert!(load_identity_seed(&root).unwrap().is_some());
@@ -241,7 +267,7 @@ mod tests {
         let root = temp_data_root("bootstrap-delegated-pending");
         let local = ensure_local_device_identity(&root, "Pocket Meerkat").unwrap();
 
-        let mode = bootstrap_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
+        let mode = bootstrap_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
 
         assert_eq!(mode, WalletBootstrapMode::DelegatedPending);
         assert!(load_identity_seed(&root).unwrap().is_none());
@@ -269,7 +295,7 @@ mod tests {
         )
         .unwrap();
 
-        let mode = bootstrap_wallet_state(&root, persona, "Studio PC").unwrap();
+        let mode = bootstrap_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
 
         assert_eq!(mode, WalletBootstrapMode::DelegatedEnrolled);
         assert!(load_identity_seed(&root).unwrap().is_none());
@@ -321,7 +347,7 @@ mod tests {
         let root = fresh_root_with_policy("bootstrap-fresh-prompt", StartupUnlockMode::Prompt);
         let before = files_under(&root);
 
-        let mode = bootstrap_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
+        let mode = bootstrap_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
 
         assert_eq!(mode, WalletBootstrapMode::Locked);
         assert_eq!(files_under(&root), before);
@@ -334,7 +360,7 @@ mod tests {
         let root = fresh_root_with_policy("bootstrap-fresh-locked", StartupUnlockMode::Locked);
         let before = files_under(&root);
 
-        let mode = bootstrap_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
+        let mode = bootstrap_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
 
         assert_eq!(mode, WalletBootstrapMode::Locked);
         assert_eq!(files_under(&root), before);
@@ -352,7 +378,7 @@ mod tests {
         crate::custody::remove_auto_unlock_provider();
         let root = temp_data_root_without_store("bootstrap-fresh-auto-os");
 
-        let error = bootstrap_wallet_state(&root, fixture_persona(), "Studio PC").unwrap_err();
+        let error = bootstrap_wallet_state(&root, fixture_root(), "Studio PC").unwrap_err();
 
         assert!(matches!(
             WalletSecretRefusal::of(&error),
@@ -365,8 +391,7 @@ mod tests {
     #[test]
     fn bootstrap_wallet_state_reports_locked_when_copy_seed_is_sealed_but_startup_stays_locked() {
         let root = temp_data_root("bootstrap-locked-copy");
-        let persona = fixture_persona();
-        ensure_wallet_state(&root, persona, "Studio PC").unwrap();
+        ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
         save_device_settings(
             &root,
             &DeviceSettings {
@@ -376,7 +401,7 @@ mod tests {
         )
         .unwrap();
 
-        let mode = bootstrap_wallet_state(&root, persona, "Studio PC").unwrap();
+        let mode = bootstrap_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
 
         assert_eq!(mode, WalletBootstrapMode::Locked);
         assert!(identity_seed_locked_at_startup(&root));
@@ -388,7 +413,6 @@ mod tests {
     fn bootstrap_wallet_state_reports_locked_when_delegated_identity_is_sealed_but_startup_stays_locked()
      {
         let root = temp_data_root("bootstrap-locked-delegated");
-        let persona = fixture_persona();
         ensure_local_device_identity(&root, "Pocket Meerkat").unwrap();
         save_device_settings(
             &root,
@@ -399,7 +423,7 @@ mod tests {
         )
         .unwrap();
 
-        let mode = bootstrap_wallet_state(&root, persona, "Studio PC").unwrap();
+        let mode = bootstrap_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
 
         assert_eq!(mode, WalletBootstrapMode::Locked);
 

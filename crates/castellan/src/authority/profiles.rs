@@ -25,6 +25,7 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
             vault.switch_profile(&id)?;
             self.lock.generation.fetch_add(1, Ordering::SeqCst);
         }
+        self.ensure_open_persona_record();
         // The kept sets follow the persona now speaking.
         let salts: Vec<Vec<Vec<u8>>> = self
             .retained
@@ -94,6 +95,8 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         let vault = self.vault.lock().unwrap();
         let profile =
             roster::create_profile(vault.storage(), &ProfileId(id.to_string()), display_name)?;
+        let profiles = profile_count(vault.storage());
+        self.ensure_record(&profile.id, &profile.master.public_key(), profiles);
         Ok(ProfileCreatedReceipt {
             id: profile.id.0,
             display_name: profile.display_name,
@@ -206,7 +209,42 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
             return Err(IdentityError::Locked);
         }
         let vault = self.vault.lock().unwrap();
-        roster::import_profile(vault.storage(), id, display_name, master).map(|_| ())
+        let profile = roster::import_profile(vault.storage(), id, display_name, master)?;
+        let profiles = profile_count(vault.storage());
+        self.ensure_record(&profile.id, &profile.master.public_key(), profiles);
+        Ok(())
+    }
+
+    /// Make the open profile's wallet persona record if it has none (D22).
+    /// Done at every open; a second time changes nothing.
+    pub fn ensure_open_persona_record(&self) {
+        let (id, master, profiles) = {
+            let vault = self.vault.lock().unwrap();
+            match vault.current_profile() {
+                Ok(profile) => (profile.id.clone(), profile.master.public_key(), profile_count(vault.storage())),
+                Err(_) => return,
+            }
+        };
+        self.ensure_record(&id, &master, profiles);
+    }
+
+    /// Make `profile`'s wallet persona record in this host's wallet, first
+    /// looking for an old persona to carry (D25). A refusal (no sealed store,
+    /// a locked wallet) is logged and retried at the next open, so the
+    /// profile itself is never refused for it.
+    fn ensure_record(&self, profile: &ProfileId, master: &Ed25519PublicKey, profiles: usize) {
+        let Some(wallet) = &self.data_root else {
+            return;
+        };
+        match crate::custody::wallet::carry_or_fresh(wallet, &self.old_wallets, profiles, master) {
+            Ok(status) => {
+                if let Some(reason) = status.reason() {
+                    tracing::info!(profile = %profile.0, "{reason}");
+                }
+                *self.carry.lock().unwrap() = Some(status);
+            },
+            Err(error) => tracing::warn!(%error, profile = %profile.0, "wallet persona record not made"),
+        }
     }
 
     /// Run the terminal vault command inside the same lock boundary as the agent.
@@ -245,6 +283,18 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         // Slot changes must be visible to the live agent, not just the next restart.
         let selected = vault.profile_id().clone();
         vault.switch_profile(&selected)?;
+        let made = match (command, args.first(), &result) {
+            ("new-profile", Some(id), Ok(_)) => vault
+                .storage()
+                .load_profile(&ProfileId(id.clone()))
+                .ok()
+                .map(|profile| (profile.id.clone(), profile.master.public_key(), profile_count(vault.storage()))),
+            _ => None,
+        };
+        drop(vault);
+        if let Some((id, master, profiles)) = made {
+            self.ensure_record(&id, &master, profiles);
+        }
         match result.map_err(IdentityIntentError::VaultCommand)? {
             Some(enrollment) => Ok(VaultCommandOutput::Enrollment {
                 target: enrollment.target,
@@ -323,4 +373,36 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
             _ => Err(IdentityIntentError::UnknownIntent),
         }
     }
+}
+
+/// The vault's profile masters, each the persona its key computes (D21,
+/// D23). Refused while Locked: no certificate or revocation is signed then.
+impl<S: IdentityStorage + 'static> crate::custody::wallet::PersonaMasters for PersonaeHost<S> {
+    fn persona_master(
+        &self,
+        persona: personae::PersonaId,
+    ) -> std::io::Result<personae::InMemoryProvider> {
+        let refused = |error: IdentityError| std::io::Error::other(error.to_string());
+        if self.is_locked() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "locked",
+            ));
+        }
+        let vault = self.vault.lock().unwrap();
+        for summary in vault.storage().list_profiles().map_err(refused)? {
+            let profile = vault.storage().load_profile(&summary.id).map_err(refused)?;
+            if personae::PersonaId::for_master(&profile.master.public_key().to_bytes()) == persona {
+                return Ok(personae::InMemoryProvider::from_seed(
+                    profile.master.to_seed(),
+                ));
+            }
+        }
+        Err(crate::custody::wallet::no_master(persona))
+    }
+}
+
+/// How many profiles the vault holds; an unreadable list counts as none.
+fn profile_count<S: IdentityStorage + ?Sized>(storage: &S) -> usize {
+    storage.list_profiles().map(|profiles| profiles.len()).unwrap_or(0)
 }

@@ -50,8 +50,9 @@ async fn remote_keeper_reports_status_without_snapshot_grant() {
     let remote =
         RemoteHost::connect(InstalledCustodian::from_path(&custodian.client_file, false).unwrap())
             .unwrap();
-    let wallet_root = custodian.data_root.clone();
-    let keeper = Arc::new(Keeper::new(remote.clone()).with_wallet_root(Some(wallet_root.clone())));
+    // A custodian holds its wallet in its own process (D24): a remote keeper
+    // names none.
+    let keeper = Arc::new(Keeper::new(remote.clone()));
 
     let app = AppId::new("isocosm");
     let custody = CustodyUse {
@@ -73,7 +74,7 @@ async fn remote_keeper_reports_status_without_snapshot_grant() {
     assert_eq!(initial.profile, None);
     assert_eq!(initial.persona_public_key, None);
     assert_eq!(initial.wallet_public_key, None);
-    assert_eq!(initial.wallet_root.as_deref(), Some(wallet_root.as_path()));
+    assert_eq!(initial.wallet_root, None);
     let initial_epoch = initial.custody_epoch.unwrap();
     assert!(initial_epoch.valid());
 
@@ -94,7 +95,7 @@ async fn remote_keeper_reports_status_without_snapshot_grant() {
         Some(Ed25519Keypair::from_seed(seed).public_key().to_bytes())
     );
     assert_eq!(open.wallet_public_key, None);
-    assert_eq!(open.wallet_root.as_deref(), Some(wallet_root.as_path()));
+    assert_eq!(open.wallet_root, None);
     let open_epoch = open.custody_epoch.unwrap();
     assert_eq!(open_epoch.instance, initial_epoch.instance);
     assert!(open_epoch.generation > initial_epoch.generation);
@@ -142,7 +143,7 @@ async fn remote_keeper_reports_status_without_snapshot_grant() {
     assert_eq!(relocked.profile.as_ref(), Some(&owner));
     assert_eq!(relocked.persona_public_key, None);
     assert_eq!(relocked.wallet_public_key, None);
-    assert_eq!(relocked.wallet_root.as_deref(), Some(wallet_root.as_path()));
+    assert_eq!(relocked.wallet_root, None);
     let relocked_epoch = relocked.custody_epoch.unwrap();
     assert_eq!(relocked_epoch.instance, open_epoch.instance);
     assert!(relocked_epoch.generation > open_epoch.generation);

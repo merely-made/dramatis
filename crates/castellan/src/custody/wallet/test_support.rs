@@ -9,6 +9,7 @@
 use personae::{Ed25519Keypair, IdentityProvider, InMemoryProvider, PersonaId};
 use uuid::Uuid;
 
+use super::masters::PersonaMasters;
 use super::*;
 
 /// A fresh data root with its own in-memory OS-KEK store installed.
@@ -26,8 +27,31 @@ pub(super) fn fixture_device() -> DeviceId {
     DeviceId::from_uuid(Uuid::from_u128(0xaaa1))
 }
 
+/// The fixture persona's profile master (persona document D21).
+pub(super) fn fixture_master() -> InMemoryProvider {
+    InMemoryProvider::from_seed([0xa2; 32])
+}
+
+pub(super) fn fixture_root() -> PersonaChainRoot {
+    PersonaChainRoot(fixture_master().master_public_key().to_bytes())
+}
+
 pub(super) fn fixture_persona() -> PersonaId {
-    PersonaId::from_uuid(Uuid::from_u128(0xaaa2))
+    fixture_root().persona_id()
+}
+
+/// The personae signers' lookup over [`masters`].
+pub(super) fn lookup(
+    persona: PersonaId,
+) -> Result<InMemoryProvider, personae::delegation::DelegationError> {
+    masters()[..]
+        .persona_master(persona)
+        .map_err(|_| personae::delegation::DelegationError::Identity)
+}
+
+/// Custody's profile masters for both fixture personas.
+pub(super) fn masters() -> Vec<InMemoryProvider> {
+    vec![fixture_master(), second_master()]
 }
 
 pub(super) fn fixture_epoch() -> KeyEpochId {
@@ -38,8 +62,16 @@ pub(super) fn second_epoch() -> KeyEpochId {
     KeyEpochId(Uuid::from_u128(0xaaa5))
 }
 
+pub(super) fn second_master() -> InMemoryProvider {
+    InMemoryProvider::from_seed([0xa4; 32])
+}
+
+pub(super) fn second_root() -> PersonaChainRoot {
+    PersonaChainRoot(second_master().master_public_key().to_bytes())
+}
+
 pub(super) fn second_persona() -> PersonaId {
-    PersonaId::from_uuid(Uuid::from_u128(0xaaa4))
+    second_root().persona_id()
 }
 
 pub(super) fn delegatee() -> Ed25519Keypair {

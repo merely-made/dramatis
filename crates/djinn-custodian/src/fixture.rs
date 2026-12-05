@@ -27,7 +27,10 @@ pub const DJINN_GRANTS_TEMPLATE: &str = include_str!("../packaging/djinn-grants.
 /// A served custodian and where a client finds it.
 pub struct Fixture {
     pub vault: PathBuf,
+    /// The credential catalog's root.
     pub data_root: PathBuf,
+    /// The wallet, beside the vault (persona document D24).
+    pub wallet: PathBuf,
     /// The client file a Djinn reads in place of the installed one.
     pub client_file: PathBuf,
     /// Where the SSH agent is served, when asked for.
@@ -142,6 +145,7 @@ fn start_inner(root: &Path, spec: Spec<'_>, create: bool, run: PathBuf, lease: O
     let client = serde_json::json!({"endpoint": endpoint, "server": account.server(), "agent": agent});
     std::fs::write(&client_file, serde_json::to_vec(&client).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     Ok(Fixture {
+        wallet: personae::wallet_dir(&vault),
         vault,
         data_root,
         client_file,

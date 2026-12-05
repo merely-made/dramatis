@@ -136,7 +136,8 @@ impl Core {
             &config.vault.directory,
             config.vault.profile.as_deref(),
             config.vault.data_root.as_deref(),
-        )?;
+        )?
+        .with_old_wallets(config.vault.old_wallets.clone());
         Ok(Self {
             config,
             vault,
@@ -182,6 +183,7 @@ impl Core {
             master_public_key: self.vault.master_public_key(),
             protection,
             wallet_public_key: self.vault.wallet_public_key(),
+            wallet_carry: self.vault.wallet_carry(),
         }
     }
 

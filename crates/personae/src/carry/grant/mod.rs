@@ -32,7 +32,7 @@ use crate::delegation::Issue;
 use std::collections::BTreeMap;
 
 use crate::delegation::DelegationError;
-use crate::{IdentityProvider, InMemoryProvider, PersonaId};
+use crate::{IdentityProvider, PersonaId};
 use insigne::delegation::{DelegationCertificate, DelegationParent, SignedDelegationCertificate};
 
 use super::{DeviceId, DevicePublicKey, device_capability_scope};
@@ -113,45 +113,44 @@ pub fn issue_remote_auth_grant<P: IdentityProvider>(
 
 /// Issue a device grant **under one persona's own authority**.
 ///
-/// The old signed envelope carried `personas: Vec<PersonaId>` as a field, so
-/// one signature spoke for every persona at once and withdrawing a device from
-/// one persona meant re-issuing the authority of all of them. A certificate
-/// has one issuer, so the persona set becomes one certificate per persona,
-/// each anchored at that persona's own [`PersonaChainRoot`] and each revocable
-/// without touching the others. That independence is the point; the extra
-/// records are the price.
+/// A certificate has one issuer, so a grant naming several personas is one
+/// certificate per persona, each revocable without touching the others.
 ///
-/// The signing identity is the persona's derived keypair, not the master.
-/// [`SignedDelegationCertificate::issue`] requires the provider's master
-/// public key to equal the certificate's issuer, so the persona is a provider
-/// in its own right here, seeded from its derived key.
-///
-/// A verifier trusts these by carrying one `TrustedRoot` per persona, with
-/// `authority` and `issuer` both the persona chain root.
+/// The issuer is the persona's master: its vault profile's master key
+/// (persona document D21), held by custody. A verifier trusts these by
+/// carrying one `TrustedRoot` per persona, `authority` and `issuer` both the
+/// manifest's [`PersonaChainRoot`], which is that master's public key.
 ///
 /// [`PersonaChainRoot`]: super::PersonaChainRoot
-pub fn issue_persona_device_grant(
-    master_seed: [u8; 32],
-    persona: PersonaId,
+pub fn issue_persona_device_grant<P: IdentityProvider>(
+    persona_master: &P,
     device: DeviceId,
     holder: DevicePublicKey,
     actions: &[&str],
     valid_for_ms: u64,
     now_ms: u64,
 ) -> Result<SignedDelegationCertificate, DelegationError> {
-    let master = InMemoryProvider::from_seed(master_seed);
-    let persona_keypair = master
-        .derive_keypair(&super::persona_wallet_salt(persona))
-        .map_err(|_| DelegationError::Identity)?;
-    let persona_provider = InMemoryProvider::from_seed(persona_keypair.to_seed());
     issue_remote_auth_grant(
-        &persona_provider,
+        persona_master,
         device,
         holder,
         actions,
         valid_for_ms,
         now_ms,
     )
+}
+
+/// The master `lookup` gives for `persona`, refused unless it is that
+/// persona's own (its id computed from the key, D23).
+pub(crate) fn persona_master<P: IdentityProvider>(
+    lookup: &mut impl FnMut(PersonaId) -> Result<P, DelegationError>,
+    persona: PersonaId,
+) -> Result<P, DelegationError> {
+    let master = lookup(persona)?;
+    if PersonaId::for_master(&master.master_public_key().to_bytes()) != persona {
+        return Err(DelegationError::WrongIssuer);
+    }
+    Ok(master)
 }
 
 /// Every certificate one device grant comprises.
@@ -191,8 +190,14 @@ impl DeviceGrantSet {
 /// actions include persona-scoped ones but no persona is named: nothing could
 /// issue such a capability, and silently dropping it would hand back a grant
 /// narrower than the caller asked for without saying so.
-pub fn issue_device_grant_set(
-    master_seed: [u8; 32],
+///
+/// `device_authority` signs the device-scoped certificate (the wallet seed's
+/// key); `persona_masters` gives each named persona's master, refused when it
+/// is not that persona's.
+#[allow(clippy::too_many_arguments)]
+pub fn issue_device_grant_set<D: IdentityProvider, P: IdentityProvider>(
+    device_authority: &D,
+    mut persona_masters: impl FnMut(PersonaId) -> Result<P, DelegationError>,
     device: DeviceId,
     holder: DevicePublicKey,
     actions: &[&str],
@@ -208,9 +213,8 @@ pub fn issue_device_grant_set(
     let device_certificate = if device_actions.is_empty() {
         None
     } else {
-        let master = InMemoryProvider::from_seed(master_seed);
         Some(issue_remote_auth_grant(
-            &master,
+            device_authority,
             device,
             holder,
             &device_actions,
@@ -222,11 +226,11 @@ pub fn issue_device_grant_set(
     let mut persona_certificates = BTreeMap::new();
     if !persona_actions.is_empty() {
         for &persona in personas {
+            let master = persona_master(&mut persona_masters, persona)?;
             persona_certificates.insert(
                 persona,
                 issue_persona_device_grant(
-                    master_seed,
-                    persona,
+                    &master,
                     device,
                     holder,
                     &persona_actions,
@@ -362,61 +366,68 @@ mod tests {
         assert_ne!(first.certificate.id(), second.certificate.id());
     }
 
-    const MASTER_SEED: [u8; 32] = [0x4d; 32];
+    const WALLET_SEED: [u8; 32] = [0x4d; 32];
 
-    fn persona(n: u128) -> PersonaId {
-        PersonaId::from_uuid(uuid::Uuid::from_u128(n))
+    /// Persona `n`'s profile master.
+    fn master(n: u8) -> InMemoryProvider {
+        InMemoryProvider::from_seed([n; 32])
+    }
+
+    fn persona(n: u8) -> PersonaId {
+        PersonaId::for_master(&master(n).master_public_key().to_bytes())
+    }
+
+    /// Custody's lookup over profile masters 1 and 2.
+    pub(crate) fn masters(id: PersonaId) -> Result<InMemoryProvider, DelegationError> {
+        (1..=2)
+            .map(master)
+            .find(|m| PersonaId::for_master(&m.master_public_key().to_bytes()) == id)
+            .ok_or(DelegationError::Identity)
     }
 
     #[test]
-    fn a_persona_grant_is_issued_by_that_persona_not_the_master() {
-        let master = InMemoryProvider::from_seed(MASTER_SEED);
-        let grant = issue_persona_device_grant(
-            MASTER_SEED,
-            persona(1),
-            device(),
-            holder(),
-            &[ACTION_TRANSPORT_EGRESS],
-            60_000,
-            NOW_MS,
-        )
-        .unwrap();
+    fn a_persona_grant_is_issued_by_the_profile_master() {
+        let set = set(&[crate::carry::ACTION_IDENTITY_ACT], &[persona(1)]);
+        let grant = &set.personas[&persona(1)];
 
-        let expected = crate::carry::derive_persona_chain_root(MASTER_SEED, persona(1)).unwrap();
-        assert_eq!(grant.certificate.issuer, expected.0);
+        assert_eq!(
+            grant.certificate.issuer,
+            master(1).master_public_key().to_bytes()
+        );
         assert_ne!(
             grant.certificate.issuer,
-            master.master_public_key().to_bytes()
+            InMemoryProvider::from_seed(WALLET_SEED)
+                .master_public_key()
+                .to_bytes()
         );
         assert_eq!(grant.certificate.subject, holder().0);
         grant.check().expect("the issued grant checks");
     }
 
-    /// The independence the per-persona split exists to buy: two personas
-    /// granting the same device produce two certificates with two issuers,
-    /// so revoking one leaves the other standing.
+    /// A lookup that answers with another persona's master is refused.
+    #[test]
+    fn a_master_that_is_not_the_personas_is_refused() {
+        let error = issue_device_grant_set(
+            &InMemoryProvider::from_seed(WALLET_SEED),
+            |_| Ok(master(2)),
+            device(),
+            holder(),
+            &[crate::carry::ACTION_IDENTITY_ACT],
+            &[persona(1)],
+            60_000,
+            NOW_MS,
+        )
+        .unwrap_err();
+        assert!(matches!(error, DelegationError::WrongIssuer));
+    }
+
     #[test]
     fn two_personas_granting_one_device_are_independent_certificates() {
-        let first = issue_persona_device_grant(
-            MASTER_SEED,
-            persona(1),
-            device(),
-            holder(),
-            &[ACTION_TRANSPORT_EGRESS],
-            60_000,
-            NOW_MS,
-        )
-        .unwrap();
-        let second = issue_persona_device_grant(
-            MASTER_SEED,
-            persona(2),
-            device(),
-            holder(),
-            &[ACTION_TRANSPORT_EGRESS],
-            60_000,
-            NOW_MS,
-        )
-        .unwrap();
+        let set = set(
+            &[crate::carry::ACTION_IDENTITY_ACT],
+            &[persona(1), persona(2)],
+        );
+        let (first, second) = (&set.personas[&persona(1)], &set.personas[&persona(2)]);
 
         assert_ne!(first.certificate.issuer, second.certificate.issuer);
         assert_ne!(first.certificate.id(), second.certificate.id());
@@ -424,28 +435,10 @@ mod tests {
         second.check().expect("the second persona's grant checks");
     }
 
-    /// A persona's authority is reproducible from the master seed, which is
-    /// what lets M3 re-mint every grant on unlock without stored key material.
-    #[test]
-    fn persona_issuance_is_deterministic_for_one_seed() {
-        let args = || {
-            issue_persona_device_grant(
-                MASTER_SEED,
-                persona(1),
-                device(),
-                holder(),
-                &[ACTION_TRANSPORT_EGRESS],
-                60_000,
-                NOW_MS,
-            )
-            .unwrap()
-        };
-        assert_eq!(args().certificate.id(), args().certificate.id());
-    }
-
     fn set(actions: &[&str], personas: &[PersonaId]) -> DeviceGrantSet {
         issue_device_grant_set(
-            MASTER_SEED,
+            &InMemoryProvider::from_seed(WALLET_SEED),
+            masters,
             device(),
             holder(),
             actions,
@@ -497,7 +490,8 @@ mod tests {
     #[test]
     fn persona_actions_with_no_persona_named_are_refused() {
         let error = issue_device_grant_set(
-            MASTER_SEED,
+            &InMemoryProvider::from_seed(WALLET_SEED),
+            masters,
             device(),
             holder(),
             &[crate::carry::ACTION_IDENTITY_ACT],

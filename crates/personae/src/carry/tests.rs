@@ -10,8 +10,11 @@ use super::*;
 fn remote_auth_revocation_preserves_pandect_json_shape() {
     let device = DeviceId::from_uuid(Uuid::from_u128(0x2026_0812_0002));
     let persona = PersonaId::from_uuid(Uuid::from_u128(1));
+    let wallet = crate::InMemoryProvider::from_seed([0x4d; 32]);
+    let none = |_| Err::<crate::InMemoryProvider, _>(crate::delegation::DelegationError::Identity);
     let set = issue_device_grant_set(
-        [0x4d; 32],
+        &wallet,
+        none,
         device,
         DevicePublicKey([0x5a; 32]),
         &[ACTION_TRANSPORT_EGRESS],
@@ -20,7 +23,7 @@ fn remote_auth_revocation_preserves_pandect_json_shape() {
         1_770_000_000_000,
     )
     .unwrap();
-    let statements = revoke_device_grant_set([0x4d; 32], &set, 1_770_000_000_001).unwrap();
+    let statements = revoke_device_grant_set(&wallet, none, &set, 1_770_000_000_001).unwrap();
     assert_eq!(statements.len(), 1);
     statements[0].check().unwrap();
     let outcome = RemoteAuthRevocationOutcome {
@@ -105,4 +108,19 @@ fn device_public_key_round_trips_through_identity_type() {
     let keypair = Ed25519Keypair::from_seed([7u8; 32]);
     let stored = DevicePublicKey::from(keypair.public_key());
     assert_eq!(stored.to_public_key().unwrap(), keypair.public_key());
+}
+
+/// A wallet persona's id is computed from its chain root (persona document
+/// D23), pinned on the did:key spec's own example key.
+#[test]
+fn a_chain_root_names_its_persona_by_the_fixed_vector() {
+    let key: insigne::TypedKey = "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"
+        .parse()
+        .unwrap();
+    let root = PersonaChainRoot(key.as_bytes().try_into().unwrap());
+    assert_eq!(
+        root.persona_id().as_uuid().to_string(),
+        "509bf747-ace8-576b-abc9-2508e82582dd"
+    );
+    assert_eq!(root.persona_id(), PersonaId::for_master(&root.0));
 }

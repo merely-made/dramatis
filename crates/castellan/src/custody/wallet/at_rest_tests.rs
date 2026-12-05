@@ -74,7 +74,7 @@ fn saving_without_a_sealed_store_errors_and_writes_nothing() {
     ));
     assert!(!local_device_identity_path(&root).exists());
 
-    let error = ensure_wallet_state(&root, fixture_persona(), "Studio PC").unwrap_err();
+    let error = ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap_err();
     assert!(matches!(
         refusal(&error),
         WalletSecretRefusal::NoSealedStore { .. }

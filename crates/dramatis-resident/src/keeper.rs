@@ -16,7 +16,7 @@
 //! production build, so root-level acts happen there and only namespaced
 //! derived keys reach this process (custody isolation plan, H2).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::custody_host::{CredentialCall, ResidentCustody};
@@ -39,7 +39,6 @@ use crate::identity_ui::{
 pub struct Keeper {
     host: Arc<dyn ResidentCustody>,
     ui: Arc<dyn NativeIdentityUi>,
-    wallet_root: Option<PathBuf>,
     payload_custody: std::sync::OnceLock<crate::custody::payload::PayloadCustody>,
 }
 
@@ -50,7 +49,6 @@ impl Keeper {
         Self {
             host,
             ui: Arc::new(UnavailableNativeIdentityUi),
-            wallet_root: None,
             payload_custody: std::sync::OnceLock::new(),
         }
     }
@@ -58,15 +56,6 @@ impl Keeper {
     /// The native surface unlock prompts and the SSH key picker appear on.
     pub fn with_ui(mut self, ui: Arc<dyn NativeIdentityUi>) -> Self {
         self.ui = ui;
-        self
-    }
-
-    /// The wallet root grants and stations are issued from (D8, D17): the
-    /// same carry root the host was composed with. Only an in-process host
-    /// reads it; a custodian holds the wallet in its own state directory,
-    /// so a production Djinn names none.
-    pub fn with_wallet_root(mut self, root: Option<PathBuf>) -> Self {
-        self.wallet_root = root;
         self
     }
 
@@ -139,8 +128,10 @@ impl Keeper {
             .map_err(|_| "cannot encode CXF receipt".into())
     }
 
-    pub(crate) fn wallet_root(&self) -> Option<&Path> {
-        self.wallet_root.as_deref()
+    /// The wallet the host holds, beside its vault (persona document D24);
+    /// nobody hands one in. A custodian answers for its own and names none.
+    pub(crate) fn wallet_root(&self) -> Option<PathBuf> {
+        self.host.wallet_dir()
     }
 }
 

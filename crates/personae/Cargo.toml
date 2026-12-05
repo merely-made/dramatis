@@ -30,7 +30,7 @@ blake3 = "1.5"
 constant_time_eq = ">=0.6"
 # Delegation statements and attestations live in insigne; personae issues them
 # and needs the checks.
-insigne = { workspace = true, features = ["verify"] }
+insigne = { workspace = true, features = ["verify", "persona-id"] }
 getrandom = "0.4"
 zeroize = { version = "1", features = ["zeroize_derive"] }
 thiserror = "2"

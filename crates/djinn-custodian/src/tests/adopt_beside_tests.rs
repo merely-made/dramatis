@@ -25,12 +25,12 @@ const PHRASE: &str = "owner phrase";
 
 /// The catalog a custodian holds once a credential has been used and no
 /// wallet adopted (O-PC, 2026-12-04).
-const CATALOG: [(&str, &[u8]); 2] = [
+pub(super) const CATALOG: [(&str, &[u8]); 2] = [
     ("castellan/profiles/default/freshness/records/a38c0b14.json", b"{\"fresh\":1}"),
     ("castellan/profiles/default/records/.personae-authority.lock", b""),
 ];
 
-fn write(root: &Path, files: &[(&str, &[u8])]) {
+pub(super) fn write(root: &Path, files: &[(&str, &[u8])]) {
     for (relative, bytes) in files {
         let path = root.join(relative);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -47,11 +47,11 @@ fn held(root: &Path, dir: &str) -> Vec<(PathBuf, Vec<u8>)> {
         .collect()
 }
 
-fn catalog(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+pub(super) fn catalog(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     held(root, "castellan")
 }
 
-fn wallet(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+pub(super) fn wallet(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     let mut files = held(root, "identity");
     files.extend(held(root, "personas"));
     files
@@ -62,7 +62,7 @@ fn wallet(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 fn sealed_wallet_and_a_root_with_a_catalog() -> (tempfile::TempDir, tempfile::TempDir) {
     let source = tempfile::tempdir().unwrap();
     install_memory_os_kek(source.path());
-    ensure_wallet_state(source.path(), personae::PersonaId::new(), "fixture").unwrap();
+    ensure_wallet_state(source.path(), super::any_root(), "fixture").unwrap();
     let dest = tempfile::tempdir().unwrap();
     install_os_kek_store(dest.path(), os_kek_store(source.path()).unwrap());
     write(dest.path(), &CATALOG);
@@ -123,7 +123,7 @@ fn a_catalog_is_adopted_beside_a_wallet_already_held() {
     write(source.path(), &CATALOG);
     let dest = tempfile::tempdir().unwrap();
     install_memory_os_kek(dest.path());
-    ensure_wallet_state(dest.path(), personae::PersonaId::new(), "theirs").unwrap();
+    ensure_wallet_state(dest.path(), super::any_root(), "theirs").unwrap();
     let (carried, theirs) = (catalog(source.path()), wallet(dest.path()));
     let adopted = adopt_wallet(source.path(), dest.path(), None).unwrap();
     assert!(adopted.left.is_empty(), "{:?}", adopted.left);

@@ -194,6 +194,10 @@ pub struct PersonaeHost<S: IdentityStorage> {
     listener: Arc<Mutex<AgentListenerView>>,
     /// Keys the lock leaves in place, one set per purpose (rulings 40, 46).
     retained: Mutex<Vec<Arc<RetainedKeys>>>,
+    /// Old wallet directories a persona may be carried from (D25).
+    old_wallets: Vec<PathBuf>,
+    /// What the last look for a carry found, for status.
+    carry: Mutex<Option<crate::custody::wallet::CarryStatus>>,
 }
 
 /// What stays visible while locked (ruling 11): the profile and SSH key
@@ -425,7 +429,7 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
             .data_root
             .as_deref()
             .ok_or(IdentityIntentError::CarryUnavailable)?;
-        let outcome = revoke_remote_auth_device(data_root, DeviceId::from_uuid(request.device_id))
+        let outcome = revoke_remote_auth_device(data_root, DeviceId::from_uuid(request.device_id), self)
             .map_err(|error| IdentityIntentError::DeviceRevocation(error.kind()))?;
         Ok(DeviceRevocationReceipt {
             device_id: outcome.device_id.as_uuid().to_string(),

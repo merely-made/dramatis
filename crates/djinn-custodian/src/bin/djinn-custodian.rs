@@ -329,6 +329,11 @@ fn init(config: &Config) -> Result<(), String> {
         return Err("the new vault already held that profile".into());
     }
     println!("created profile {} with master {}", id.0, hex(&profile.master.public_key().to_bytes()));
+    // Its wallet persona record, in the wallet beside the vault (D22, D24).
+    let wallet = personae::wallet_dir(directory);
+    if let Err(error) = castellan::custody::wallet::ensure_profile_record(&wallet, &profile.master.public_key()) {
+        eprintln!("djinn-custodian: the wallet persona record was not made ({error}); it is made at the next unlock");
+    }
     Ok(())
 }
 
@@ -347,21 +352,23 @@ fn adopt(config: &Config, from: Option<&Path>, data_from: Option<&Path>, passphr
     }
 }
 
-/// Carry Djinn's wallet and credential catalog into the custodian's data
-/// root and remove the copies in `data_from`. Raw legacy secrets are sealed
+/// Carry Djinn's wallet into the wallet beside the vault and its credential
+/// catalog into the data root (D24, D26), and remove the copies in
+/// `data_from`. Raw legacy secrets are sealed
 /// on the way, under the OS store or envelope, or with `--passphrase stdin`
 /// under a new passphrase padlock; with neither the adoption is refused and
 /// nothing changes ("The wallet is never left adopted but unusable").
 fn adopt_data(config: &Config, data_from: &Path, passphrase: Option<&str>) -> Result<(), String> {
     use djinn_custodian::wallet::root_admin::new_passphrase;
     let data_root = config.vault.data_root.as_deref().ok_or("the configuration names no vault.data_root")?;
+    let wallet = personae::wallet_dir(&config.vault.directory);
     let phrase = match passphrase {
         None => None,
         Some("stdin") => Some(new_passphrase(&mut std::io::stdin().lock())?),
         Some(other) => return Err(format!("--passphrase takes only stdin, not {other}")),
     };
-    let adopted = djinn_custodian::wallet::adopt_wallet(data_from, data_root, phrase.as_deref().map(String::as_str))?;
-    println!("adopted {} wallet and credential files from {} into {}", adopted.files.len(), data_from.display(), data_root.display());
+    let adopted = djinn_custodian::wallet::adopt_split(data_from, &wallet, data_root, phrase.as_deref().map(String::as_str))?;
+    println!("adopted {} wallet and credential files from {} into {} and {}", adopted.files.len(), data_from.display(), wallet.display(), data_root.display());
     if adopted.left.is_empty() {
         return Ok(());
     }
@@ -371,10 +378,11 @@ fn adopt_data(config: &Config, data_from: &Path, passphrase: Option<&str>) -> Re
     Err(format!("the wallet is adopted, but {} copies remain in {}; remove them as their owner", adopted.left.len(), data_from.display()))
 }
 
-/// The owner's acts on the wallet's padlock, over the configured data root.
+/// The owner's acts on the wallet's padlock, over the wallet beside the vault.
 fn wallet_root(config: &Config, args: &Args) -> Result<(), String> {
     use djinn_custodian::wallet::root_admin::{Request, run};
-    let data_root = config.vault.data_root.as_deref().ok_or("the configuration names no vault.data_root")?;
+    let wallet = personae::wallet_dir(&config.vault.directory);
+    let data_root = wallet.as_path();
     let request = Request {
         action: args.action.as_deref().ok_or("wallet-root needs --action")?,
         kid: args.kid.as_deref(),

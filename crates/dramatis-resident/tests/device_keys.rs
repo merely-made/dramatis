@@ -30,6 +30,13 @@ const DEVICE: &[CustodyOperation] = &[
     CustodyOperation::DeviceAuthorSign,
 ];
 
+const OWNER_SEED: [u8; 32] = [7; 32];
+
+/// The owner profile's persona, computed from its master (D23).
+fn owner_persona() -> PersonaId {
+    PersonaId::for_master(&personae::Ed25519Keypair::from_seed(OWNER_SEED).public_key().to_bytes())
+}
+
 /// A served custodian holding `persona`, its grants the packaged template's
 /// plus, with `device_grant`, a device grant for the label `mesh`.
 fn custodian(
@@ -48,7 +55,7 @@ fn custodian(
             "purpose": {"purpose": "device", "labels": [{"exact": "mesh"}]}
         }));
     }
-    let profiles = [("owner", "Owner", [7; 32])];
+    let profiles = [("owner", "Owner", OWNER_SEED)];
     let spec = Spec {
         passphrase: PASSPHRASE,
         profiles: &profiles,
@@ -58,8 +65,13 @@ fn custodian(
         agent: false,
     };
     let served = fixture::start(root, spec).unwrap();
-    castellan::custody::os_kek::install_memory_os_kek(&served.data_root);
-    castellan::custody::wallet::ensure_wallet_state(&served.data_root, persona, "fixture").unwrap();
+    // The owner's own wallet beside the vault (D21, D24).
+    castellan::custody::os_kek::install_memory_os_kek(&served.wallet);
+    let owner = personae::carry::PersonaChainRoot(
+        personae::Ed25519Keypair::from_seed(OWNER_SEED).public_key().to_bytes(),
+    );
+    assert_eq!(owner.persona_id(), persona);
+    castellan::custody::wallet::ensure_wallet_state(&served.wallet, owner, "fixture").unwrap();
     let remote =
         RemoteHost::connect(InstalledCustodian::from_path(&served.client_file, false).unwrap())
             .unwrap();
@@ -130,7 +142,7 @@ async fn ask(
 
 #[tokio::test]
 async fn a_granted_label_answers_all_three_and_the_signature_verifies() {
-    let (root, persona) = (tempfile::tempdir().unwrap(), PersonaId::new());
+    let (root, persona) = (tempfile::tempdir().unwrap(), owner_persona());
     let (keeper, _served) = custodian(root.path(), persona, true, true);
     let granted = authority(&["mesh"], &["mesh"]);
     let [carrier, author, sign] = calls(persona, b"mesh");
@@ -164,7 +176,7 @@ async fn a_granted_label_answers_all_three_and_the_signature_verifies() {
 
 #[tokio::test]
 async fn another_label_is_refused_undeclared_or_ungranted_before_custody() {
-    let (root, persona) = (tempfile::tempdir().unwrap(), PersonaId::new());
+    let (root, persona) = (tempfile::tempdir().unwrap(), owner_persona());
     let (keeper, _served) = custodian(root.path(), persona, true, true);
     for call in calls(persona, b"other") {
         let refused = ask(&keeper, &authority(&["mesh"], &["mesh"]), call).await;
@@ -184,7 +196,7 @@ async fn another_label_is_refused_undeclared_or_ungranted_before_custody() {
 
 #[tokio::test]
 async fn a_custodian_without_a_device_grant_refuses_every_device_key() {
-    let (root, persona) = (tempfile::tempdir().unwrap(), PersonaId::new());
+    let (root, persona) = (tempfile::tempdir().unwrap(), owner_persona());
     let (keeper, _served) = custodian(root.path(), persona, false, true);
     for call in calls(persona, b"mesh") {
         let refused = ask(&keeper, &authority(&["mesh"], &["mesh"]), call).await;
@@ -197,7 +209,7 @@ async fn a_custodian_without_a_device_grant_refuses_every_device_key() {
 
 #[tokio::test]
 async fn a_locked_custodian_refuses_every_device_key() {
-    let (root, persona) = (tempfile::tempdir().unwrap(), PersonaId::new());
+    let (root, persona) = (tempfile::tempdir().unwrap(), owner_persona());
     let (keeper, _served) = custodian(root.path(), persona, true, false);
     for call in calls(persona, b"mesh") {
         let refused = ask(&keeper, &authority(&["mesh"], &["mesh"]), call).await;

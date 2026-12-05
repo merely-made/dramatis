@@ -9,8 +9,8 @@ built. D30 to D32 settle how Graphshell and Knot follow phase R: carriage leases
 derived key the persona document is to list, no app data migrated to the computed UUID, Knot's
 persona taken from custody's open profile. Decisions D1 to D32 are in section 6; D17 makes the
 record two documents. Also on `main`: the proof envelope (P1a), the two document types (P1b), device
-keys through custody, its client and the resident (P2). Graphshell, Knot and Retinue call items
-phase R removed or changed and do not build against this `main` until they follow. Not built:
+keys through custody, its client and the resident (P2). Graphshell (`c4108e27`) and Knot
+(`a7c0fef`) follow phase R and build against this `main`; Retinue (one file) does not yet. Not built:
 publishing (custody making and signing the documents, the tag, a device's document key and
 key-agreement key), a production path for enrolling a second device, resolution (P3), the
 consumers (P4), the signing rule on the wire (P5).
@@ -920,6 +920,20 @@ Not rulings. Each is what the P2 lane was briefed to build.
   3 ignored; the merged tree compiles. Not run: a real OS key store across directories, the
   Unix process tests. Other repositories that call what R removed or changed: Graphshell 17
   files, Knot 2, Retinue 1.
+- 2026-12-05. Graphshell and Knot follow phase R, under D30 to D32.
+  Graphshell `c4108e27` (29 files, all in `host/ports/mere-resident`): carriage leases are signed
+  inside custody by the key derived under `mere.graphshell/carriage-lease-key/v1` (D30), the
+  wallet directory comes from the custody host, and fixtures compute their persona from a master.
+  `cargo check --workspace --all-targets` clean. `cargo test -p mere-resident`: lib 350 passed and
+  2 failed, `tests/all` 69 passed and 7 ignored, `custody_payload` 1, `embedded_reservoir_two_process`
+  3, `resident_status` 7. The 2 failures and `tests/personal_facts` are Mere's graph engine
+  refusing "an assertion with no asserter"; no run without this change was made to compare.
+  Knot `a7c0fef` (6 files): `knot_sync_host` with no persona named takes the one custody has open
+  (D32); its argument tests 5 passed, `supervised_evidence` 3 passed with a real child process.
+  Not run: the Unix-only suites in both (edited by reading), a real carry on any machine, any
+  machine but this laptop. Not built: a custodian policy grant naming the lease salt, without
+  which an installed custodian refuses to sign leases, and the lease key's entry in the persona
+  document, which waits on publishing. Retinue still does not build.
 
 ## Sources
 

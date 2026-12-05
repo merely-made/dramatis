@@ -65,8 +65,8 @@ is tracked in the repository plan and Mere's workspace hygiene plan.
 - [persona_document_plan](2026-12-04_persona_document_plan.md): **2026-12-05: D1 to D32 ruled; phase R landed
   (`b44f6cd`): a persona is its profile's master key, its wallet record made with each profile under a UUID computed
   from the key, the wallet beside the vault, an existing persona carried when unambiguous.** Also landed: the proof
-  envelope (P1a), both document types (P1b), device keys (P2). Graphshell, Knot and Retinue
-  have yet to follow phase R. Not built: publishing from custody, enrolling a second device, resolution, the consumers.
+  envelope (P1a), both document types (P1b), device keys (P2). Graphshell and Knot follow
+  phase R (D30 to D32); Retinue has yet to. Not built: publishing from custody, enrolling a second device, resolution, the consumers.
 - [profile_and_wallet_persona_brief](2026-12-04_profile_and_wallet_persona_brief.md): **judged 2026-12-05
   (persona document D21 to D23); built as phase R.** What a vault profile and a wallet persona each are in code, where they already meet, who
   uses and who makes each, how they came to be two, and four ways to reconcile them.

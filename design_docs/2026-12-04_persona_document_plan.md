@@ -1,6 +1,6 @@
 # The persona document and a carrier key per device
 
-**Status:** 2026-12-04: in progress. Decisions D1 to D18 are in section 6; D17 makes the record
+**Status:** 2026-12-04: in progress. Decisions D1 to D19 are in section 6; D17 makes the record
 two documents. Landed on `main`: the
 proof envelope (P1a) and device keys through custody, its client and the resident (P2). Not
 built: the document type (P1b), publishing, resolution (P3), the consumers (P4), the signing rule
@@ -435,8 +435,9 @@ Links: area custody · refines persona document D12 · plans P1 · summary A dev
 *Read:* insigne's own encoder and decoder (`crates/insigne/src/encoding.rs`, about 60 lines)
 write every `did:key` today; the `document` code uses `bs58`, which adds no further dependency.
 A test shows the two agree on four keys. Mark: **"bs58 everywhere (Recommended)"**.
-- insigne's own base58 is removed and `key.rs` calls `bs58`. insigne's default tree grows from
-  10 entries to 11.
+- insigne's own base58 is removed and `key.rs` calls `bs58`. insigne's default tree grows by
+  one entry. Corrected the same day: it went from 8 to 9, where the card said 10 to 11; my count
+  had included repeated entries.
 - Not taken: both codecs; ours under the proof check.
 
 Links: area custody · draws on custody D13 · plans P1 · summary insigne's hand-written base58 is replaced by the bs58 crate for did:key text and proofs alike.
@@ -468,6 +469,26 @@ characters, lowercase (Recommended)"**.
 - Not taken: 8 characters; base58 like the keys.
 
 Links: area custody · refines persona document D13 · plans P1 · summary A device's tag is 80 bits written as 16 lowercase base32 characters.
+
+### persona document D19. A device's key sits under assertionMethod (2026-12-04)
+
+The P1b lane stopped on this. *Spec:* Controlled Identifiers §3.3 step 11 refuses a key not
+listed under the relationship the verifier asks for, and neither it nor Data Integrity says
+which relationship covers signing a document one controls. §2.3.4 offers one example under
+`capabilityInvocation`, "such as the authorization to update the controlled identifier
+document"; Data Integrity §2.2 says that purpose "can only be used for invoking capabilities".
+*Web:* `did:webvh` v1.0 requires `proofPurpose` `assertionMethod`, with `eddsa-jcs-2022`, on
+every update entry. Mark: **"assertionMethod (Recommended)"**.
+- The persona document lists each device's key under `assertionMethod`; a device's document is
+  signed with that purpose.
+- Known cost: a standard verifier would accept any other claim a device key signs in the
+  persona document's name. Nothing in the stack accepts such claims today.
+- Not taken: `capabilityInvocation`; both.
+- *Spec, settled by the text:* each verification method's `controller` is its own document's
+  `id` (§3.3 step 10) and method ids are absolute (step 9). A `urn:uuid` id has no dereferencing
+  rule of its own, so retrieval always goes through our resolver.
+
+Links: area custody · refines persona document D17 · plans P1 · summary A device's key is listed under assertionMethod in the persona document and signs the device's document with that purpose, as did:webvh does for updates.
 
 ### Choices of mine, to be judged
 
@@ -571,6 +592,10 @@ Not rulings. Each is what the P2 lane was briefed to build.
   one base58 codec).
 - 2026-12-04. Delegated devices found unable to sign; ruled as two documents (D17) and the tag's
   form (D18). The P1b lane, already running, was redirected to build both types.
+- 2026-12-04. D16 landed (`26dc885`, merged as `d054715`): insigne writes every `did:key` with
+  `bs58`; twelve texts written by the old encoder are pinned and byte-identical. Rerun before
+  merging: insigne 15 by default, and with `document` 18, 3, 25, 9, 2 and 7. The lane then
+  stopped on the relationship a device's key is listed under; ruled as D19 and the lane resumed.
 - 2026-12-04. P1a landed (`f9149d6`, merged as `d85b18b`): `insigne::document` behind the
   `document` feature. The five measures, rerun in the lane's checkout before merging: the B.3
   example at nine stages (9 tests); the two-way cross-check against `affinidi-data-integrity`
@@ -587,6 +612,9 @@ Not rulings. Each is what the P2 lane was briefed to build.
 
 - https://www.w3.org/TR/cid-1.0/
 - https://www.w3.org/TR/vc-di-eddsa/
+- https://www.w3.org/TR/vc-data-integrity/
+- https://identity.foundation/didwebvh/v1.0/ (fetched for D19; D1 wrote before it could be)
+- https://www.rfc-editor.org/rfc/rfc9562
 - https://www.w3.org/standards/history/did-1.1/
 - https://docs.rs/ssi/latest/ssi/
 - https://github.com/spruceid/ssi

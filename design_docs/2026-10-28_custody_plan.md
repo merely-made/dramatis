@@ -542,6 +542,32 @@ D17's three open forks, put to Mark as cards.
 
 Links: area custody · refines custody D16, custody D17 · summary One carrier key per persona, split from the author key everywhere the two are one; custody signs by default and releases only carrier keys and key-agreement secrets.
 
+### custody D19. A key per device under the persona, in a persona-signed DID document (2026-12-04)
+
+D18's carrier answer put one key on every device of a persona, so two machines online together
+would claim one iroh address. Mark asked whether this was being done "in like a normal way that
+makes sense, or ... something weird and handwritten", then: "why does that mean that every device
+has to use the same carrier key as opposed to using some other keys that have relation to the
+main key, and then that relation is maybe itself replicated around the stack? ... this is the
+type of thing that like people have done before." Two recommendations were put: each device has
+its own carrier key and the persona signs a record listing them; that record is a DID document,
+with SSH certificates kept for login. Mark: **"Okay, I can accept those 2 recommendations. They
+seem pretty normal. Pretty not hand-rolled."**
+- Peers still address the persona (D16's **"Persona"**); the persona's document resolves to its
+  devices' addresses. D16 put "persona" and "a key per device" as opposites; that framing was
+  mine and wrong, and D16's line "a key per device with a persona attestation is not taken" no
+  longer holds.
+- D18's "One per persona" narrows to one persona address resolving to per-device carrier keys.
+- The DID document lists keys by purpose (signing, key agreement) and service endpoints, one per
+  device per carrier. *My reading, to be judged:* it takes over what `DerivedKeyAttestation`
+  does between an author and its address.
+- Not ruled: the DID method (how the document is found and updated), the library it comes from,
+  and whether a device's carrier key is derived under the persona or made on the device.
+- *Said from memory when asked, not checked:* that iroh keeps one discovery record per key; the
+  cited precedents (Keybase, Matrix cross-signing, Signal, p2panda's device groups).
+
+Links: area custody · refines custody D17, custody D18 · contradicts custody D16 (a key per device not taken) · summary Each device has its own carrier key; a persona-signed DID document lists a persona's keys by purpose and its devices' addresses; SSH certificates stay for login.
+
 ## Phases
 
 ### H0. The custodian under the owner's account (custody D11 to D13)

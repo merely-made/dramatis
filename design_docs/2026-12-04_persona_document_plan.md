@@ -345,6 +345,19 @@ Not rulings. Each is what the P2 lane was briefed to build.
   endpoint per device is then one fixed label.
 - A machine with no device identity is treated as epoch-key release treats it today; an author
   signature is size-capped and consented as `SignDerived` is.
+- The author public key needs no consent, as today's public-key operation needs none (the lane's
+  choice).
+- A remote resident rebuilds a carrier key through a provided trait method inside personae, the
+  way `IdentityProvider::derived_keypair` wraps a derived one (`personae/src/provider.rs:73`);
+  no public constructor from a seed.
+- In the envelope: `bs58` with the `z` header written by hand, in place of the `multibase` crate,
+  and a small lexical validator for `created`.
+
+### Found on the way
+
+- *Reported by the P2 lane, not reproduced:* a fresh dependency resolve of Dramatis fails,
+  because the `ssh-agent-lib` fork does not build against `ssh-encoding 0.4.0-rc.2`. The lanes
+  build from the primary checkout's existing lockfile. This bears on custody D15.
 
 ## 7. Not verified
 
@@ -369,6 +382,10 @@ Not rulings. Each is what the P2 lane was briefed to build.
 - 2026-12-04. The four forks ruled as persona document D1 to D4.
 - 2026-12-04. Both lanes stopped at forks before writing code. D5 to D8 ruled; the proof brief
   written and judged (D9, D10); P1 split into the envelope and the document type.
+- 2026-12-04. P2, custodian side, landed: Armillary `f0e22a8` (three declared device-key
+  operations and `device_labels`) and Dramatis `6a3559e` (`DeviceKeypair`, `KeyTier::Device`,
+  `DeviceAuthor`, three wire operations, admission by label). Tests rerun in both checkouts
+  before merging. Not yet built: castellan-client's calls and the resident layer.
 
 ## Sources
 

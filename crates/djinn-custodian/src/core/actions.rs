@@ -273,8 +273,7 @@ impl Core {
             operation @ (Operation::DeviceCarrierKey { .. }
             | Operation::DeviceAuthorKey { .. }
             | Operation::DeviceAuthorSign { .. }) => self.perform_device(operation),
-            Operation::RemoteApproval { .. }
-            | Operation::Status {}
+            Operation::Status {}
             | Operation::Lock {}
             | Operation::Unlock { .. }
             | Operation::Revoke { .. } => Outcome::refused("operation-or-scope"),

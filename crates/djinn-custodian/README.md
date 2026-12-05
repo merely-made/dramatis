@@ -176,66 +176,6 @@ They cover:
 - Djinn's lock holders forget their keys on a custodian lock and re-derive through it on unlock;
 - quarantine review and CXF import go through the custodian's catalog behind Djinn's native consent.
 
-## Remote consent and enrollment (host API)
-
-Remote approval is disabled unless protected service configuration contains
-`remote_approval`: an `ApprovalPolicy` with `root` (Notochord `TrustedRoot`),
-`target` public identity, exact `profile`, permitted `actions`, and configurable
-`max_grant_seconds` / `max_unlock_seconds` (one week by default). The profile
-must equal `vault.profile`, and its unlock limit cannot exceed the vault's.
-`consent: deny` remains deny. Channel mode can queue remote approval when its
-native helper is absent, provided the explicit remote consent policy applies.
-
-Owner setup calls `remote_approval::storage::EnrollmentStore::initialize`
-inside the existing OS-protected vault directory. This creates
-`remote-approval.redb` exclusively; service startup only opens existing state.
-An administrator can run `djinn-custodian remote-init --config PATH` under
-the custody account; initialization is never a client command or fallback.
-The database contains public root pins, signed enrollments and signed
-withdrawals, with one exclusive database owner and transactional writes.
-Missing/corrupt state or mismatched root/target/profile refuses activation.
-Unix ownership/mode and indirect-path checks supplement the host's protection;
-Windows directory ACL enforcement remains the installed host's responsibility.
-
-The host calls `Core::enroll_remote_device` with the pinned root's signed
-certificate, then reads `remote_petition` and calls `request_remote_consent`
-for that exact request/digest. The approving custodian signs the returned
-statement under the remote-approval delegation audience after its admitted
-owner action; it releases no root seed. `approve_remote_consent` verifies the
-proof and current stored revocations, then rechecks the petition's existing
-requester permission at the serialized commit barrier. Revocation is persisted
-through `revoke_remote_device`; duplicate delivery does not advance generation.
-Each queued petition has a fresh identity even if client request ids repeat.
-
-Per-operation consent remains one-use. Per-generation consent has its own
-revocation-bound cache, capped by the signed grant and existing vault session;
-using it never renews either deadline. Storage is re-read on each cache use.
-History survives narrower settings without becoming renewed permission.
-Budgets are 1 MiB per state record, 256 enrollments and 1024 withdrawals;
-the store refuses growth beyond them rather than evicting authority history.
-Restoring the whole database from an old administrator snapshot is outside
-these rollback checks; the live handle detects revision regression.
-
-The separately granted `remote-approval-bridge` operation carries only typed
-public state, challenges, signed enrollments, withdrawals and approval proofs.
-It can run while locked and returns only a public acknowledgement; the
-original admitted requester receives any result through its own session.
-`djinn-approval relay` exposes this bounded route over stdin/stdout;
-`support/remote-approval.py` connects over existing strictly pinned SSH aliases
-and independently checks configured root/target/profile pins. SSH server keys
-live outside the target vault; the approving device must be able to log in.
-This is the first network carrier, not resident P2P discovery or routing.
-The local `djinn-approval` signer uses only the remote-approval delegation
-audience through custody's native consent. It displays the public statement;
-no seed or derived signing key is exported. Protected setup must explicitly
-grant signing and bridge access. Use `validate-config --config PATH` before
-activation and initialize storage as its eventual custody account.
-`remote-check --config PATH` verifies existing signed storage under that account
-without creating or resetting it; failed first activation can resume explicitly.
-Root signatures and signatures in the remote-approval delegation audience
-require native consent. Remote consent never authorizes new enrollments or
-signing another approval, including through its per-generation cache.
-
 On Linux the agent uses already-permitted `fcntl` to enable nonblocking I/O,
 keeping arbitrary `ioctl` requests outside the seccomp allowlist. The opt-in
 native gate `cargo test -p djinn-custodian --test linux_agent_confinement -- --ignored`
@@ -246,11 +186,3 @@ root. Omitting that root reproduces `vault-storage`; granting exactly the
 configured root permits unlock while unrelated files and config writes stay
 denied. Linux confines the vault and optional data root separately, without
 granting their common parent.
-
-This route does not approve OS elevation.
-`request_remote_unlock` explicitly refuses the current passphrase-only opening
-backend. O-PC/T-PC native trust receiving is qualified: both pin O-PC/default,
-T-PC's one-week device grant is stored on O-PC, and O-PC uses its direct root
-authority on T-PC. Root authority needs no duplicate device enrollment.
-Live network-consent execution, resident P2P routing and approval-only storage
-opening remain separate qualification. Enrollment alone does not prove them.

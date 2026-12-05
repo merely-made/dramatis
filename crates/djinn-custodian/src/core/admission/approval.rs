@@ -395,8 +395,7 @@ impl Core {
                     ("credentials", current.clone(), kind.into(), String::new()),
                 )
             },
-            Operation::RemoteApproval { .. }
-            | Operation::Status {}
+            Operation::Status {}
             | Operation::Lock {}
             | Operation::Unlock { .. }
             | Operation::Revoke { .. } => Err(refused()),
@@ -424,10 +423,7 @@ impl Core {
                 if self.consented.contains(&(principal.name.clone(), grant, self.generation)) {
                     true
                 } else {
-                    match self.remote_cached_consent(&principal.name, grant, &summary.1, &summary.2, now) {
-                        Ok(approved) => approved,
-                        Err(error) => return Some(Outcome::refused(error.0)),
-                    }
+                    false
                 }
             },
             Consent::PerOperation => false,
@@ -440,7 +436,6 @@ impl Core {
         }
         if self.config.consent == ConsentMode::Channel
             && !self.sessions.values().any(|s| s.principal.consent_channel)
-            && !self.remote_allowed(&summary.1, &summary.2)
         {
             return Some(Outcome::refused("consent-unavailable"));
         }

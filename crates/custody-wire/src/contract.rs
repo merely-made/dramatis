@@ -6,9 +6,7 @@
 
 //! The messages of §5.6. Every decoder refuses unknown fields, so an extra
 //! `approved` or `principal` on a request is an invalid request rather than
-//! an ignored hint. Local decisions require the trusted consent channel;
-//! the public-only remote route independently verifies signed root authority
-//! and the exact petition digest, request, generation and one-use challenge.
+//! an ignored hint. Local decisions require the trusted consent channel.
 
 use serde::{Deserialize, Serialize};
 
@@ -43,9 +41,6 @@ pub enum ClientMessage {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Operation {
-    /// Public-only relay, requiring its own local principal grant. Signed
-    /// remote authority is verified separately before any effect.
-    RemoteApproval { command: Box<crate::remote_approval::route::RemoteCommand> },
     /// Public status, answerable while locked. Empty braces, not a unit
     /// variant: serde ignores extra fields on internally tagged unit variants.
     Status {},

@@ -116,7 +116,6 @@ pub struct Core {
     active: Option<String>,
     signing: HashSet<uuid::Uuid>,
     unlock_deadline: Option<UnlockDeadline>,
-    remote: Option<crate::remote_approval::runtime::RemoteRuntime>,
 }
 
 const MAX_SALTS: usize = 32;
@@ -127,11 +126,6 @@ impl Core {
     /// Start locked, with a fresh instance id.
     pub fn start(config: Config) -> Result<Self, Refusal> {
         let instance = crate::nonce()?;
-        let remote = config.remote_approval.as_ref().map(|policy| {
-            crate::remote_approval::runtime::RemoteRuntime::open(
-                &config.vault.directory, policy.clone(), instance.clone(), 1,
-            )
-        }).transpose()?;
         let vault = HostCustody::locked(
             &config.vault.directory,
             config.vault.profile.as_deref(),
@@ -152,7 +146,6 @@ impl Core {
             active: None,
             signing: HashSet::new(),
             unlock_deadline: None,
-            remote,
         })
     }
 
@@ -505,4 +498,3 @@ mod admission;
 mod actions;
 mod device;
 mod consent;
-mod remote;

@@ -18,7 +18,6 @@ verify = ["digest", "dep:ed25519-dalek"]
 # The W3C Data Integrity proof `eddsa-jcs-2022` over JSON documents, signed
 # under a did:key (persona document D5, D9).
 document = [
-    "dep:bs58",
     "dep:ed25519-dalek",
     "dep:serde_json",
     "dep:serde_json_canonicalizer",
@@ -27,7 +26,8 @@ document = [
 
 [dependencies]
 blake3 = { version = "1.5", optional = true }
-bs58 = { version = ">=0.5.1", optional = true }
+# Base58btc for every did:key and proof value (persona document D16).
+bs58 = ">=0.5.1"
 ed25519-dalek = { version = "3", optional = true }
 serde.workspace = true
 serde_json = { workspace = true, optional = true }

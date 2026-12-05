@@ -19,7 +19,7 @@ use core::str::FromStr;
 use serde::de::{self, Deserializer, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize, Serializer};
 
-use crate::encoding::{base58_decode, base58_encode, hex_decode, hex_encode};
+use crate::encoding::{hex_decode, hex_encode};
 
 const DID_KEY: &str = "did:key:";
 const ED25519_CODEC: [u8; 2] = [0xed, 0x01];
@@ -171,14 +171,16 @@ fn did_key(codec: [u8; 2], key: &[u8]) -> String {
     let mut payload = Vec::with_capacity(codec.len() + key.len());
     payload.extend_from_slice(&codec);
     payload.extend_from_slice(key);
-    format!("{DID_KEY}z{}", base58_encode(&payload))
+    format!("{DID_KEY}z{}", bs58::encode(payload).into_string())
 }
 
 fn from_did_key(multibase: &str) -> Result<TypedKey, KeyParseError> {
     let encoded = multibase
         .strip_prefix('z')
         .ok_or(KeyParseError::Multibase)?;
-    let payload = base58_decode(encoded).ok_or(KeyParseError::Base58)?;
+    let payload = bs58::decode(encoded)
+        .into_vec()
+        .map_err(|_| KeyParseError::Base58)?;
     let (codec, key) = payload.split_at_checked(2).ok_or(KeyParseError::Codec)?;
     match codec {
         [0xed, 0x01] => exact(key).map(TypedKey::Ed25519),
@@ -375,6 +377,79 @@ mod tests {
         }
     }
 
+    // Written by insigne's own base58 encoder before `bs58` replaced it
+    // (persona document D16): seeds 0, 1, 0x7f and 0xff, Ed25519 as
+    // `[seed; 32]`, secp256k1 as `02` then `[seed; 32]`, P-256 as `03` then
+    // `[seed; 32]`.
+    const PRE_BS58: [(u8, &str, &str, &str); 4] = [
+        (
+            0,
+            "did:key:z6MkeTG3bFFSLYVU7VqhgZxqr6YzpaGrQtFMh1uvqGy1vDnP",
+            "did:key:zQ3shMQnkqiyfujhRPGFFqSEeD2yV9kUcmyBiu2fT2BXfFPMH",
+            "did:key:zDnaehfHR8Q5U7ckmLQfuZ3eGEypooJ46zzjRQ1AR9asDvdnw",
+        ),
+        (
+            1,
+            "did:key:z6MkeXBLjYiSvqnhFb6D7sHm8yKm4jV45wwBFRaatf1cfZ76",
+            "did:key:zQ3shMUi3z2SgW2zeXMVmGjZZVukFPugpT2sYTSL75ZaFzifz",
+            "did:key:zDnaehjCiGhYUhv3zUVvQzLyBXrba3TGJg4RExQq5Cxupfy7e",
+        ),
+        (
+            0x7f,
+            "did:key:z6Mko2xamVPjSRDEpzcA5WPXoGZspjzQwxSVeqZGEYf6oXkA",
+            "did:key:zQ3shVzVJ1y7y1cRC6m1iENfLACzN9vCBK3NrrrJnRTDk8hK4",
+            "did:key:zDnaerEyxJeDmDVUY3uSMwz4xC9qgoTmfY4vZMpokYrZJowki",
+        ),
+        (
+            0xff,
+            "did:key:z6MkwgaR63138bEEgad7uk993KMX54vBA6KTB4sFhCPnSB2e",
+            "did:key:zQ3shee78LWjGhnSBxM2g4cQwQFn1QF7wXBFpP5cmt6xRmLbY",
+            "did:key:zDnaeztbndBq4ufVXuVTKnDpZSCdL3nhRkCoWt47k1WHzSb3C",
+        ),
+    ];
+
+    #[test]
+    fn every_family_writes_the_same_text_under_bs58() {
+        for (seed, ed25519, secp256k1, p256) in PRE_BS58 {
+            let mut point = [seed; 33];
+            point[0] = 0x02;
+            let k1 = TypedKey::secp256k1(point).unwrap();
+            point[0] = 0x03;
+            let p2 = TypedKey::p256(point).unwrap();
+            let cases = [
+                (TypedKey::ed25519([seed; 32]), ed25519),
+                (k1, secp256k1),
+                (p2, p256),
+            ];
+            for (key, text) in cases {
+                assert_eq!(key.to_text(), text);
+                assert_eq!(text.parse::<TypedKey>(), Ok(key));
+            }
+        }
+        // The fixtures from the specs and live records, and the Reticulum
+        // hex, which base58 never touched.
+        for text in [SPEC_ED25519, BSKY_SECP256K1, PLC_P256, RNS_IDENTITY] {
+            assert_eq!(text.parse::<TypedKey>().unwrap().to_text(), text);
+        }
+    }
+
+    // The examples published in the IETF base58 draft (draft-msporny-base58).
+    #[test]
+    fn bs58_matches_the_draft_vectors() {
+        let vectors: [(&[u8], &str); 3] = [
+            (b"Hello World!", "2NEpo7TZRRrLZSi2U"),
+            (
+                b"The quick brown fox jumps over the lazy dog.",
+                "USm3fpXnKG5EUBx2ndxBDMPVciP5hGey2Jh4NDv6gmeo1LkMeiKrLJUUBk6Z",
+            ),
+            (&[0x00, 0x00, 0x28, 0x7f, 0xb4, 0xcd], "11233QC4"),
+        ];
+        for (bytes, text) in vectors {
+            assert_eq!(bs58::encode(bytes).into_string(), text);
+            assert_eq!(bs58::decode(text).into_vec().unwrap(), bytes);
+        }
+    }
+
     #[test]
     fn an_ed25519_key_encodes_to_its_did_key() {
         let key = TypedKey::ed25519(from_hex(SPEC_ED25519_HEX));
@@ -420,7 +495,10 @@ mod tests {
         for (text, error) in cases {
             assert_eq!(text.parse::<TypedKey>(), Err(error), "{text}");
         }
-        let short = format!("did:key:z{}", base58_encode(&[0xed, 0x01, 1, 2, 3]));
+        let short = format!(
+            "did:key:z{}",
+            bs58::encode([0xed, 0x01, 1, 2, 3]).into_string()
+        );
         assert_eq!(
             short.parse::<TypedKey>(),
             Err(KeyParseError::Length {

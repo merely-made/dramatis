@@ -1,7 +1,7 @@
 # The persona document and a carrier key per device
 
-**Status:** 2026-12-04: in progress. Decisions D1 to D19 are in section 6; D17 makes the record
-two documents. Landed on `main`: the
+**Status:** 2026-12-04: held by D20 until a vault profile and a wallet persona are reconciled
+(their own brief). Decisions D1 to D20 are in section 6; D17 makes the record two documents. Landed on `main`: the
 proof envelope (P1a), the persona and device document types (P1b), and device keys through
 custody, its client and the resident (P2). Not built: publishing (custody making and signing the
 documents, the tag, a device's document key and key-agreement key), resolution (P3), the
@@ -490,6 +490,19 @@ every update entry. Mark: **"assertionMethod (Recommended)"**.
   rule of its own, so retrieval always goes through our resolver.
 
 Links: area custody · refines persona document D17 · plans P1 · summary A device's key is listed under assertionMethod in the persona document and signs the device's document with that purpose, as did:webvh does for updates.
+
+### persona document D20. The documents wait until profile and wallet persona are reconciled (2026-12-04)
+
+Put with the finding that a vault profile and a wallet persona are separate, with unrelated
+keys, and that the wallet's device layer is created only by fixtures. Asked which key D1's
+"master key" is, Mark: **"Stop and reconcile the two first"**.
+- Nothing further is built on the documents (publishing, P3, P4) until what a profile and a
+  wallet persona are to each other is ruled. The reconciliation comes to Mark as its own brief.
+- What has landed stays: the envelope, the two document types, and P2's device keys, whose
+  inputs may change with the ruling.
+- Not taken: the profile's master as the persona now; the wallet's per-persona key now.
+
+Links: area custody · refines persona document D1, persona document D17 · plans P1, P2, P3, P4 · summary No more is built on the persona and device documents until the relation between a vault profile and a wallet persona is ruled from its own brief.
 
 ### Choices of mine, to be judged
 

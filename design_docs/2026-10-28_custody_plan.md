@@ -501,6 +501,30 @@ serve keys over the ssh-agent protocol (one agent, sign and never release, a key
 
 Links: area custody · refines custody D11, custody D14 · summary A standard agent protocol is preferred; peers address the persona; clients are isolated and told apart, not folded into the owner; a locked host is unlocked over SSH.
 
+### custody D17. The author key stops doubling as the carrier address (2026-12-04)
+
+D16 left "sign, never release" unruled and its drawbacks asked for. The cost found: a carrier
+needs its key released (iroh holds the seed for the endpoint's life), and where the carrier key is
+the author key, that release hands out the log-signing key. Asked "Should the author key stop
+doubling as the carrier address, so that sign-only covers authorship?", Mark: **"Yes."**
+- This contradicts vault lock ruling 92 ("Reuse the mesh author key"), which the question named,
+  and D16's line that ruling 92 applies unchanged. D16's **"Persona"** stands.
+- *Read, where the two are one key today:* Distillery (`MESH_AUTHOR_SALT`, `installed.rs:276`;
+  `mesh/src/directory.rs:44` and `mesh_host/courier.rs:49` treat an author key as a transport
+  address); Graphshell personal sync (`personal_graph_identity_salt`, the writer salt Mere's
+  `pandect/src/personal_sync.rs:663` checks, binds the transport at `personal_sync_host.rs:211`);
+  Graphshell carriage (`carriage_identity_salt`, `carriage_host.rs:173`). Murm already keeps a
+  carrier key apart from the author (`b"murm-carrier"`, `murm/src/lib.rs:298`). Knot binds its
+  transport from a `signing_seed` (`resident/operations.rs:171`); whether that seed also signs its
+  operations was not checked.
+- *My reading, to be judged:* the carrier address stays a key derived under the persona, at a
+  salt of its own, so D16's answer holds; an author is then resolved to its address by a
+  master-signed attestation, the lookup ruling 92 removed.
+- Not ruled: which salt the carrier key takes, which of the repos above change, and the signing
+  rule itself (sign by default, release only carrier keys and key agreement).
+
+Links: area custody · refines custody D16 · contradicts mere:vault lock ruling 92 · summary The author key is no longer the carrier address, so releasing a carrier key does not release a log-signing key.
+
 ## Phases
 
 ### H0. The custodian under the owner's account (custody D11 to D13)

@@ -78,6 +78,13 @@ pub(super) fn kind(relative: &Path) -> Kind {
     if relative.starts_with(CATALOG_DIR) { Kind::Catalog } else { Kind::Wallet }
 }
 
+/// [`wallet_files`] of one kind, or of both when `only` is `None`.
+pub(super) fn files_of(root: &Path, only: Option<Kind>) -> io::Result<Vec<PathBuf>> {
+    let mut files = wallet_files(root)?;
+    files.retain(|file| only.is_none_or(|only| kind(file) == only));
+    Ok(files)
+}
+
 /// The files `root` holds of a kind `brought` also holds: what an adoption
 /// of `brought` would collide with, or an earlier run of it left.
 pub(super) fn held_of(root: &Path, brought: &[PathBuf]) -> io::Result<Vec<PathBuf>> {
@@ -128,7 +135,12 @@ fn collect(root: &Path, relative: &Path, files: &mut Vec<PathBuf>) -> io::Result
 /// Carry the wallet and catalog under `source` into `dest`, prove the copy
 /// opens to the same wallet, then remove the source copies.
 pub fn adopt_files(source: &Path, dest: &Path) -> Result<Adopted, String> {
-    let files = carry_files(source, dest)?;
+    adopt_of(source, dest, None)
+}
+
+/// [`adopt_files`] of one kind, or of both when `only` is `None`.
+pub(super) fn adopt_of(source: &Path, dest: &Path, only: Option<Kind>) -> Result<Adopted, String> {
+    let files = carry_of(source, dest, only)?;
     let left = retire_files(source, dest, &files);
     Ok(Adopted { files, left })
 }
@@ -142,8 +154,13 @@ pub fn adopt_files(source: &Path, dest: &Path) -> Result<Adopted, String> {
 /// opens to another persona index, roster or manifest, it is removed again. The source is
 /// only read.
 pub fn carry_files(source: &Path, dest: &Path) -> Result<Vec<PathBuf>, String> {
+    carry_of(source, dest, None)
+}
+
+/// [`carry_files`] of one kind, or of both when `only` is `None`.
+pub(super) fn carry_of(source: &Path, dest: &Path, only: Option<Kind>) -> Result<Vec<PathBuf>, String> {
     let described = |error: io::Error| error.to_string();
-    let files = wallet_files(source).map_err(described)?;
+    let files = files_of(source, only).map_err(described)?;
     if files.is_empty() {
         return Err(format!("no wallet or credential catalog under {}", source.display()));
     }

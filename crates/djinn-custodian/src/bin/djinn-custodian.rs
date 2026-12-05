@@ -352,21 +352,23 @@ fn adopt(config: &Config, from: Option<&Path>, data_from: Option<&Path>, passphr
     }
 }
 
-/// Carry Djinn's wallet and credential catalog into the custodian's data
-/// root and remove the copies in `data_from`. Raw legacy secrets are sealed
+/// Carry Djinn's wallet into the wallet beside the vault and its credential
+/// catalog into the data root (D24, D26), and remove the copies in
+/// `data_from`. Raw legacy secrets are sealed
 /// on the way, under the OS store or envelope, or with `--passphrase stdin`
 /// under a new passphrase padlock; with neither the adoption is refused and
 /// nothing changes ("The wallet is never left adopted but unusable").
 fn adopt_data(config: &Config, data_from: &Path, passphrase: Option<&str>) -> Result<(), String> {
     use djinn_custodian::wallet::root_admin::new_passphrase;
     let data_root = config.vault.data_root.as_deref().ok_or("the configuration names no vault.data_root")?;
+    let wallet = personae::wallet_dir(&config.vault.directory);
     let phrase = match passphrase {
         None => None,
         Some("stdin") => Some(new_passphrase(&mut std::io::stdin().lock())?),
         Some(other) => return Err(format!("--passphrase takes only stdin, not {other}")),
     };
-    let adopted = djinn_custodian::wallet::adopt_wallet(data_from, data_root, phrase.as_deref().map(String::as_str))?;
-    println!("adopted {} wallet and credential files from {} into {}", adopted.files.len(), data_from.display(), data_root.display());
+    let adopted = djinn_custodian::wallet::adopt_split(data_from, &wallet, data_root, phrase.as_deref().map(String::as_str))?;
+    println!("adopted {} wallet and credential files from {} into {} and {}", adopted.files.len(), data_from.display(), wallet.display(), data_root.display());
     if adopted.left.is_empty() {
         return Ok(());
     }

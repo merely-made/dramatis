@@ -200,6 +200,11 @@ fn adopt_copies_djinns_vault_and_proves_the_same_identity_without_touching_the_s
     assert_eq!(status.master_public_key, Some(master), "the same identity, now held by the custodian");
 }
 
+/// Where the custodian keeps the wallet: beside the fixture's vault (D24).
+fn wallet_place(fixture: &Fixture) -> PathBuf {
+    personae::wallet_dir(&fixture.root.join("state/vault"))
+}
+
 /// The fixture's configuration with a data root and the snapshot grant.
 fn wallet_config(fixture: &Fixture) -> PathBuf {
     let mut json: serde_json::Value = serde_json::from_slice(&std::fs::read(&fixture.config).unwrap()).unwrap();
@@ -241,9 +246,10 @@ const RAW_PERSONA: &str = "00000000-0000-0000-0000-00000d5a0001";
 /// raw legacy one. The custodian child reads only its public records.
 fn djinn_sealed_data(fixture: &Fixture) -> (PathBuf, personae::PersonaId) {
     let source = fixture.root.join("djinn-data");
-    let persona = personae::PersonaId::new();
+    let chain_root = personae::carry::PersonaChainRoot(personae::Ed25519Keypair::from_seed([0x6d; 32]).public_key().to_bytes());
+    let persona = chain_root.persona_id();
     castellan::custody::wallet::create_wallet_padlock_with_passphrase(&source, "fixture passphrase").unwrap();
-    castellan::custody::wallet::ensure_wallet_state(&source, persona, "fixture").unwrap();
+    castellan::custody::wallet::ensure_wallet_state(&source, chain_root, "fixture").unwrap();
     castellan::custody::wallet::relock_wallet_after_manual_unlock(&source);
     std::fs::create_dir_all(source.join("settings")).unwrap();
     std::fs::write(source.join("settings/owner.json"), b"{}").unwrap();
@@ -272,10 +278,12 @@ fn adopt_moves_the_wallet_and_leaves_nothing_of_it_where_djinn_reads() {
     let args = ["adopt", "--config", config, "--data-from", source.to_str().unwrap(), "--passphrase", "stdin"];
     let output = run_with_stdin(&args, "padlock phrase\npadlock phrase\n");
     assert!(output.status.success(), "adopt: {}", String::from_utf8_lossy(&output.stderr));
-    let sealed = std::fs::read(data_root.join("identity/master.seed")).unwrap();
+    let wallet = wallet_place(&fixture);
+    let sealed = std::fs::read(wallet.join("identity/master.seed")).unwrap();
     assert!(String::from_utf8_lossy(&sealed).contains("ciphertext"), "the custodian's seed is a sealed record");
     assert!(!sealed.windows(32).any(|window| window == seed), "and the seed's bytes are not in it");
-    assert!(data_root.join(format!("personas/{RAW_PERSONA}/private-epoch-bridge.json")).is_file());
+    assert!(wallet.join(format!("personas/{RAW_PERSONA}/private-epoch-bridge.json")).is_file());
+    assert!(!data_root.join("identity").exists(), "no wallet in the data root");
     let slots = run_with_stdin(&["wallet-root", "--config", config, "--action", "slots"], "");
     assert!(slots.status.success(), "slots: {}", String::from_utf8_lossy(&slots.stderr));
     assert!(String::from_utf8_lossy(&slots.stdout).contains("pass/1"), "the padlock has its passphrase slot");
@@ -308,6 +316,8 @@ fn adopting_a_raw_wallet_without_a_store_or_passphrase_is_refused_and_changes_no
     assert!(String::from_utf8_lossy(&output.stderr).contains("--passphrase stdin"), "{}", String::from_utf8_lossy(&output.stderr));
     assert_eq!(tree(&source), before, "the source is untouched byte for byte");
     assert!(!data_root.exists() || wallet_files(&data_root).is_empty(), "the custodian holds no wallet file");
+    let wallet = wallet_place(&fixture);
+    assert!(!wallet.exists() || wallet_files(&wallet).is_empty());
 }
 
 #[test]
@@ -323,12 +333,14 @@ fn a_mismatched_passphrase_confirmation_refuses_before_anything_moves() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("did not match"));
     assert_eq!(tree(&source), before);
     assert!(!data_root.exists() || wallet_files(&data_root).is_empty());
+    let wallet = wallet_place(&fixture);
+    assert!(!wallet.exists() || wallet_files(&wallet).is_empty());
 }
 
 #[test]
 fn an_adopted_wallet_is_disclosed_over_the_wire_while_the_custodian_is_locked() {
     let fixture = fixture(true);
-    let data_root = wallet_config(&fixture);
+    wallet_config(&fixture);
     init(&fixture);
     let (source, persona) = djinn_sealed_data(&fixture);
     let output = run_with_stdin(&["adopt", "--config", fixture.config.to_str().unwrap(), "--data-from", source.to_str().unwrap()], "");
@@ -341,11 +353,11 @@ fn an_adopted_wallet_is_disclosed_over_the_wire_while_the_custodian_is_locked() 
         panic!("not disclosed")
     };
     assert_eq!(personas, vec![persona.as_uuid().to_string()]);
-    let direct = sporran::wallet_store::load_device_roster(&data_root).unwrap().map(|roster| serde_json::to_value(roster).unwrap());
+    let direct = sporran::wallet_store::load_device_roster(&wallet_place(&fixture)).unwrap().map(|roster| serde_json::to_value(roster).unwrap());
     assert!(direct.is_some());
     assert_eq!(roster, direct);
     let text = serde_json::to_string(&roster).unwrap();
-    let seed = std::fs::read(data_root.join("identity/master.seed")).unwrap();
+    let seed = std::fs::read(wallet_place(&fixture).join("identity/master.seed")).unwrap();
     assert!(!text.contains(&seed.iter().map(|b| format!("{b:02x}")).collect::<String>()), "no seed in the disclosure");
 }
 

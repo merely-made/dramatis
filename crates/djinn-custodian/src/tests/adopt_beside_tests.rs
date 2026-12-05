@@ -25,12 +25,12 @@ const PHRASE: &str = "owner phrase";
 
 /// The catalog a custodian holds once a credential has been used and no
 /// wallet adopted (O-PC, 2026-12-04).
-const CATALOG: [(&str, &[u8]); 2] = [
+pub(super) const CATALOG: [(&str, &[u8]); 2] = [
     ("castellan/profiles/default/freshness/records/a38c0b14.json", b"{\"fresh\":1}"),
     ("castellan/profiles/default/records/.personae-authority.lock", b""),
 ];
 
-fn write(root: &Path, files: &[(&str, &[u8])]) {
+pub(super) fn write(root: &Path, files: &[(&str, &[u8])]) {
     for (relative, bytes) in files {
         let path = root.join(relative);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -47,11 +47,11 @@ fn held(root: &Path, dir: &str) -> Vec<(PathBuf, Vec<u8>)> {
         .collect()
 }
 
-fn catalog(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+pub(super) fn catalog(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     held(root, "castellan")
 }
 
-fn wallet(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+pub(super) fn wallet(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     let mut files = held(root, "identity");
     files.extend(held(root, "personas"));
     files

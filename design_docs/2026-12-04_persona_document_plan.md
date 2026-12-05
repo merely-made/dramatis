@@ -7,7 +7,8 @@ credential catalog stays in the host's data root (D26). Phase R, which builds th
 `main` at `b44f6cd`. D28 (a carried record remembering its old UUID) was dropped by D29 and never
 built. D30 to D32 settle how Graphshell and Knot follow phase R: carriage leases signed by a
 derived key the persona document is to list, no app data migrated to the computed UUID, Knot's
-persona taken from custody's open profile. Decisions D1 to D32 are in section 6; D17 makes the
+persona taken from custody's open profile. D33 has the document list the SSH certificate
+authority's key. Decisions D1 to D33 are in section 6; D17 makes the
 record two documents. Also on `main`: the proof envelope (P1a), the two document types (P1b), device
 keys through custody, its client and the resident (P2). Graphshell (`c4108e27`) and Knot
 (`a7c0fef`) follow phase R and build against this `main`; Retinue (one file) does not yet. Not built:
@@ -749,6 +750,24 @@ custodian's wallet. Mark: **"From custody's open profile (Recommended)"**.
   more than one profile. Not changed.
 
 Links: area custody · draws on persona document D21, D23, D24 · plans P4 · summary Knot computes its persona from custody's status and opens no wallet.
+
+### persona document D33. The persona document lists the SSH certificate authority's key (2026-12-05)
+
+Reviewing the draft of custody D20, the certificate authority's key came up beside D30's lease
+key: both are derived from the profile master for one purpose. The authority's key is derived
+under `personae/ssh-certificate-authority/v1` and carries a master-signed attestation
+(`personae/src/ssh_ca.rs`); sshd reads key files and never the document. Asked whether the
+persona document lists it, Mark: **"List it (Recommended)"**.
+- The document names the authority's key with the persona's other purpose keys, so one signed
+  record answers whether a key is this persona's.
+- *Mine:* the attestation the authority carries can retire once publishing exists; until then
+  it stays the proof. Which relationship the key is listed under is not ruled; it is decided
+  with the lease key's.
+- Ruled with it, recorded in custody D20: the custodian mints the certificate itself (**"Custodian
+  mints it (Recommended)"**), so the authority's key is never released.
+- Nothing is built by this ruling. It waits on publishing, as D30's listing does.
+
+Links: area custody · refines persona document D30, custody D19 · plans P4 · summary The persona document lists the SSH certificate authority's key beside the lease key; nothing is built until publishing.
 
 ### Choices of mine, to be judged
 

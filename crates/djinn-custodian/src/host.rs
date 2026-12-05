@@ -76,6 +76,8 @@ pub struct HostCustody {
     credential_primary: Option<ProfileId>,
     known_profile: Option<ProfileId>,
     known_master: Option<[u8; 32]>,
+    /// Old wallet directories a persona may be carried from (D25).
+    old_wallets: Vec<PathBuf>,
 }
 
 fn storage(_: impl std::fmt::Display) -> Refusal {
@@ -113,7 +115,19 @@ impl HostCustody {
             credential_primary: None,
             known_profile: None,
             known_master: None,
+            old_wallets: Vec::new(),
         })
+    }
+
+    /// Name old wallet directories a persona may be carried from (D25).
+    pub fn with_old_wallets(mut self, dirs: Vec<PathBuf>) -> Self {
+        self.old_wallets = dirs;
+        self
+    }
+
+    /// Why the last look for a carry did or did not carry, for status.
+    pub fn wallet_carry(&self) -> Option<String> {
+        self.host.as_ref()?.carry_status()?.reason()
     }
 
     pub fn is_locked(&self) -> bool {
@@ -185,6 +199,7 @@ impl HostCustody {
         }
         let host = Arc::new(
             PersonaeHost::new(vault, Some(self.wallet.clone()), VaultProtectionView::Passphrase)
+                .with_old_wallets(self.old_wallets.clone())
                 .with_vault_dir(self.directory.clone())
                 .with_persisted_lock(self.directory.clone()),
         );

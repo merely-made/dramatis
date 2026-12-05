@@ -106,6 +106,10 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     fn wallet_dir(&self) -> Option<std::path::PathBuf> {
         None
     }
+    /// Why a persona was or was not carried into this host's wallet (D25).
+    fn wallet_carry(&self) -> Option<String> {
+        None
+    }
     /// Public identity for an application opening a custody session.
     fn application_status(
         &self,
@@ -129,6 +133,7 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
             },
             wallet_root: wallet_root.map(Path::to_owned),
             custody_epoch,
+            wallet_carry: self.wallet_carry(),
         };
         if self.custody_epoch()? != status.custody_epoch {
             return Err(CustodyRefusal::Refused {

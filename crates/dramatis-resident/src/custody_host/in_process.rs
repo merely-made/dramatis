@@ -102,6 +102,10 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
         self.data_root().map(Path::to_path_buf)
     }
 
+    fn wallet_carry(&self) -> Option<String> {
+        self.carry_status()?.reason()
+    }
+
     fn snapshot(&self) -> std::io::Result<IdentitySurfaceSnapshot> {
         PersonaeHost::snapshot(self)
     }

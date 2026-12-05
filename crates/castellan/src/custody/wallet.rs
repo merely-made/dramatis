@@ -14,6 +14,7 @@
 
 mod at_rest;
 mod bootstrap;
+mod carry;
 mod devices;
 mod enroll;
 mod epochs;
@@ -27,6 +28,8 @@ mod sealer;
 mod secrets;
 mod wrapping;
 
+#[cfg(test)]
+mod carry_tests;
 #[cfg(test)]
 mod revocation_tests;
 #[cfg(test)]
@@ -71,6 +74,7 @@ pub use issue::{
     issue_remote_auth_device_grant, issue_remote_auth_device_grant_from_pairing,
     issue_remote_auth_device_grant_from_ticket,
 };
+pub use carry::{CarryStatus, carry_or_fresh, carry_staging_dir};
 pub use masters::{NoPersonaMasters, PersonaMasters, no_master};
 pub use revoke::revoke_remote_auth_device;
 pub use sealer::{epoch_sealer_for_persona, unseal_persona_payload};

@@ -95,7 +95,8 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         let vault = self.vault.lock().unwrap();
         let profile =
             roster::create_profile(vault.storage(), &ProfileId(id.to_string()), display_name)?;
-        self.ensure_record(&profile.id, &profile.master.public_key());
+        let profiles = profile_count(vault.storage());
+        self.ensure_record(&profile.id, &profile.master.public_key(), profiles);
         Ok(ProfileCreatedReceipt {
             id: profile.id.0,
             display_name: profile.display_name,
@@ -209,32 +210,40 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         }
         let vault = self.vault.lock().unwrap();
         let profile = roster::import_profile(vault.storage(), id, display_name, master)?;
-        self.ensure_record(&profile.id, &profile.master.public_key());
+        let profiles = profile_count(vault.storage());
+        self.ensure_record(&profile.id, &profile.master.public_key(), profiles);
         Ok(())
     }
 
     /// Make the open profile's wallet persona record if it has none (D22).
     /// Done at every open; a second time changes nothing.
     pub fn ensure_open_persona_record(&self) {
-        let (id, master) = {
+        let (id, master, profiles) = {
             let vault = self.vault.lock().unwrap();
             match vault.current_profile() {
-                Ok(profile) => (profile.id.clone(), profile.master.public_key()),
+                Ok(profile) => (profile.id.clone(), profile.master.public_key(), profile_count(vault.storage())),
                 Err(_) => return,
             }
         };
-        self.ensure_record(&id, &master);
+        self.ensure_record(&id, &master, profiles);
     }
 
-    /// Make `profile`'s wallet persona record in this host's wallet. A
-    /// refusal (no sealed store, a locked wallet) is logged and retried at
-    /// the next open, so the profile itself is never refused for it.
-    fn ensure_record(&self, profile: &ProfileId, master: &Ed25519PublicKey) {
+    /// Make `profile`'s wallet persona record in this host's wallet, first
+    /// looking for an old persona to carry (D25). A refusal (no sealed store,
+    /// a locked wallet) is logged and retried at the next open, so the
+    /// profile itself is never refused for it.
+    fn ensure_record(&self, profile: &ProfileId, master: &Ed25519PublicKey, profiles: usize) {
         let Some(wallet) = &self.data_root else {
             return;
         };
-        if let Err(error) = crate::custody::wallet::ensure_profile_record(wallet, master) {
-            tracing::warn!(%error, profile = %profile.0, "wallet persona record not made");
+        match crate::custody::wallet::carry_or_fresh(wallet, &self.old_wallets, profiles, master) {
+            Ok(status) => {
+                if let Some(reason) = status.reason() {
+                    tracing::info!(profile = %profile.0, "{reason}");
+                }
+                *self.carry.lock().unwrap() = Some(status);
+            },
+            Err(error) => tracing::warn!(%error, profile = %profile.0, "wallet persona record not made"),
         }
     }
 
@@ -279,12 +288,12 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
                 .storage()
                 .load_profile(&ProfileId(id.clone()))
                 .ok()
-                .map(|profile| (profile.id.clone(), profile.master.public_key())),
+                .map(|profile| (profile.id.clone(), profile.master.public_key(), profile_count(vault.storage()))),
             _ => None,
         };
         drop(vault);
-        if let Some((id, master)) = made {
-            self.ensure_record(&id, &master);
+        if let Some((id, master, profiles)) = made {
+            self.ensure_record(&id, &master, profiles);
         }
         match result.map_err(IdentityIntentError::VaultCommand)? {
             Some(enrollment) => Ok(VaultCommandOutput::Enrollment {
@@ -391,4 +400,9 @@ impl<S: IdentityStorage + 'static> crate::custody::wallet::PersonaMasters for Pe
         }
         Err(crate::custody::wallet::no_master(persona))
     }
+}
+
+/// How many profiles the vault holds; an unreadable list counts as none.
+fn profile_count<S: IdentityStorage + ?Sized>(storage: &S) -> usize {
+    storage.list_profiles().map(|profiles| profiles.len()).unwrap_or(0)
 }

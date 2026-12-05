@@ -50,7 +50,22 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
             listener: Arc::new(Mutex::new(AgentListenerView::StandaloneRetained)),
             retained: Mutex::new(Vec::new()),
             vault_dir: None,
+            old_wallets: Vec::new(),
+            carry: Mutex::new(None),
         }
+    }
+
+    /// Name old wallet directories a persona may be carried from into the
+    /// wallet beside the vault (persona document D25).
+    pub fn with_old_wallets(mut self, dirs: Vec<PathBuf>) -> Self {
+        self.old_wallets = dirs;
+        self
+    }
+
+    /// What the last look for a carry found: carried, held with a reason,
+    /// old wallets not brought, or a fresh record.
+    pub fn carry_status(&self) -> Option<crate::custody::wallet::CarryStatus> {
+        self.carry.lock().ok()?.clone()
     }
 
     /// Name where the vault lives, so a profile switch also remembers the

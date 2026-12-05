@@ -444,6 +444,10 @@ pub struct Status {
     /// The wallet root's public key, absent with no wallet or while locked.
     #[serde(with = "fixed_opt", default)]
     pub wallet_public_key: Option<[u8; 32]>,
+    /// Why a persona was or was not carried from an old wallet (D25), for
+    /// the owner to read; absent when there is nothing to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wallet_carry: Option<String>,
 }
 
 /// One released derived key: the salt, its seed and the master's

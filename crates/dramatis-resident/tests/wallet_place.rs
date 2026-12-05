@@ -34,6 +34,7 @@ fn the_custodian_and_the_resident_agree_on_the_wallet() {
         opened.storage,
         profile,
         dramatis::view::VaultProtectionView::Passphrase,
+        &[],
     );
 
     assert_eq!(custodian.wallet_dir(), beside.as_path());

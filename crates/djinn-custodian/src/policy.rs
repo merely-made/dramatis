@@ -70,6 +70,10 @@ pub struct VaultConfig {
     /// Djinn's layout. Absent, wallet and credential operations refuse.
     #[serde(default)]
     pub data_root: Option<std::path::PathBuf>,
+    /// Old wallet directories a persona may be carried from into the wallet
+    /// beside the vault (persona document D25). Each is only read.
+    #[serde(default)]
+    pub old_wallets: Vec<std::path::PathBuf>,
     /// Where the custodian serves the SSH agent, when it is served.
     #[serde(default)]
     pub agent_endpoint: Option<String>,

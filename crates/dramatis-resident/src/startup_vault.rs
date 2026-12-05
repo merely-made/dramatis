@@ -350,6 +350,21 @@ pub fn open_custody(
     waiting: &mut dyn Waiting,
     sleep: &mut dyn FnMut(Duration),
 ) -> Result<OpenedCustody, String> {
+    open_custody_carrying(vault_dir, profile, &[], passphrase_given, prompt, waiting, sleep)
+}
+
+/// [`open_custody`], naming old wallet directories a persona may be carried
+/// from when the vault opens in this process (D25). An installed custodian
+/// reads its own from its configuration; these are not sent to it.
+pub fn open_custody_carrying(
+    vault_dir: &Path,
+    profile: Option<&personae::ProfileId>,
+    old_wallets: &[std::path::PathBuf],
+    passphrase_given: bool,
+    prompt: &mut dyn Prompt,
+    waiting: &mut dyn Waiting,
+    sleep: &mut dyn FnMut(Duration),
+) -> Result<OpenedCustody, String> {
     if let Some(installed) = crate::custodian::InstalledCustodian::load()? {
         let host = crate::custody_host::remote::RemoteHost::connect(installed)?;
         unlock_custodian(host.as_ref(), prompt, waiting, sleep)?;
@@ -386,7 +401,7 @@ pub fn open_custody(
             VaultChoice::Passphrase => dramatis::view::VaultProtectionView::Passphrase,
             VaultChoice::AutoOs => dramatis::view::VaultProtectionView::OsProtected,
         };
-        let host = in_process_host(vault_dir, opened.storage, record, protection);
+        let host = in_process_host(vault_dir, opened.storage, record, protection, old_wallets);
         return Ok(OpenedCustody {
             host: host.clone(),
             protection,
@@ -395,7 +410,7 @@ pub fn open_custody(
     }
     #[cfg(not(feature = "in-process-custody"))]
     {
-        let _ = (vault_dir, profile, passphrase_given);
+        let _ = (vault_dir, profile, old_wallets, passphrase_given);
         Err(format!(
             "no custodian is installed (expected {}); install djinn-custodian, which holds the vault",
             crate::custodian::installed_path().display()
@@ -411,6 +426,7 @@ pub fn in_process_host(
     storage: Box<dyn IdentityStorage>,
     record: castellan::custody::Profile,
     protection: dramatis::view::VaultProtectionView,
+    old_wallets: &[std::path::PathBuf],
 ) -> Arc<castellan::authority::PersonaeHost<Box<dyn IdentityStorage>>> {
     let host = Arc::new(
         castellan::authority::PersonaeHost::new(
@@ -418,6 +434,7 @@ pub fn in_process_host(
             Some(personae::wallet_dir(vault_dir)),
             protection,
         )
+        .with_old_wallets(old_wallets.to_vec())
         .with_vault_dir(vault_dir.to_path_buf())
         .with_persisted_lock(vault_dir.to_path_buf()),
     );

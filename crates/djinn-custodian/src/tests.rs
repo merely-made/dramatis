@@ -565,6 +565,7 @@ mod driver_tests;
 mod adopt_sealed_tests;
 mod adopt_beside_tests;
 mod adopt_split_tests;
+mod carry_tests;
 mod h2_tests;
 mod wallet_tests;
 mod lifetime_tests;

@@ -522,6 +522,10 @@ doubling as the carrier address, so that sign-only covers authorship?", Mark: **
   master-signed attestation, the lookup ruling 92 removed.
 - Not ruled: which salt the carrier key takes, which of the repos above change, and the signing
   rule itself (sign by default, release only carrier keys and key agreement).
+- *Corrected the same day:* `b"murm-carrier"` is in a test (`murm/src/lib.rs:297-300`); Murm has
+  no carrier salt in production, and D18's card cited it as existing practice. Knot's seed was
+  then traced: it signs Knot's operations and binds its transport, and is already per device
+  (`knot-editor/src/startup.rs:43-45, 123-124`). The work is `2026-12-04_persona_document_plan.md`.
 
 Links: area custody · refines custody D16 · contradicts mere:vault lock ruling 92 · summary The author key is no longer the carrier address, so releasing a carrier key does not release a log-signing key.
 

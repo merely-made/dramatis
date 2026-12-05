@@ -1,6 +1,6 @@
 # The persona document and a carrier key per device
 
-**Status:** 2026-12-04: in progress. Decisions D1 to D13 are in section 6. Landed on `main`: the
+**Status:** 2026-12-04: in progress. Decisions D1 to D16 are in section 6. Landed on `main`: the
 proof envelope (P1a) and device keys through custody, its client and the resident (P2). Not
 built: the document type (P1b), publishing, resolution (P3), the consumers (P4), the signing rule
 on the wire (P5).
@@ -180,12 +180,13 @@ silent failure in the brief's §2 has a refusal test; a JSON number is refused; 
 many EdDSAs" vectors give the expected results under the verify call used; the default build of
 insigne is unchanged and `house convergence` passes.
 
-**P1b. The persona document type** (D1, D10 to D13). Done when: a document whose id is the
+**P1b. The persona document type** (D1, D10 to D16). Done when: a document whose id is the
 version 5 UUID of the master's `did:key`, with that `did:key` as controller and author, carrier
 and key-agreement entries for two devices named by tag, round-trips; a proof by any key other
-than the controller's is refused; an id that is not the controller's UUID, a key under both
-`assertionMethod` and `authentication`, or one carrier key on two devices, is refused, each by
-its own test. The type takes a device's tag as given text.
+than the controller's is refused; an id that is not the controller's UUID, a label that is not a
+plain name, a key under both `assertionMethod` and `authentication`, or one carrier key on two
+devices, is refused, each by its own test; insigne's own base58 is gone and every existing
+`did:key` text is byte-identical under `bs58`. The type takes a device's tag as given text.
 
 **Publishing** (not yet a phase; see Findings). Section 1 says custody assembles and signs the
 document; no phase builds that, and D13's tag needs a custody operation.
@@ -361,9 +362,7 @@ Mark: **"A UUID computed from the did:key (Recommended)"**.
 - `urn:uuid:` version 5 over the persona's `did:key` text. Anyone who knows the persona computes
   which document to ask for, and a persona has exactly one.
 - Not taken: a path under the `did:key`; a random UUID minted once.
-- *Mine, to be judged:* the namespace is RFC 9562's URL namespace
-  (`6ba7b811-9dad-11d1-80b4-00c04fd430c8`), a DID being a URI; the alternative is a namespace
-  UUID of our own.
+- The namespace is ruled in D14.
 
 Links: area custody · refines persona document D10 · plans P1 · summary The persona document's id is urn:uuid version 5 over the persona's did:key, so the document is found from the persona alone.
 
@@ -377,8 +376,8 @@ ours, published and hosted. Mark: **"By name (Recommended)"**.
   entries; our code groups by the prefix. A device leaves as a unit by its prefix.
 - Not taken: a `device` property under a context of ours; flat lists.
 - *Mine, to be judged:* the separator is `.`; the role words are `author`, `carrier` and `agree`;
-  a service entry is `#<device>.<carrier name>.<label>`; a tag holds no `.`; a label is text a
-  URL fragment allows, where custody's labels are bytes.
+  a service entry is `#<device>.<carrier name>.<label>`; a tag is letters and digits. How a
+  label is written is ruled in D15.
 
 Links: area custody · refines persona document D10 · plans P1, P3 · summary Each key and endpoint's fragment starts with its device's tag, then its role and label; no property or context of ours.
 
@@ -395,6 +394,38 @@ human text. Mark: **"A tag derived per persona (Recommended)"**.
   document type takes the tag as given text, so P1b does not wait on these.
 
 Links: area custody · draws on persona document D3 · plans P1, P2 · summary Each device appears in the persona document under a tag derived from its own seed and the persona, so two personas on one machine cannot be linked by it.
+
+### persona document D14. The UUID's namespace is the RFC's URL namespace (2026-12-04)
+
+*Spec:* RFC 9562 predefines four namespaces (DNS, URL, OID, X.500); a DID is a URI by its own
+syntax. Mark: **"The RFC's URL namespace (Recommended)"**.
+- The id is version 5 under `6ba7b811-9dad-11d1-80b4-00c04fd430c8` over the `did:key` text. A
+  stock UUID library computes it with no constant of ours.
+- Not taken: a namespace UUID of our own.
+
+Links: area custody · refines persona document D11 · plans P1 · summary The persona document's UUID is computed under RFC 9562's predefined URL namespace.
+
+### persona document D15. A label in the document is a plain name (2026-12-04)
+
+*Read:* custody takes a label as bytes; no device-key label is in use outside tests (`mesh`);
+the 17 older salt names across six repos are ASCII, 11 hold `/`, 6 hold `.`, 2 end in a NUL
+byte. Mark: **"Plain names only (Recommended)"**.
+- A label that appears in a document is lowercase letters, digits and `-`. The document type
+  refuses any other, so the three parts of a fragment split on `.` without ambiguity.
+- Not taken: slashes and dots as in the older salts; base58 of any bytes.
+
+Links: area custody · refines persona document D12 · plans P1 · summary A device-key label listed in a persona document is lowercase letters, digits and hyphens; anything else is refused.
+
+### persona document D16. insigne keeps one base58 codec, the bs58 crate (2026-12-04)
+
+*Read:* insigne's own encoder and decoder (`crates/insigne/src/encoding.rs`, about 60 lines)
+write every `did:key` today; the `document` code uses `bs58`, which adds no further dependency.
+A test shows the two agree on four keys. Mark: **"bs58 everywhere (Recommended)"**.
+- insigne's own base58 is removed and `key.rs` calls `bs58`. insigne's default tree grows from
+  10 entries to 11.
+- Not taken: both codecs; ours under the proof check.
+
+Links: area custody · draws on custody D13 · plans P1 · summary insigne's hand-written base58 is replaced by the bs58 crate for did:key text and proofs alike.
 
 ### Choices of mine, to be judged
 
@@ -431,7 +462,7 @@ Not rulings. Each is what the P2 lane was briefed to build.
   `verify.rs` are 293 lines without comments, and 648 with strict JSON reading, `did:key`, the
   date validator and the errors. The five measures pass at that size.
 - insigne now holds two base58 and `did:key` codecs: its own in `key.rs` and `bs58` in
-  `document/did_key.rs`. A test shows they agree; which one stays is not decided.
+  `document/did_key.rs`. A test shows they agree. Ruled in D16: `bs58` stays.
 - The packaged `djinn-grants.json.in` names no device labels, so an installed custodian refuses
   every device key until its owner's grants name some.
 - No test runs from the client through a door to the custodian; Dramatis has no door server. The
@@ -470,7 +501,8 @@ Not rulings. Each is what the P2 lane was briefed to build.
   operations and `device_labels`) and Dramatis `6a3559e` (`DeviceKeypair`, `KeyTier::Device`,
   `DeviceAuthor`, three wire operations, admission by label). Tests rerun in both checkouts
   before merging. Not yet built: castellan-client's calls and the resident layer.
-- 2026-12-04. The document's shape ruled as D11 to D13.
+- 2026-12-04. The document's shape ruled as D11 to D13, then D14 to D16 (namespace, label form,
+  one base58 codec).
 - 2026-12-04. P1a landed (`f9149d6`, merged as `d85b18b`): `insigne::document` behind the
   `document` feature. The five measures, rerun in the lane's checkout before merging: the B.3
   example at nine stages (9 tests); the two-way cross-check against `affinidi-data-integrity`

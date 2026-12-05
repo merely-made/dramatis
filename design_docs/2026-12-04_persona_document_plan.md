@@ -1,8 +1,9 @@
 # The persona document and a carrier key per device
 
-**Status:** 2026-12-04: in progress. Decisions D1 to D10 are in section 6. Two lanes are
-building in their own worktrees (the proof envelope, P1a; device keys, P2); nothing has merged.
-The document type (P1b) waits on the shape questions listed under D10.
+**Status:** 2026-12-04: in progress. Decisions D1 to D13 are in section 6. Landed on `main`: the
+proof envelope (P1a) and device keys through custody, its client and the resident (P2). Not
+built: the document type (P1b), publishing, resolution (P3), the consumers (P4), the signing rule
+on the wire (P5).
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -38,22 +39,28 @@ Illustrative, not compile-ready:
 
 ```json
 {
-  "id": "did:key:z6Mk<master key>",
+  "@context": ["https://www.w3.org/ns/cid/v1", "https://w3id.org/security/data-integrity/v2"],
+  "id": "urn:uuid:<version 5 of the did:key>",
+  "controller": "did:key:z6Mk<master key>",
   "verificationMethod": [
-    { "id": "#author-mesh", "type": "Multikey", "controller": "<id>", "publicKeyMultibase": "z6Mk…" },
-    { "id": "#carrier-<device>", "type": "Multikey", "controller": "<id>", "publicKeyMultibase": "z6Mk…" },
-    { "id": "#agree-<device>", "type": "Multikey", "controller": "<id>", "publicKeyMultibase": "z6LS…" }
+    { "id": "#<device>.author.mesh", "type": "Multikey", "controller": "<id>", "publicKeyMultibase": "z6Mk…" },
+    { "id": "#<device>.carrier.mesh", "type": "Multikey", "controller": "<id>", "publicKeyMultibase": "z6Mk…" },
+    { "id": "#<device>.agree.mesh", "type": "Multikey", "controller": "<id>", "publicKeyMultibase": "z6LS…" }
   ],
-  "assertionMethod": ["#author-mesh"],
-  "authentication": ["#carrier-<device>"],
-  "keyAgreement": ["#agree-<device>"],
+  "assertionMethod": ["#<device>.author.mesh"],
+  "authentication": ["#<device>.carrier.mesh"],
+  "keyAgreement": ["#<device>.agree.mesh"],
   "service": [
-    { "id": "#iroh-<device>", "type": "<carrier name>", "serviceEndpoint": "<carrier address>" }
+    { "id": "#<device>.iroh.mesh", "type": "<carrier name>", "serviceEndpoint": "<carrier address>" }
   ],
   "proof": { "type": "DataIntegrityProof", "cryptosuite": "eddsa-jcs-2022",
-             "verificationMethod": "<master key>", "proofPurpose": "assertionMethod", "proofValue": "z…" }
+             "verificationMethod": "did:key:z6Mk<master key>#z6Mk<master key>",
+             "proofPurpose": "assertionMethod", "proofValue": "z…" }
 }
 ```
+
+The shape is D10 to D13. Whether a verification method's own `controller` is the document's id or
+the `did:key` is checked against Controlled Identifiers §3.3 when the type is built.
 
 **Invariants.**
 1. Every key and endpoint a peer acts on appears in a document whose proof verifies under the
@@ -173,11 +180,15 @@ silent failure in the brief's §2 has a refusal test; a JSON number is refused; 
 many EdDSAs" vectors give the expected results under the verify call used; the default build of
 insigne is unchanged and `house convergence` passes.
 
-**P1b. The persona document type** (D1, D10; waits on the open shape questions under D10). Done
-when: a document with its own id, the master's `did:key` as controller, and author, carrier and
-key-agreement entries for two devices round-trips; a proof by any key other than the controller's
-is refused; a key under both `assertionMethod` and `authentication`, or one carrier key on two
-devices, is refused, each by its own test.
+**P1b. The persona document type** (D1, D10 to D13). Done when: a document whose id is the
+version 5 UUID of the master's `did:key`, with that `did:key` as controller and author, carrier
+and key-agreement entries for two devices named by tag, round-trips; a proof by any key other
+than the controller's is refused; an id that is not the controller's UUID, a key under both
+`assertionMethod` and `authentication`, or one carrier key on two devices, is refused, each by
+its own test. The type takes a device's tag as given text.
+
+**Publishing** (not yet a phase; see Findings). Section 1 says custody assembles and signs the
+document; no phase builds that, and D13's tag needs a custody operation.
 
 **P2. A device's keys from custody** (D3, D4). Done when: two custody roots holding one persona
 yield different carrier keys and different author keys; neither root can produce the other's;
@@ -329,12 +340,61 @@ Mark: **"Own id, did:key as controller (Recommended)"**.
   `controller`; the proof's verification method is the `did:key`. The persona is still the
   `did:key` (D1's first half stands).
 - Not taken: a Verifiable Credential; D1's shape as ruled.
-- Open: the form of the document's own identifier; how keys and endpoints are grouped by device;
-  which `@context` values it carries; the service `type` strings. These are the document's public
-  shape and go to Mark before the document type is built.
+- The open shape questions were answered the same day: the identifier's form (D11), grouping by
+  device (D12), how a device is named (D13).
+- *Spec, my reading:* the document carries two `@context` values, `https://www.w3.org/ns/cid/v1`
+  and `https://w3id.org/security/data-integrity/v2`, because the first is `@protected` and does
+  not define the proof's terms.
+- Still open: the service `type` strings, which each carrier adapter supplies; insigne hardcodes
+  none.
 - *Spec, noted:* `did:key` has no rotation, so a compromised master is permanent.
 
 Links: area custody · contradicts persona document D1 (the document's id) · plans P1 · summary The persona document has its own identifier and names the master's did:key as controller and proof signer, so standard key retrieval works; the persona remains the did:key.
+
+### persona document D11. The document's id is a UUID computed from the did:key (2026-12-04)
+
+*Spec:* Controlled Identifiers requires only that `id` be a URL, and its Example 4 has an `id`
+that differs from its `controller`. DID Core leaves the meaning of a path after a DID to each
+method and `did:key` defines none. RFC 9562 defines the name-based UUID (version 5) and warns its
+SHA-1 "may be deemed unsafe"; the id protects nothing here, the controller's signature does.
+Mark: **"A UUID computed from the did:key (Recommended)"**.
+- `urn:uuid:` version 5 over the persona's `did:key` text. Anyone who knows the persona computes
+  which document to ask for, and a persona has exactly one.
+- Not taken: a path under the `did:key`; a random UUID minted once.
+- *Mine, to be judged:* the namespace is RFC 9562's URL namespace
+  (`6ba7b811-9dad-11d1-80b4-00c04fd430c8`), a DID being a URI; the alternative is a namespace
+  UUID of our own.
+
+Links: area custody · refines persona document D10 · plans P1 · summary The persona document's id is urn:uuid version 5 over the persona's did:key, so the document is found from the persona alone.
+
+### persona document D12. A device's entries are grouped by name (2026-12-04)
+
+*Spec:* Controlled Identifiers has no grouping property, and its context
+(`https://www.w3.org/ns/cid/v1`) is `@protected`, so a property of ours would need a context of
+ours, published and hosted. Mark: **"By name (Recommended)"**.
+- Every entry's fragment begins with the device's tag and names its role and label:
+  `#<device>.author.<label>`, `#<device>.carrier.<label>`. Standard tools see ordinary valid
+  entries; our code groups by the prefix. A device leaves as a unit by its prefix.
+- Not taken: a `device` property under a context of ours; flat lists.
+- *Mine, to be judged:* the separator is `.`; the role words are `author`, `carrier` and `agree`;
+  a service entry is `#<device>.<carrier name>.<label>`; a tag holds no `.`; a label is text a
+  URL fragment allows, where custody's labels are bytes.
+
+Links: area custody · refines persona document D10 · plans P1, P3 · summary Each key and endpoint's fragment starts with its device's tag, then its role and label; no property or context of ours.
+
+### persona document D13. A device is named by a tag derived per persona (2026-12-04)
+
+*Read:* custody's device id is one per machine and shared by every persona on it
+(`LocalDeviceIdentity.device_id`, `personae/src/carry/mod.rs:415-424`); the owner's label is
+human text. Mark: **"A tag derived per persona (Recommended)"**.
+- A short value made from the machine's own seed and the persona: stable for that persona, and
+  it tells nobody that two personas share a machine. Custody answers it as it answers a public
+  key.
+- Not taken: custody's device id; the owner's label.
+- Open: the derivation and length of the tag, and which custody operation answers it. The
+  document type takes the tag as given text, so P1b does not wait on these.
+
+Links: area custody · draws on persona document D3 · plans P1, P2 · summary Each device appears in the persona document under a tag derived from its own seed and the persona, so two personas on one machine cannot be linked by it.
 
 ### Choices of mine, to be judged
 
@@ -352,12 +412,30 @@ Not rulings. Each is what the P2 lane was briefed to build.
   no public constructor from a seed.
 - In the envelope: `bs58` with the `z` header written by hand, in place of the `multibase` crate,
   and a small lexical validator for `created`.
+- In the envelope as built (the lane's stricter readings, where the spec leaves room): a wrong
+  `type` or a wrong `cryptosuite` each refuses; `created` must carry a timezone; a `domain` or
+  `challenge` the caller did not expect is refused; `@context` values appended after signing are
+  dropped from the verified document; `sign` refuses a verification method that is not a
+  `did:key` and checks the returned signature under that key; `expires` and unknown proof fields
+  are signed but not checked.
+- In the client and resident as built: `CustodyAnswer::DeviceCarrierKey` and `DeviceAuthorKey`;
+  `ReleasedDeviceKey` zeroizes its seed and redacts its Debug; the in-process host has no size
+  cap or consent on an author signature, where the custodian has both.
 
 ### Found on the way
 
-- *Reported by the P2 lane, not reproduced:* a fresh dependency resolve of Dramatis fails,
+- *Reported by both lanes, not reproduced:* a fresh dependency resolve of Dramatis fails,
   because the `ssh-agent-lib` fork does not build against `ssh-encoding 0.4.0-rc.2`. The lanes
   build from the primary checkout's existing lockfile. This bears on custody D15.
+- The envelope is larger than D9 said. D9's "about 100 lines" was my estimate; `suite.rs` and
+  `verify.rs` are 293 lines without comments, and 648 with strict JSON reading, `did:key`, the
+  date validator and the errors. The five measures pass at that size.
+- insigne now holds two base58 and `did:key` codecs: its own in `key.rs` and `bs58` in
+  `document/did_key.rs`. A test shows they agree; which one stays is not decided.
+- The packaged `djinn-grants.json.in` names no device labels, so an installed custodian refuses
+  every device key until its owner's grants name some.
+- No test runs from the client through a door to the custodian; Dramatis has no door server. The
+  path is tested in two halves (client to a test host; resident to a served custodian).
 
 ## 7. Not verified
 
@@ -375,6 +453,12 @@ Not rulings. Each is what the P2 lane was briefed to build.
 - 2026-12-04. Section 2, from a read-only trace of the seven repositories, spot-checked at
   `knot-editor/src/startup.rs:40-129`, `djinn-custodian/src/wallet.rs:44-94`,
   `distillery/crates/mesh/src/remote.rs:196-235` and `mere-resident/src/personal_sync.rs:180-247`.
+- 2026-12-04. The plan has no phase that makes a persona document. P2 gives a device its keys
+  and P3 reads a replicated document. Between them, something must gather this device's entries
+  for the labels in use, merge them with the last verified document, have the master sign, and
+  answer the device's tag (D13). An app cannot be handed the master's signature over a document
+  it wrote, or it could list a key of its own as the persona's. What custody builds itself, what
+  an app may supply, and whether Armillary declares it are forks for Mark.
 
 ## Progress
 
@@ -386,6 +470,18 @@ Not rulings. Each is what the P2 lane was briefed to build.
   operations and `device_labels`) and Dramatis `6a3559e` (`DeviceKeypair`, `KeyTier::Device`,
   `DeviceAuthor`, three wire operations, admission by label). Tests rerun in both checkouts
   before merging. Not yet built: castellan-client's calls and the resident layer.
+- 2026-12-04. The document's shape ruled as D11 to D13.
+- 2026-12-04. P1a landed (`f9149d6`, merged as `d85b18b`): `insigne::document` behind the
+  `document` feature. The five measures, rerun in the lane's checkout before merging: the B.3
+  example at nine stages (9 tests); the two-way cross-check against `affinidi-data-integrity`
+  over 14 documents (3 tests); 25 refusal tests, numbers among them; the twelve "Taming the many
+  EdDSAs" vectors, where `verify_strict` accepts vector 3 alone and plain `verify` reproduces the
+  README's Dalek row (2 tests). insigne's default tree is unchanged at 10 entries; with
+  `document` it holds no Affinidi crate and no tokio, which are test-only.
+- 2026-12-04. P2 landed in full (`12367d3`, merged as `24b2f0e`): castellan-client's three calls
+  (async and blocking), `DeviceKeyProvider` in personae with `CustodyIdentity::device_keys`, and
+  three `ResidentCustody` methods, each admitted against the app's declared device labels. Rerun
+  before merging: personae 106, castellan-client 26, resident 21 and `device_keys` 4.
 
 ## Sources
 

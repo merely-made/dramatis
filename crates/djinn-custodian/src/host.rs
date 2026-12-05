@@ -64,6 +64,9 @@ pub enum CommandOutput {
 /// The vault, wallet and credential catalog as the custodian holds them.
 pub struct HostCustody {
     directory: PathBuf,
+    /// The wallet, beside the vault (persona document D24).
+    wallet: PathBuf,
+    /// The credential catalog's root (`castellan/`), in Djinn's layout.
     data_root: Option<PathBuf>,
     configured: Option<ProfileId>,
     host: Option<Arc<Host>>,
@@ -87,8 +90,9 @@ fn identity(error: personae::IdentityError) -> Refusal {
 }
 
 impl HostCustody {
-    /// Hold `directory` locked. `data_root` holds the wallet (`identity/`)
-    /// and the credential catalog (`castellan/`) in Djinn's layout.
+    /// Hold `directory` locked. The wallet is `wallet` beside it (D24);
+    /// `data_root` holds the credential catalog (`castellan/`) in Djinn's
+    /// layout.
     pub fn locked(directory: &Path, profile: Option<&str>, data_root: Option<&Path>) -> Result<Self, Refusal> {
         if !directory.is_absolute() || data_root.is_some_and(|root| !root.is_absolute()) {
             return Err(Refusal("vault-directory-not-absolute"));
@@ -101,6 +105,7 @@ impl HostCustody {
         }
         Ok(Self {
             directory: directory.to_path_buf(),
+            wallet: personae::wallet_dir(directory),
             data_root: data_root.map(Path::to_path_buf),
             configured: profile.map(|p| ProfileId(p.to_string())),
             host: None,
@@ -138,7 +143,12 @@ impl HostCustody {
     }
 
     fn wallet(&self) -> Result<&Path, Refusal> {
-        self.data_root.as_deref().ok_or(Refusal("no-wallet"))
+        Ok(&self.wallet)
+    }
+
+    /// The wallet directory, derived from the vault directory (D24).
+    pub fn wallet_dir(&self) -> &Path {
+        &self.wallet
     }
 
     /// The wallet's public records, answerable while locked.
@@ -149,7 +159,7 @@ impl HostCustody {
     /// The wallet root's public key, while unlocked and present.
     pub fn wallet_public_key(&self) -> Option<[u8; 32]> {
         self.unlocked().ok()?;
-        let seed = castellan::custody::wallet::load_identity_seed(self.data_root.as_deref()?).ok()??;
+        let seed = castellan::custody::wallet::load_identity_seed(&self.wallet).ok()??;
         Some(InMemoryProvider::from_seed(seed).master_public_key().to_bytes())
     }
 
@@ -174,7 +184,7 @@ impl HostCustody {
             return Err(Refusal("vault-identity-changed"));
         }
         let host = Arc::new(
-            PersonaeHost::new(vault, self.data_root.clone(), VaultProtectionView::Passphrase)
+            PersonaeHost::new(vault, Some(self.wallet.clone()), VaultProtectionView::Passphrase)
                 .with_vault_dir(self.directory.clone())
                 .with_persisted_lock(self.directory.clone()),
         );
@@ -182,6 +192,8 @@ impl HostCustody {
             let _ = host.lock_vault();
             return Err(Refusal("lock-marker-not-cleared"));
         }
+        // The open profile's wallet persona record (D22).
+        host.ensure_open_persona_record();
         if let Some(root) = &self.data_root {
             self.credentials = claim_credentials(&host, root, &profile)?;
             self.credential_primary = Some(profile.clone());
@@ -385,19 +397,19 @@ impl HostCustody {
 
     /// Issue a sited station's narrow RemoteAuth grant with the wallet seed.
     pub fn station_grant(&self, request: &serde_json::Value, issuer_public_key: &[u8]) -> Result<serde_json::Value, String> {
-        self.unlocked().map_err(|r| r.0.to_string())?;
+        let host = self.unlocked().map_err(|r| r.0.to_string())?;
         let root = self.wallet().map_err(|r| r.0.to_string())?;
         let wire: crate::wallet::StationGrantWire = serde_json::from_value(request.clone()).map_err(|_| "invalid station grant request")?;
         let issuer: [u8; 32] = issuer_public_key.try_into().map_err(|_| "issuer key is not 32 bytes")?;
-        let grant = crate::wallet::station_grant(root, &wire, issuer)?;
+        let grant = crate::wallet::station_grant(root, &wire, issuer, host.as_ref())?;
         serde_json::to_value(grant).map_err(|error| error.to_string())
     }
 
     pub fn revoke_device(&self, device_id: &str) -> Result<serde_json::Value, String> {
-        self.unlocked().map_err(|r| r.0.to_string())?;
+        let host = self.unlocked().map_err(|r| r.0.to_string())?;
         let root = self.wallet().map_err(|r| r.0.to_string())?;
         let id = uuid::Uuid::parse_str(device_id).map_err(|_| "invalid device id")?;
-        let outcome = crate::wallet::revoke_device(root, id)?;
+        let outcome = crate::wallet::revoke_device(root, id, host.as_ref())?;
         serde_json::to_value(outcome).map_err(|error| error.to_string())
     }
 

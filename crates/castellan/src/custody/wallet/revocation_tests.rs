@@ -17,7 +17,7 @@ mod tests {
     fn seeded_root(tag: &str) -> (std::path::PathBuf, [u8; 32]) {
         let root = temp_data_root(tag);
         let seed =
-            crate::custody::wallet::ensure_wallet_state(&root, fixture_persona(), "Studio PC")
+            crate::custody::wallet::ensure_wallet_state(&root, fixture_root(), "Studio PC")
                 .unwrap();
         (root, seed)
     }
@@ -32,9 +32,9 @@ mod tests {
     fn revoking_a_device_withdraws_every_certificate_it_held() {
         let (root, seed) = seeded_root("m4-revoke");
         let spec = sample_remote_auth_spec();
-        let set = issue_remote_auth_device_grant(&root, &spec).unwrap();
+        let set = issue_remote_auth_device_grant(&root, &spec, &masters()[..]).unwrap();
 
-        let statements = revoke_device_certificates(&root, seed, spec.device_id, AT_MS).unwrap();
+        let statements = revoke_device_certificates(&root, &personae::InMemoryProvider::from_seed(seed), lookup, spec.device_id, AT_MS).unwrap();
         assert_eq!(statements.len(), set.certificates().count());
         assert!(device_is_fully_revoked(&root, spec.device_id).unwrap());
     }
@@ -43,8 +43,8 @@ mod tests {
     fn the_ledger_survives_a_round_trip_through_disk() {
         let (root, seed) = seeded_root("m4-persist");
         let spec = sample_remote_auth_spec();
-        issue_remote_auth_device_grant(&root, &spec).unwrap();
-        revoke_device_certificates(&root, seed, spec.device_id, AT_MS).unwrap();
+        issue_remote_auth_device_grant(&root, &spec, &masters()[..]).unwrap();
+        revoke_device_certificates(&root, &personae::InMemoryProvider::from_seed(seed), lookup, spec.device_id, AT_MS).unwrap();
 
         let reloaded = load_revocation_ledger(&root).unwrap();
         assert!(!reloaded.is_empty());
@@ -57,9 +57,9 @@ mod tests {
     fn a_tampered_statement_is_refused_by_the_fold() {
         let (root, seed) = seeded_root("m4-tamper");
         let spec = sample_remote_auth_spec();
-        issue_remote_auth_device_grant(&root, &spec).unwrap();
+        issue_remote_auth_device_grant(&root, &spec, &masters()[..]).unwrap();
         let set = load_device_grant_set(&root, spec.device_id).unwrap();
-        let mut statements = personae::carry::revoke_device_grant_set(seed, &set, AT_MS).unwrap();
+        let mut statements = personae::carry::revoke_device_grant_set(&personae::InMemoryProvider::from_seed(seed), lookup, &set, AT_MS).unwrap();
 
         statements[0].revocation.at_ms = AT_MS + 1;
         let accepted = fold_revocations(&root, &statements[..1]).unwrap();
@@ -76,11 +76,11 @@ mod tests {
         let (root, seed) = seeded_root("m4-partial");
         let mut spec = sample_remote_auth_spec();
         spec.scopes = vec!["transport.egress".into(), "identity.act".into()];
-        issue_remote_auth_device_grant(&root, &spec).unwrap();
+        issue_remote_auth_device_grant(&root, &spec, &masters()[..]).unwrap();
         let set = load_device_grant_set(&root, spec.device_id).unwrap();
         assert!(set.device.is_some() && !set.personas.is_empty());
 
-        let statements = personae::carry::revoke_device_grant_set(seed, &set, AT_MS).unwrap();
+        let statements = personae::carry::revoke_device_grant_set(&personae::InMemoryProvider::from_seed(seed), lookup, &set, AT_MS).unwrap();
         let persona_only: Vec<_> = statements
             .into_iter()
             .filter(|statement| {

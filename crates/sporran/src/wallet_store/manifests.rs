@@ -43,16 +43,49 @@ pub fn device_roster_ref(roster: &DeviceRoster) -> io::Result<CarryRef> {
     Ok(CarryRef::of(bytes.as_slice()))
 }
 
-/// Load one persona wallet manifest, or `None` when absent.
+/// Load one persona wallet manifest, or `None` when absent. A manifest that
+/// is not `persona`'s is refused. One written before D23, whose id is not its
+/// chain root's, still loads, so a carry can read it; saving and enrolment
+/// refuse it.
 pub fn load_persona_wallet(
     data_root: &Path,
     persona: PersonaId,
 ) -> io::Result<Option<PersonaWalletManifest>> {
-    load_json_optional(&persona_wallet_path(data_root, persona))
+    let wallet: Option<PersonaWalletManifest> =
+        load_json_optional(&persona_wallet_path(data_root, persona))?;
+    if let Some(wallet) = &wallet
+        && wallet.persona_id != persona
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("persona record under {} names another persona", persona.as_uuid()),
+        ));
+    }
+    Ok(wallet)
 }
 
-/// Save one persona wallet manifest atomically.
+/// Refuse a manifest whose id is not the UUID of its chain root (D23).
+///
+/// # Errors
+///
+/// `InvalidData` when the two differ.
+pub fn check_persona_wallet(wallet: &PersonaWalletManifest) -> io::Result<()> {
+    match wallet.chain_root.persona_id() == wallet.persona_id {
+        true => Ok(()),
+        false => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "persona record {} is not the persona of its chain root",
+                wallet.persona_id.as_uuid()
+            ),
+        )),
+    }
+}
+
+/// Save one persona wallet manifest atomically; one whose id is not its
+/// chain root's is refused and nothing is written.
 pub fn save_persona_wallet(data_root: &Path, wallet: &PersonaWalletManifest) -> io::Result<()> {
+    check_persona_wallet(wallet)?;
     save_json_atomic(&persona_wallet_path(data_root, wallet.persona_id), wallet)
 }
 
@@ -151,6 +184,25 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(restored, wallet);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// A persona record is its chain root's persona (persona document D23):
+    /// any other id is refused on load and on save.
+    #[test]
+    fn a_record_whose_id_is_not_its_chain_roots_is_refused() {
+        let root = temp_data_root("persona-mismatch");
+        let other = PersonaId::from_uuid(uuid::Uuid::from_u128(0xbad));
+        let wallet = PersonaWalletManifest::new(other, fixture_chain_root(), fixture_epoch());
+
+        let error = save_persona_wallet(&root, &wallet).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+        assert!(!persona_wallet_path(&root, other).exists());
+
+        // One written before D23 still loads, for a carry to read.
+        save_json_atomic(&persona_wallet_path(&root, other), &wallet).unwrap();
+        assert!(load_persona_wallet(&root, other).unwrap().is_some());
+        assert!(check_persona_wallet(&wallet).is_err());
         let _ = fs::remove_dir_all(&root);
     }
 }

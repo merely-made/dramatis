@@ -15,8 +15,13 @@ pub(super) fn fixture_device() -> DeviceId {
     DeviceId::from_uuid(Uuid::from_u128(0xaaa1))
 }
 
+/// The fixture persona's profile master (persona document D21).
+pub(super) fn fixture_master() -> InMemoryProvider {
+    InMemoryProvider::from_seed([0xa2; 32])
+}
+
 pub(super) fn fixture_persona() -> PersonaId {
-    PersonaId::from_uuid(Uuid::from_u128(0xaaa2))
+    PersonaId::for_master(&fixture_master().master_public_key().to_bytes())
 }
 
 pub(super) fn fixture_epoch() -> KeyEpochId {

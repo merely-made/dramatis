@@ -62,7 +62,7 @@ fn wallet(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 fn sealed_wallet_and_a_root_with_a_catalog() -> (tempfile::TempDir, tempfile::TempDir) {
     let source = tempfile::tempdir().unwrap();
     install_memory_os_kek(source.path());
-    ensure_wallet_state(source.path(), personae::PersonaId::new(), "fixture").unwrap();
+    ensure_wallet_state(source.path(), super::any_root(), "fixture").unwrap();
     let dest = tempfile::tempdir().unwrap();
     install_os_kek_store(dest.path(), os_kek_store(source.path()).unwrap());
     write(dest.path(), &CATALOG);
@@ -123,7 +123,7 @@ fn a_catalog_is_adopted_beside_a_wallet_already_held() {
     write(source.path(), &CATALOG);
     let dest = tempfile::tempdir().unwrap();
     install_memory_os_kek(dest.path());
-    ensure_wallet_state(dest.path(), personae::PersonaId::new(), "theirs").unwrap();
+    ensure_wallet_state(dest.path(), super::any_root(), "theirs").unwrap();
     let (carried, theirs) = (catalog(source.path()), wallet(dest.path()));
     let adopted = adopt_wallet(source.path(), dest.path(), None).unwrap();
     assert!(adopted.left.is_empty(), "{:?}", adopted.left);

@@ -128,7 +128,7 @@ pub(super) fn unlocked(keeper: &Keeper) -> Result<(), CustodyRefusal> {
 }
 
 pub(super) fn status(keeper: &Keeper) -> Result<ResidentStatus, CustodyRefusal> {
-    keeper.host().application_status(keeper.wallet_root())
+    keeper.host().application_status(keeper.wallet_root().as_deref())
 }
 
 /// The roster from the keeper's public view, which it keeps while Locked

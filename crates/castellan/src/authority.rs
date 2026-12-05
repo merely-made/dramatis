@@ -425,7 +425,7 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
             .data_root
             .as_deref()
             .ok_or(IdentityIntentError::CarryUnavailable)?;
-        let outcome = revoke_remote_auth_device(data_root, DeviceId::from_uuid(request.device_id))
+        let outcome = revoke_remote_auth_device(data_root, DeviceId::from_uuid(request.device_id), self)
             .map_err(|error| IdentityIntentError::DeviceRevocation(error.kind()))?;
         Ok(DeviceRevocationReceipt {
             device_id: outcome.device_id.as_uuid().to_string(),

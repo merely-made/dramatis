@@ -21,7 +21,13 @@ pub(super) fn temp_data_root(tag: &str) -> PathBuf {
 }
 
 pub(super) fn fixture_persona() -> PersonaId {
-    PersonaId::from_uuid(Uuid::from_u128(0x1111))
+    fixture_chain_root().persona_id()
+}
+
+/// A manifest for persona `n`, its id computed from its root (D23).
+pub(super) fn manifest_for(n: u8) -> super::PersonaWalletManifest {
+    let root = PersonaChainRoot([n; 32]);
+    super::PersonaWalletManifest::new(root.persona_id(), root, fixture_epoch())
 }
 
 pub(super) fn fixture_device() -> DeviceId {

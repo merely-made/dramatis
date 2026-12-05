@@ -10,17 +10,22 @@
 use std::io;
 use std::path::Path;
 
+use super::masters::{PersonaMasters, signing_with};
 use super::*;
 
 use personae::PersonaId;
-use personae::carry::DeviceGrantSet;
+use personae::carry::{DeviceGrantSet, revoke_device_grant_set};
 
 /// Revoke one delegated remote-auth device, clear its active persona wallet
 /// slots, and rotate future-write private epochs when the grant carried
 /// `private.read`.
-pub fn revoke_remote_auth_device(
+///
+/// Each persona's statement is signed by its profile master from `masters`
+/// (D21), the device-scoped one by the wallet seed.
+pub fn revoke_remote_auth_device<M: PersonaMasters + ?Sized>(
     data_root: &Path,
     device_id: DeviceId,
+    masters: &M,
 ) -> io::Result<RemoteAuthRevocationOutcome> {
     let grant = load_device_grant_set(data_root, device_id)?;
     if grant.is_empty() {
@@ -61,7 +66,12 @@ pub fn revoke_remote_auth_device(
             "wallet root missing identity/master.seed; bootstrap the wallet first",
         )
     })?;
-    let statements = revoke_device_certificates(data_root, seed, device_id, unix_time_ms()?)?;
+    let wallet = personae::InMemoryProvider::from_seed(seed);
+    let at_ms = unix_time_ms()?;
+    let statements = signing_with(masters, |lookup| {
+        revoke_device_grant_set(&wallet, lookup, &grant, at_ms)
+    })?;
+    fold_revocations(data_root, &statements)?;
 
     let already_revoked = roster.revoked.contains(&device_id);
     if !already_revoked {
@@ -162,8 +172,8 @@ mod tests {
     #[test]
     fn revoke_remote_auth_device_clears_slots_and_rotates_future_write_epochs() {
         let root = temp_data_root("remote-auth-revoke");
-        crate::custody::wallet::ensure_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
-        crate::custody::wallet::ensure_wallet_state(&root, second_persona(), "Studio PC").unwrap();
+        crate::custody::wallet::ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
+        crate::custody::wallet::ensure_wallet_state(&root, second_root(), "Studio PC").unwrap();
 
         let first_epoch =
             crate::custody::wallet::load_current_private_epoch(&root, fixture_persona())
@@ -206,10 +216,10 @@ mod tests {
                 },
             ],
         };
-        let grant = issue_remote_auth_device_grant(&root, &spec).unwrap();
+        let grant = issue_remote_auth_device_grant(&root, &spec, &masters()[..]).unwrap();
         let grant_ref = device_grant_set_ref(&grant);
 
-        let outcome = revoke_remote_auth_device(&root, spec.device_id).unwrap();
+        let outcome = revoke_remote_auth_device(&root, spec.device_id, &masters()[..]).unwrap();
         assert!(!outcome.already_revoked);
         assert_eq!(outcome.rotated_personas.len(), 2);
         assert!(outcome.rotated_personas.contains(&fixture_persona()));
@@ -264,11 +274,11 @@ mod tests {
     #[test]
     fn revoking_returns_portable_statements_and_folds_them() {
         let root = temp_data_root("remote-auth-revoke-statements");
-        crate::custody::wallet::ensure_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
+        crate::custody::wallet::ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
         let spec = sample_remote_auth_spec();
-        let set = issue_remote_auth_device_grant(&root, &spec).unwrap();
+        let set = issue_remote_auth_device_grant(&root, &spec, &masters()[..]).unwrap();
 
-        let outcome = revoke_remote_auth_device(&root, spec.device_id).unwrap();
+        let outcome = revoke_remote_auth_device(&root, spec.device_id, &masters()[..]).unwrap();
 
         assert_eq!(outcome.statements.len(), set.certificates().count());
         for statement in &outcome.statements {
@@ -285,7 +295,7 @@ mod tests {
     #[test]
     fn revoke_remote_auth_device_is_idempotent_once_rotation_has_landed() {
         let root = temp_data_root("remote-auth-revoke-idempotent");
-        crate::custody::wallet::ensure_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
+        crate::custody::wallet::ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
 
         let current_epoch =
             crate::custody::wallet::load_current_private_epoch(&root, fixture_persona())
@@ -312,14 +322,14 @@ mod tests {
                 .unwrap(),
             }],
         };
-        issue_remote_auth_device_grant(&root, &spec).unwrap();
+        issue_remote_auth_device_grant(&root, &spec, &masters()[..]).unwrap();
 
-        let first = revoke_remote_auth_device(&root, spec.device_id).unwrap();
+        let first = revoke_remote_auth_device(&root, spec.device_id, &masters()[..]).unwrap();
         let rotated_head = crate::custody::wallet::load_persona_wallet(&root, fixture_persona())
             .unwrap()
             .expect("persona wallet should exist")
             .private_epoch_head;
-        let second = revoke_remote_auth_device(&root, spec.device_id).unwrap();
+        let second = revoke_remote_auth_device(&root, spec.device_id, &masters()[..]).unwrap();
         let second_head = crate::custody::wallet::load_persona_wallet(&root, fixture_persona())
             .unwrap()
             .expect("persona wallet should exist")
@@ -339,11 +349,12 @@ mod tests {
     #[test]
     fn revoke_remote_auth_device_rejects_copy_mode_devices() {
         let root = temp_data_root("remote-auth-revoke-copy");
-        crate::custody::wallet::ensure_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
+        crate::custody::wallet::ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
 
         let copy_device = DeviceId::new();
         let grant = personae::carry::issue_device_grant_set(
-            [21; 32],
+            &personae::InMemoryProvider::from_seed([21; 32]),
+            lookup,
             copy_device,
             DevicePublicKey::from(delegatee().public_key()),
             &["identity.act", "private.read"],
@@ -368,7 +379,7 @@ mod tests {
         });
         crate::custody::wallet::save_device_roster(&root, &roster).unwrap();
 
-        let err = revoke_remote_auth_device(&root, copy_device).unwrap_err();
+        let err = revoke_remote_auth_device(&root, copy_device, &masters()[..]).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
 
         let _ = std::fs::remove_dir_all(&root);

@@ -345,7 +345,6 @@ fn open_under_persisted_lock(
 pub fn open_custody(
     vault_dir: &Path,
     profile: Option<&personae::ProfileId>,
-    data_root: Option<std::path::PathBuf>,
     passphrase_given: bool,
     prompt: &mut dyn Prompt,
     waiting: &mut dyn Waiting,
@@ -387,15 +386,7 @@ pub fn open_custody(
             VaultChoice::Passphrase => dramatis::view::VaultProtectionView::Passphrase,
             VaultChoice::AutoOs => dramatis::view::VaultProtectionView::OsProtected,
         };
-        let host = Arc::new(
-            castellan::authority::PersonaeHost::new(
-                castellan::custody::IdentityVault::with_profile(opened.storage, record),
-                data_root,
-                protection,
-            )
-            .with_vault_dir(vault_dir.to_path_buf())
-            .with_persisted_lock(vault_dir.to_path_buf()),
-        );
+        let host = in_process_host(vault_dir, opened.storage, record, protection);
         return Ok(OpenedCustody {
             host: host.clone(),
             protection,
@@ -404,12 +395,34 @@ pub fn open_custody(
     }
     #[cfg(not(feature = "in-process-custody"))]
     {
-        let _ = (vault_dir, profile, data_root, passphrase_given);
+        let _ = (vault_dir, profile, passphrase_given);
         Err(format!(
             "no custodian is installed (expected {}); install djinn-custodian, which holds the vault",
             crate::custodian::installed_path().display()
         ))
     }
+}
+
+/// The vault opened in this process, its wallet beside it (persona document
+/// D24) and the open profile's persona record made there (D22).
+#[cfg(feature = "in-process-custody")]
+pub fn in_process_host(
+    vault_dir: &Path,
+    storage: Box<dyn IdentityStorage>,
+    record: castellan::custody::Profile,
+    protection: dramatis::view::VaultProtectionView,
+) -> Arc<castellan::authority::PersonaeHost<Box<dyn IdentityStorage>>> {
+    let host = Arc::new(
+        castellan::authority::PersonaeHost::new(
+            castellan::custody::IdentityVault::with_profile(storage, record),
+            Some(personae::wallet_dir(vault_dir)),
+            protection,
+        )
+        .with_vault_dir(vault_dir.to_path_buf())
+        .with_persisted_lock(vault_dir.to_path_buf()),
+    );
+    host.ensure_open_persona_record();
+    host
 }
 
 /// Custody a start reached.

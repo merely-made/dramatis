@@ -77,11 +77,11 @@ pub use wallet_store::{
     PERSONA_WALLET_FILENAME, PersonaChainRoot, PersonaEpochBridge, PersonaWalletManifest,
     PersonaWalletRef, PrivateEpochRecord, PrivateRoots, PublicRoots,
     REMOTE_AUTH_WRAPPING_KEYS_FILENAME, RecoveryPolicy, RemoteAuthWrappingKeyBridge,
-    RemoteAuthWrappingKeyRecord, WALLET_SCHEMA_VERSION, derive_persona_chain_root,
+    RemoteAuthWrappingKeyRecord, WALLET_SCHEMA_VERSION, check_persona_wallet,
     device_grant_path, device_roster_path, device_roster_ref, identity_dir, identity_grants_dir,
     identity_seed_path, identity_wallet_path, load_device_grant, load_device_roster,
     load_identity_wallet, load_persona_wallet, local_device_identity_path,
-    persona_epoch_bridge_path, persona_wallet_path, persona_wallet_salt,
+    persona_epoch_bridge_path, persona_wallet_path,
     remote_auth_wrapping_keys_path, save_device_grant, save_device_roster, save_identity_wallet,
     save_persona_wallet,
 };

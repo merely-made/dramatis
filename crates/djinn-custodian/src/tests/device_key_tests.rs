@@ -20,14 +20,14 @@ use personae::{
 };
 use serde_json::json;
 
-use super::h2_tests::{answer, base, config, data, vault};
+use super::h2_tests::{answer, base, config, vault, wallet};
 use super::{Harness, code, djinn};
 use crate::wallet::{device_author, device_carrier_key};
 
 const DEVICE: Option<&str> = Some("this device");
 
 /// A data root holding `persona`'s wallet.
-fn root_with(persona: PersonaId) -> tempfile::TempDir {
+fn root_with(persona: personae::carry::PersonaChainRoot) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     castellan::custody::os_kek::install_memory_os_kek(dir.path());
     castellan::custody::wallet::ensure_wallet_state(dir.path(), persona, "fixture").unwrap();
@@ -45,8 +45,9 @@ fn keys(root: &Path, persona: PersonaId, label: &[u8]) -> ([u8; 32], [u8; 32]) {
 
 #[test]
 fn two_roots_holding_one_persona_make_different_device_keys() {
-    let persona = PersonaId::new();
-    let (a, b) = (root_with(persona), root_with(persona));
+    let chain = super::any_root();
+    let persona = chain.persona_id();
+    let (a, b) = (root_with(chain), root_with(chain));
     let (carrier_a, author_a) = keys(a.path(), persona, b"mesh");
     let (carrier_b, author_b) = keys(b.path(), persona, b"mesh");
     assert_ne!(carrier_a, carrier_b);
@@ -56,8 +57,9 @@ fn two_roots_holding_one_persona_make_different_device_keys() {
 
 #[test]
 fn a_root_given_the_other_roots_public_device_key_cannot_make_its_keys() {
-    let persona = PersonaId::new();
-    let (a, b) = (root_with(persona), root_with(persona));
+    let chain = super::any_root();
+    let persona = chain.persona_id();
+    let (a, b) = (root_with(chain), root_with(chain));
     let (carrier_b, author_b) = keys(b.path(), persona, b"mesh");
     let mine = keys(a.path(), persona, b"mesh");
     let own_a = castellan::custody::wallet::load_local_device_identity(a.path())
@@ -101,16 +103,18 @@ fn the_carrier_key_is_a_carrier_of_the_device_tier() {
     fn tier(key: &impl CarrierKeypair) -> KeyTier {
         key.tier()
     }
-    let persona = PersonaId::new();
-    let root = root_with(persona);
+    let chain = super::any_root();
+    let persona = chain.persona_id();
+    let root = root_with(chain);
     let key = device_carrier_key(root.path(), persona, DEVICE, b"mesh").unwrap();
     assert_eq!(tier(&key), KeyTier::Device);
 }
 
 #[test]
 fn device_keys_need_a_label_a_wallet_persona_and_a_device_identity() {
-    let persona = PersonaId::new();
-    let root = root_with(persona);
+    let chain = super::any_root();
+    let persona = chain.persona_id();
+    let root = root_with(chain);
     let refusal = |result: Result<DeviceKeypair, crate::Refusal>| result.err().unwrap().0;
     assert_eq!(
         refusal(device_carrier_key(root.path(), persona, None, b"mesh")),
@@ -171,8 +175,8 @@ fn author_sign(persona: PersonaId, label: &[u8], message: &[u8]) -> Operation {
 }
 
 /// An unlocked custodian over a vault whose data root holds `persona`.
-fn custodian(dir: &tempfile::TempDir, persona: PersonaId) -> (Harness, crate::core::SessionId) {
-    castellan::custody::wallet::ensure_wallet_state(&data(dir), persona, "fixture").unwrap();
+fn custodian(dir: &tempfile::TempDir, persona: personae::carry::PersonaChainRoot) -> (Harness, crate::core::SessionId) {
+    castellan::custody::wallet::ensure_wallet_state(&wallet(dir), persona, "fixture").unwrap();
     let mut h = Harness::new(granted(dir));
     let session = h.open(djinn());
     h.unlock(session);
@@ -181,8 +185,9 @@ fn custodian(dir: &tempfile::TempDir, persona: PersonaId) -> (Harness, crate::co
 
 #[test]
 fn the_author_signature_verifies_under_the_author_public_key() {
-    let (dir, persona) = (vault(), PersonaId::new());
-    let (mut h, session) = custodian(&dir, persona);
+    let (dir, chain) = (vault(), super::any_root());
+    let persona = chain.persona_id();
+    let (mut h, session) = custodian(&dir, chain);
     let Answer::PublicKey { key } = answer(h.outcome(session, author_key(persona, b"mesh"))) else {
         panic!()
     };
@@ -201,9 +206,9 @@ fn the_author_signature_verifies_under_the_author_public_key() {
             .unwrap()
             .verify(b"op", &Ed25519Signature::from_bytes(&signature))
     );
-    let wallet = device_author(&data(&dir), persona, None, b"mesh").unwrap();
+    let author = device_author(&wallet(&dir), persona, None, b"mesh").unwrap();
     assert_eq!(
-        wallet.public_key().to_bytes(),
+        author.public_key().to_bytes(),
         key,
         "the wire answers the wallet's own derivation"
     );
@@ -211,21 +216,23 @@ fn the_author_signature_verifies_under_the_author_public_key() {
 
 #[test]
 fn the_carrier_key_crosses_as_its_seed_and_public_key() {
-    let (dir, persona) = (vault(), PersonaId::new());
-    let (mut h, session) = custodian(&dir, persona);
+    let (dir, chain) = (vault(), super::any_root());
+    let persona = chain.persona_id();
+    let (mut h, session) = custodian(&dir, chain);
     let Answer::Seed { public_key, seed } = answer(h.outcome(session, carrier(persona, b"mesh")))
     else {
         panic!()
     };
-    let expected = device_carrier_key(&data(&dir), persona, None, b"mesh").unwrap();
+    let expected = device_carrier_key(&wallet(&dir), persona, None, b"mesh").unwrap();
     assert_eq!(public_key, expected.public_key().to_bytes());
     assert_eq!(seed.expose(), expected.to_seed());
 }
 
 #[test]
 fn a_locked_custodian_refuses_every_device_key() {
-    let (dir, persona) = (vault(), PersonaId::new());
-    castellan::custody::wallet::ensure_wallet_state(&data(&dir), persona, "fixture").unwrap();
+    let (dir, chain) = (vault(), super::any_root());
+    let persona = chain.persona_id();
+    castellan::custody::wallet::ensure_wallet_state(&wallet(&dir), chain, "fixture").unwrap();
     let mut h = Harness::new(granted(&dir));
     let session = h.open(djinn());
     for operation in [
@@ -239,7 +246,8 @@ fn a_locked_custodian_refuses_every_device_key() {
 
 #[test]
 fn device_keys_are_stable_across_restarts() {
-    let (dir, persona) = (vault(), PersonaId::new());
+    let (dir, chain) = (vault(), super::any_root());
+    let persona = chain.persona_id();
     let ask = |h: &mut Harness, session| {
         let Answer::Seed { public_key, .. } = answer(h.outcome(session, carrier(persona, b"mesh")))
         else {
@@ -251,16 +259,17 @@ fn device_keys_are_stable_across_restarts() {
         };
         (public_key, key)
     };
-    let (mut h, session) = custodian(&dir, persona);
+    let (mut h, session) = custodian(&dir, chain);
     let first = ask(&mut h, session);
     drop(h);
-    let (mut h, session) = custodian(&dir, persona);
+    let (mut h, session) = custodian(&dir, chain);
     assert_eq!(ask(&mut h, session), first);
 }
 
 fn refused_for_another_label(operation: impl Fn(PersonaId, &[u8]) -> Operation) {
-    let (dir, persona) = (vault(), PersonaId::new());
-    let (mut h, session) = custodian(&dir, persona);
+    let (dir, chain) = (vault(), super::any_root());
+    let persona = chain.persona_id();
+    let (mut h, session) = custodian(&dir, chain);
     assert!(matches!(
         h.outcome(session, operation(persona, b"mesh")),
         Outcome::Success { .. }
@@ -293,8 +302,9 @@ fn an_author_signature_is_refused_for_a_label_the_grant_does_not_name() {
 
 #[test]
 fn device_keys_need_a_device_grant_and_cap_the_signed_bytes() {
-    let (dir, persona) = (vault(), PersonaId::new());
-    castellan::custody::wallet::ensure_wallet_state(&data(&dir), persona, "fixture").unwrap();
+    let (dir, chain) = (vault(), super::any_root());
+    let persona = chain.persona_id();
+    castellan::custody::wallet::ensure_wallet_state(&wallet(&dir), chain, "fixture").unwrap();
     let derived = json!({"operation": "sign", "profile": "current", "purpose": {"purpose": "derived", "salts": [{"exact": "mesh"}]}, "consent": "none"});
     let mut h = Harness::new(config(
         &dir,
@@ -309,7 +319,7 @@ fn device_keys_need_a_device_grant_and_cap_the_signed_bytes() {
         "neither a wallet nor a derived grant admits a device key"
     );
     drop(h);
-    let (mut h, session) = custodian(&dir, persona);
+    let (mut h, session) = custodian(&dir, chain);
     let large = vec![0; crate::core::MAX_SIGNED_BYTES + 1];
     assert_eq!(
         code(&h.outcome(session, author_sign(persona, b"mesh", &large))),

@@ -133,7 +133,7 @@ fn with_an_os_store_the_raw_seed_is_sealed_under_it() {
 fn a_wallet_already_sealed_moves_as_it_is() {
     let source = tempfile::tempdir().unwrap();
     install_memory_os_kek(source.path());
-    ensure_wallet_state(source.path(), personae::PersonaId::new(), "fixture").unwrap();
+    ensure_wallet_state(source.path(), super::any_root(), "fixture").unwrap();
     let before = snapshot(source.path());
     let dest = tempfile::tempdir().unwrap();
     install_os_kek_store(dest.path(), os_kek_store(source.path()).unwrap());
@@ -208,7 +208,7 @@ fn another_wallet_in_the_custodians_root_is_never_cleared() {
     let source = raw_wallet();
     let dest = tempfile::tempdir().unwrap();
     install_memory_os_kek(dest.path());
-    ensure_wallet_state(dest.path(), personae::PersonaId::new(), "theirs").unwrap();
+    ensure_wallet_state(dest.path(), super::any_root(), "theirs").unwrap();
     let theirs = snapshot(dest.path());
     assert!(
         adopt_wallet(source.path(), dest.path(), Some(PHRASE))

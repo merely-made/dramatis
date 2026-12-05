@@ -16,7 +16,7 @@ use custody_wire::Operation;
 use personae::{IdentityProvider, InMemoryProvider, PersonaId};
 use serde_json::json;
 
-use super::h2_tests::{answer, base, config, data, vault};
+use super::h2_tests::{answer, base, config, vault, wallet};
 use super::{Harness, code, djinn};
 use crate::wallet::{adopt_files, carry_files, epoch_keys, public_records, retire_files, wallet_files};
 
@@ -54,9 +54,10 @@ fn djinn_root() -> (tempfile::TempDir, PersonaId, PersonaId) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     castellan::custody::os_kek::install_memory_os_kek(root);
-    let (first, second) = (PersonaId::new(), PersonaId::new());
+    let (first, second) = (super::any_root(), super::any_root());
     castellan::custody::wallet::ensure_wallet_state(root, first, "fixture").unwrap();
     castellan::custody::wallet::ensure_wallet_state(root, second, "fixture").unwrap();
+    let (first, second) = (first.persona_id(), second.persona_id());
     let write = |relative: String, bytes: &[u8]| {
         let path = root.join(relative);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -140,7 +141,7 @@ fn an_adoption_that_cannot_proceed_changes_nothing() {
     // A custodian root that already holds a wallet is never merged into.
     let occupied = tempfile::tempdir().unwrap();
     castellan::custody::os_kek::install_memory_os_kek(occupied.path());
-    castellan::custody::wallet::ensure_wallet_state(occupied.path(), PersonaId::new(), "other").unwrap();
+    castellan::custody::wallet::ensure_wallet_state(occupied.path(), super::any_root(), "other").unwrap();
     let held = relative(occupied.path());
     assert!(adopt_files(source.path(), occupied.path()).unwrap_err().contains("already holds"));
     assert_eq!(relative(occupied.path()), held);
@@ -192,9 +193,10 @@ fn a_source_copy_that_changed_after_it_was_carried_is_not_removed() {
 #[test]
 fn the_wallets_public_records_are_disclosed_while_locked_and_only_to_a_snapshot_grant() {
     let dir = vault();
-    let persona = PersonaId::new();
-    castellan::custody::wallet::ensure_wallet_state(&data(&dir), persona, "fixture").unwrap();
-    let (personas, roster) = public_records(&data(&dir)).unwrap();
+    let chain = super::any_root();
+    let persona = chain.persona_id();
+    castellan::custody::wallet::ensure_wallet_state(&wallet(&dir), chain, "fixture").unwrap();
+    let (personas, roster) = public_records(&wallet(&dir)).unwrap();
     assert_eq!(personas, vec![persona.as_uuid().to_string()]);
 
     let mut bare = Harness::new(config(&dir, "deny", base(json!([]))));
@@ -207,10 +209,10 @@ fn the_wallets_public_records_are_disclosed_while_locked_and_only_to_a_snapshot_
     let Answer::WalletPublic { personas: disclosed, roster: disclosed_roster } = answer(h.outcome(session, Operation::WalletPublic {})) else { panic!() };
     assert_eq!((disclosed, disclosed_roster.clone()), (personas, roster), "answered while locked");
     let text = serde_json::to_string(&disclosed_roster).unwrap();
-    let seed = castellan::custody::wallet::load_identity_seed_read_only(&data(&dir)).unwrap().unwrap();
+    let seed = castellan::custody::wallet::load_identity_seed_read_only(&wallet(&dir)).unwrap().unwrap();
     assert!(!text.contains(&hex(&seed)), "the roster holds no seed");
     for file in SECRETS {
-        if let Ok(bytes) = std::fs::read(data(&dir).join(file)) {
+        if let Ok(bytes) = std::fs::read(wallet(&dir).join(file)) {
             assert!(!text.contains(&hex(&bytes)), "{file} is not in the answer");
         }
     }

@@ -107,14 +107,14 @@ pub use personae::carry::{
     IdentityWalletManifest, KeyEpochId, LocalDeviceIdentity, PersonaChainRoot, PersonaEpochBridge,
     PersonaWalletManifest, PersonaWalletRef, PrivateEpochRecord, PrivateRoots, PublicRoots,
     RecoveryPolicy, RemoteAuthWrappingKeyBridge, RemoteAuthWrappingKeyRecord,
-    WALLET_SCHEMA_VERSION, derive_persona_chain_root, persona_wallet_salt,
+    WALLET_SCHEMA_VERSION,
 };
 
 pub use devices::{load_device_grant, save_device_grant};
 pub use io::{load_json_optional, save_bytes_atomic, save_json_atomic};
 pub use manifests::{
-    device_roster_ref, load_device_roster, load_identity_wallet, load_persona_wallet,
-    save_device_roster, save_identity_wallet, save_persona_wallet,
+    check_persona_wallet, device_roster_ref, load_device_roster, load_identity_wallet,
+    load_persona_wallet, save_device_roster, save_identity_wallet, save_persona_wallet,
 };
 pub use paths::{
     PersonaResolutionError, device_grant_path, device_roster_path, identity_auto_unlock_root_path,
@@ -124,9 +124,8 @@ pub use paths::{
 };
 #[cfg(test)]
 mod tests {
-    use super::test_support::*;
     use super::*;
-    use personae::{IdentityProvider, InMemoryProvider, PersonaId};
+    use personae::{IdentityProvider, InMemoryProvider};
 
     /// The fold-in's disk-format invariant: `CarryRef` must serialize exactly
     /// as `eidetic::Hash` always did, digest and framing both, or every
@@ -153,28 +152,5 @@ mod tests {
         let stored = DevicePublicKey::from(provider.master_public_key());
         let restored = stored.to_public_key().unwrap();
         assert_eq!(restored.to_bytes(), provider.master_public_key().to_bytes());
-    }
-
-    #[test]
-    fn persona_wallet_salt_matches_known_vector() {
-        let salt = persona_wallet_salt(PersonaId::default_persona());
-        assert_eq!(
-            hex::encode(salt),
-            "670ad53661cebddd4356f5fe407cf5452691ed29413fa708a841985f317eebde"
-        );
-    }
-
-    #[test]
-    fn derived_chain_root_matches_provider_derivation() {
-        let seed = [0x21; 32];
-        let persona = fixture_persona();
-        let provider = InMemoryProvider::from_seed(seed);
-        let manual = provider
-            .derive_keypair(&persona_wallet_salt(persona))
-            .unwrap()
-            .public_key()
-            .to_bytes();
-        let derived = derive_persona_chain_root(seed, persona).unwrap();
-        assert_eq!(derived, PersonaChainRoot(manual));
     }
 }

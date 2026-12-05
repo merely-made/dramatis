@@ -26,12 +26,11 @@
 
 use std::collections::BTreeMap;
 
-use blake3::Hasher;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    Ed25519Keypair, Ed25519PublicKey, IdentityError, IdentityProvider, InMemoryProvider, PersonaId,
+    Ed25519Keypair, Ed25519PublicKey, IdentityError, PersonaId,
 };
 
 /// Wallet schema version stamped into every carry record.
@@ -488,26 +487,6 @@ impl Default for RemoteAuthWrappingKeyBridge {
     fn default() -> Self {
         Self::new()
     }
-}
-
-// ── Derivation ───────────────────────────────────────────────────────────────
-
-/// The canonical persona derivation salt: `BLAKE3("persona" || persona_id)`.
-pub fn persona_wallet_salt(persona: PersonaId) -> [u8; 32] {
-    let mut hasher = Hasher::new();
-    hasher.update(b"persona");
-    hasher.update(persona.as_uuid().as_bytes());
-    *hasher.finalize().as_bytes()
-}
-
-/// Derive the current persona chain root from the shared master seed.
-pub fn derive_persona_chain_root(
-    master_seed: [u8; 32],
-    persona: PersonaId,
-) -> Result<PersonaChainRoot, IdentityError> {
-    let provider = InMemoryProvider::from_seed(master_seed);
-    let keypair = provider.derive_keypair(&persona_wallet_salt(persona))?;
-    Ok(PersonaChainRoot(keypair.public_key().to_bytes()))
 }
 
 #[cfg(test)]

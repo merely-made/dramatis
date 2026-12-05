@@ -187,7 +187,7 @@ mod tests {
     #[test]
     fn build_remote_auth_enrollment_bundle_includes_granted_persona_wallets() {
         let root = temp_data_root("enrollment-build");
-        crate::custody::wallet::ensure_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
+        crate::custody::wallet::ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
 
         let local = crate::custody::wallet::LocalDeviceIdentity::new(
             fixture_device(),
@@ -206,7 +206,7 @@ mod tests {
             attenuations: vec!["no-subdelegation".into()],
             wrapped_private_epochs: Vec::new(),
         };
-        let grant = issue_remote_auth_device_grant(&root, &spec).unwrap();
+        let grant = issue_remote_auth_device_grant(&root, &spec, &masters()[..]).unwrap();
 
         let bundle = build_remote_auth_enrollment_bundle(&root, local.device_id).unwrap();
         assert_eq!(
@@ -233,7 +233,7 @@ mod tests {
         let delegatee_root = temp_data_root("enrollment-install-to");
         crate::custody::wallet::ensure_wallet_state(
             &delegator_root,
-            fixture_persona(),
+            fixture_root(),
             "Studio PC",
         )
         .unwrap();
@@ -257,7 +257,7 @@ mod tests {
             attenuations: vec!["no-subdelegation".into()],
             wrapped_private_epochs: Vec::new(),
         };
-        let grant = issue_remote_auth_device_grant(&delegator_root, &spec).unwrap();
+        let grant = issue_remote_auth_device_grant(&delegator_root, &spec, &masters()[..]).unwrap();
         let expected_persona_wallet =
             crate::custody::wallet::load_persona_wallet(&delegator_root, fixture_persona())
                 .unwrap()
@@ -325,7 +325,7 @@ mod tests {
         let delegatee_root = temp_data_root("enrollment-install-private-read-to");
         crate::custody::wallet::ensure_wallet_state(
             &delegator_root,
-            fixture_persona(),
+            fixture_root(),
             "Studio PC",
         )
         .unwrap();
@@ -356,6 +356,7 @@ mod tests {
                 epoch_id: current_epoch.epoch_id,
                 epoch_secret: current_epoch.epoch_secret.clone(),
             }],
+            &masters()[..],
         )
         .unwrap();
         let mut bundle =
@@ -387,7 +388,7 @@ mod tests {
         let delegatee_root = temp_data_root("enrollment-install-expired-to");
         crate::custody::wallet::ensure_wallet_state(
             &delegator_root,
-            fixture_persona(),
+            fixture_root(),
             "Studio PC",
         )
         .unwrap();
@@ -411,11 +412,44 @@ mod tests {
             attenuations: vec!["no-subdelegation".into()],
             wrapped_private_epochs: Vec::new(),
         };
-        issue_remote_auth_device_grant(&delegator_root, &spec).unwrap();
+        issue_remote_auth_device_grant(&delegator_root, &spec, &masters()[..]).unwrap();
         let bundle = build_remote_auth_enrollment_bundle(&delegator_root, local.device_id).unwrap();
 
         let err = install_remote_auth_enrollment_bundle(&delegatee_root, &bundle).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
+
+        let _ = std::fs::remove_dir_all(&delegator_root);
+        let _ = std::fs::remove_dir_all(&delegatee_root);
+    }
+
+    /// A persona record whose id is not its chain root's is refused at
+    /// enrolment, before anything is written (persona document D23).
+    #[test]
+    fn an_enrolment_whose_persona_record_is_not_its_keys_is_refused() {
+        let delegator_root = temp_data_root("enrollment-mismatch-from");
+        let delegatee_root = temp_data_root("enrollment-mismatch-to");
+        crate::custody::wallet::ensure_wallet_state(&delegator_root, fixture_root(), "Studio PC")
+            .unwrap();
+        let local = crate::custody::wallet::LocalDeviceIdentity::new(
+            fixture_device(),
+            [45; 32],
+            "Pocket relay".into(),
+        );
+        crate::custody::wallet::save_local_device_identity(&delegatee_root, &local).unwrap();
+        let mut spec = sample_remote_auth_spec();
+        spec.device_id = local.device_id;
+        spec.delegatee_pubkey = local.public_key();
+        spec.scopes = vec!["identity.act".into()];
+        spec.wrapped_private_epochs = Vec::new();
+        issue_remote_auth_device_grant(&delegator_root, &spec, &masters()[..]).unwrap();
+        let mut bundle =
+            build_remote_auth_enrollment_bundle(&delegator_root, local.device_id).unwrap();
+        bundle.persona_wallets[0].chain_root = second_root();
+
+        let error = install_remote_auth_enrollment_bundle(&delegatee_root, &bundle).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert!(load_device_grant_set(&delegatee_root, local.device_id).unwrap().is_empty());
+        assert!(!persona_wallet_path(&delegatee_root, fixture_persona()).exists());
 
         let _ = std::fs::remove_dir_all(&delegator_root);
         let _ = std::fs::remove_dir_all(&delegatee_root);

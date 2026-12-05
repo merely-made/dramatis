@@ -176,7 +176,7 @@ mod tests {
             root.path(),
             std::sync::Arc::new(castellan::custody::os_kek::MemoryOsKek::default()),
         );
-        let persona = personae::PersonaId::new();
+        let persona = personae::carry::PersonaChainRoot(personae::Ed25519Keypair::from_seed([0x61; 32]).public_key().to_bytes());
         wallet::ensure_wallet_state(root.path(), persona, "admin test").unwrap();
         assert!(
             run_text(root.path(), &request("add-passphrase"), "one\ntwo\n")

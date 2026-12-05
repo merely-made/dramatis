@@ -35,12 +35,18 @@ fn host(root: Option<&Path>) -> Host {
     )
 }
 
-fn stage(root: &Path, persona: PersonaId) {
+/// Stage the persona whose profile master is seeded from `n` (D21, D23).
+fn stage(root: &Path, n: u8) -> PersonaId {
     // One store per data root: a wallet's secrets are never kept raw.
     if castellan::custody::os_kek::os_kek_store(root).is_none() {
         castellan::custody::os_kek::install_memory_os_kek(root);
     }
-    ensure_wallet_state(root, persona, "Receipt host").unwrap();
+    let master = personae::InMemoryProvider::from_seed([n; 32]);
+    let chain_root = sporran::wallet_store::PersonaChainRoot(
+        personae::IdentityProvider::master_public_key(&master).to_bytes(),
+    );
+    let persona = chain_root.persona_id();
+    ensure_wallet_state(root, chain_root, "Receipt host").unwrap();
     let epoch = load_persona_wallet(root, persona)
         .unwrap()
         .unwrap()
@@ -48,6 +54,7 @@ fn stage(root: &Path, persona: PersonaId) {
     // Same fixture secret for both personas: refusal must depend on persona
     // binding as well as possession of the epoch secret.
     stage_persona_private_epoch(root, persona, epoch, b"receipt-private-epoch").unwrap();
+    persona
 }
 
 fn book(scope: &PersonaScope, petname: &str) -> ContactBook {
@@ -84,10 +91,8 @@ fn disk_receipt<C: Codec>() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("wallet");
         let path = dir.path().join("contacts.redb");
-        let work = PersonaId::new();
-        let burner = PersonaId::new();
-        stage(&root, work);
-        stage(&root, burner);
+        let work = stage(&root, 0x71);
+        let burner = stage(&root, 0x72);
         let scope = PersonaScope::new(work.as_uuid().to_string());
         let burner_scope = PersonaScope::new(burner.as_uuid().to_string());
         let key = format!("personas/{}/contacts", scope.as_str());

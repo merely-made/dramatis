@@ -329,6 +329,11 @@ fn init(config: &Config) -> Result<(), String> {
         return Err("the new vault already held that profile".into());
     }
     println!("created profile {} with master {}", id.0, hex(&profile.master.public_key().to_bytes()));
+    // Its wallet persona record, in the wallet beside the vault (D22, D24).
+    let wallet = personae::wallet_dir(directory);
+    if let Err(error) = castellan::custody::wallet::ensure_profile_record(&wallet, &profile.master.public_key()) {
+        eprintln!("djinn-custodian: the wallet persona record was not made ({error}); it is made at the next unlock");
+    }
     Ok(())
 }
 
@@ -371,10 +376,11 @@ fn adopt_data(config: &Config, data_from: &Path, passphrase: Option<&str>) -> Re
     Err(format!("the wallet is adopted, but {} copies remain in {}; remove them as their owner", adopted.left.len(), data_from.display()))
 }
 
-/// The owner's acts on the wallet's padlock, over the configured data root.
+/// The owner's acts on the wallet's padlock, over the wallet beside the vault.
 fn wallet_root(config: &Config, args: &Args) -> Result<(), String> {
     use djinn_custodian::wallet::root_admin::{Request, run};
-    let data_root = config.vault.data_root.as_deref().ok_or("the configuration names no vault.data_root")?;
+    let wallet = personae::wallet_dir(&config.vault.directory);
+    let data_root = wallet.as_path();
     let request = Request {
         action: args.action.as_deref().ok_or("wallet-root needs --action")?,
         kid: args.kid.as_deref(),

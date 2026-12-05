@@ -40,12 +40,18 @@ fn host(root: &Path) -> Host {
     )
 }
 
-fn stage(root: &Path, persona: PersonaId) {
+/// Stage the persona whose profile master is seeded from `n` (D21, D23).
+fn stage(root: &Path, n: u8) -> PersonaId {
     // One store per data root: a wallet's secrets are never kept raw.
     if castellan::custody::os_kek::os_kek_store(root).is_none() {
         castellan::custody::os_kek::install_memory_os_kek(root);
     }
-    ensure_wallet_state(root, persona, "Intake receipt host").unwrap();
+    let master = personae::InMemoryProvider::from_seed([n; 32]);
+    let chain_root = sporran::wallet_store::PersonaChainRoot(
+        personae::IdentityProvider::master_public_key(&master).to_bytes(),
+    );
+    let persona = chain_root.persona_id();
+    ensure_wallet_state(root, chain_root, "Intake receipt host").unwrap();
     let epoch = load_persona_wallet(root, persona)
         .unwrap()
         .unwrap()
@@ -53,6 +59,7 @@ fn stage(root: &Path, persona: PersonaId) {
     // Deliberately shared epoch material: isolation must bind the persona,
     // rather than rely on accidentally distinct fixture secrets.
     stage_persona_private_epoch(root, persona, epoch, b"webfinger-intake-epoch").unwrap();
+    persona
 }
 
 fn fixture() -> WebFingerIntake {
@@ -175,10 +182,8 @@ fn disk_receipt<C: Codec>(trust: TrustState) {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("wallet");
         let path = dir.path().join("intake.redb");
-        let work = PersonaId::new();
-        let burner = PersonaId::new();
-        stage(&root, work);
-        stage(&root, burner);
+        let work = stage(&root, 0x71);
+        let burner = stage(&root, 0x72);
         let scope = PersonaScope::new(work.as_uuid().to_string());
         let burner_scope = PersonaScope::new(burner.as_uuid().to_string());
         let before = trusted_contact(trust);

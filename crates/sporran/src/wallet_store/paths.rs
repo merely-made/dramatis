@@ -215,19 +215,16 @@ mod tests {
         // Something that is not a persona at all.
         fs::create_dir_all(root.join(PERSONAS_DIR).join("not-a-uuid")).unwrap();
 
-        let real = PersonaId::from_uuid(Uuid::from_u128(0x22));
-        let later = PersonaId::from_uuid(Uuid::from_u128(0x11));
-        for persona in [real, later] {
-            save_persona_wallet(
-                &root,
-                &PersonaWalletManifest::new(persona, fixture_chain_root(), fixture_epoch()),
-            )
-            .unwrap();
+        let (real, later) = (manifest_for(0x22), manifest_for(0x11));
+        for manifest in [&real, &later] {
+            save_persona_wallet(&root, manifest).unwrap();
         }
+        let mut sorted = vec![real.persona_id, later.persona_id];
+        sorted.sort();
 
         assert_eq!(
             list_personas(&root).unwrap(),
-            vec![later, real],
+            sorted,
             "wallets only, sorted by UUID so the answer is stable"
         );
         let _ = fs::remove_dir_all(&root);
@@ -241,23 +238,19 @@ mod tests {
             Err(PersonaResolutionError::Missing { .. })
         ));
 
-        let first = PersonaId::from_uuid(Uuid::from_u128(0x31));
-        save_persona_wallet(
-            &root,
-            &PersonaWalletManifest::new(first, fixture_chain_root(), fixture_epoch()),
-        )
-        .unwrap();
+        let first = manifest_for(0x31);
+        save_persona_wallet(&root, &first).unwrap();
+        let first = first.persona_id;
         assert_eq!(resolve_persona(&root, None).unwrap(), first);
 
-        let second = PersonaId::from_uuid(Uuid::from_u128(0x32));
-        save_persona_wallet(
-            &root,
-            &PersonaWalletManifest::new(second, fixture_chain_root(), fixture_epoch()),
-        )
-        .unwrap();
+        let second = manifest_for(0x32);
+        save_persona_wallet(&root, &second).unwrap();
+        let second = second.persona_id;
         match resolve_persona(&root, None) {
             Err(PersonaResolutionError::Several { personas, .. }) => {
-                assert_eq!(personas, vec![first, second]);
+                let mut both = vec![first, second];
+                both.sort();
+                assert_eq!(personas, both);
             },
             other => panic!("several wallets must be refused with both named: {other:?}"),
         }

@@ -98,6 +98,10 @@ fn wallet_refusal(code: djinn_custodian::Refusal) -> CustodyRefusal {
 }
 
 impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
+    fn wallet_dir(&self) -> Option<std::path::PathBuf> {
+        self.data_root().map(Path::to_path_buf)
+    }
+
     fn snapshot(&self) -> std::io::Result<IdentitySurfaceSnapshot> {
         PersonaeHost::snapshot(self)
     }
@@ -280,7 +284,7 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
             issued_at_ms: request.issued_at_ms,
             expires_at_ms: request.expires_at_ms,
         };
-        djinn_custodian::wallet::station_grant(wallet_root, &wire, issuer).map_err(|reason| match reason.as_str() {
+        djinn_custodian::wallet::station_grant(wallet_root, &wire, issuer, self).map_err(|reason| match reason.as_str() {
             "no-wallet" => CustodyRefusal::NoWallet,
             _ => CustodyRefusal::Refused { reason },
         })
@@ -290,7 +294,7 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
         if PersonaeHost::is_locked(self) {
             return Err(CustodyRefusal::Locked);
         }
-        djinn_custodian::wallet::revoke_device(wallet_root, device).map_err(failed)
+        djinn_custodian::wallet::revoke_device(wallet_root, device, self).map_err(failed)
     }
 
     fn wallet_public(&self, wallet_root: &Path) -> Result<WalletPublic, CustodyRefusal> {

@@ -161,7 +161,7 @@ mod tests {
     #[test]
     fn revoke_remote_auth_device_refreshes_remaining_private_read_grants() {
         let root = temp_data_root("remote-auth-revoke-refresh");
-        crate::custody::wallet::ensure_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
+        crate::custody::wallet::ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
 
         let first_device = DeviceId::from_uuid(Uuid::from_u128(0xbeef1));
         let second_device = DeviceId::from_uuid(Uuid::from_u128(0xbeef2));
@@ -192,6 +192,7 @@ mod tests {
                 epoch_id: initial_epoch.epoch_id,
                 epoch_secret: initial_epoch.epoch_secret.clone(),
             }],
+            &masters()[..],
         )
         .unwrap();
 
@@ -220,11 +221,12 @@ mod tests {
                 epoch_id: initial_epoch.epoch_id,
                 epoch_secret: initial_epoch.epoch_secret.clone(),
             }],
+            &masters()[..],
         )
         .unwrap();
         let second_grant_ref_before = device_grant_set_ref(&second_grant_before.0);
 
-        let outcome = revoke_remote_auth_device(&root, first_device).unwrap();
+        let outcome = revoke_remote_auth_device(&root, first_device, &masters()[..]).unwrap();
         assert_eq!(outcome.rotated_personas, vec![fixture_persona()]);
         assert_eq!(outcome.refreshed_devices, vec![second_device]);
 
@@ -309,7 +311,7 @@ mod tests {
         let delegatee_root = temp_data_root("remote-auth-revoke-enrollment-to");
         crate::custody::wallet::ensure_wallet_state(
             &delegator_root,
-            fixture_persona(),
+            fixture_root(),
             "Studio PC",
         )
         .unwrap();
@@ -348,6 +350,7 @@ mod tests {
                 epoch_id: initial_epoch.epoch_id,
                 epoch_secret: initial_epoch.epoch_secret.clone(),
             }],
+            &masters()[..],
         )
         .unwrap();
 
@@ -378,10 +381,11 @@ mod tests {
                 epoch_id: initial_epoch.epoch_id,
                 epoch_secret: initial_epoch.epoch_secret.clone(),
             }],
+            &masters()[..],
         )
         .unwrap();
 
-        let outcome = revoke_remote_auth_device(&delegator_root, first_device).unwrap();
+        let outcome = revoke_remote_auth_device(&delegator_root, first_device, &masters()[..]).unwrap();
         assert_eq!(outcome.refreshed_devices, vec![second_device]);
 
         let revoked_err =

@@ -35,13 +35,19 @@ pub(super) fn vault() -> tempfile::TempDir {
         opened.storage.save_profile(&Profile::new(ProfileId(id.into()), id, Ed25519Keypair::from_seed(seed))).unwrap();
     }
     std::fs::create_dir(dir.path().join("data")).unwrap();
-    // The data root's wallet store, through the test seam (custody D9).
-    castellan::custody::os_kek::install_memory_os_kek(&dir.path().join("data"));
+    // The wallet beside the vault (D24), through the test seam (custody D9).
+    castellan::custody::os_kek::install_memory_os_kek(&wallet(&dir));
     dir
 }
 
+/// The credential catalog's root.
 pub(super) fn data(dir: &tempfile::TempDir) -> PathBuf {
     dir.path().join("data")
+}
+
+/// The wallet, beside the vault (persona document D24).
+pub(super) fn wallet(dir: &tempfile::TempDir) -> PathBuf {
+    personae::wallet_dir(&dir.path().join("vault"))
 }
 
 pub(super) fn config(dir: &tempfile::TempDir, consent: &str, grants: Value) -> Config {
@@ -149,9 +155,10 @@ fn derived_keys_of_either_root_are_answered_where_the_key_is() {
     let home_key = Operation::PublicKey { source: Source::Persona, profile: Some("home".into()) };
     assert!(matches!(answer(h.outcome(session, home_key)), Answer::PublicKey { key } if key == direct(dir.path(), "home").master_public_key().to_bytes()));
 
-    // The wallet root answers only once a wallet exists.
-    assert_eq!(code(&h.outcome(session, derive(Source::Wallet, None, "app/w"))), "no-wallet");
-    let seed = castellan::custody::wallet::ensure_wallet_state(&data(&dir), PersonaId::new(), "fixture").unwrap();
+    // Unlocking made the open profile's wallet beside the vault (D22, D24),
+    // and the wallet root answers from there.
+    let work_root = personae::carry::PersonaChainRoot(work.master_public_key().to_bytes());
+    let seed = castellan::custody::wallet::ensure_wallet_state(&wallet(&dir), work_root, "fixture").unwrap();
     let Answer::Released { master_public_key, keys } = answer(h.outcome(session, derive(Source::Wallet, None, "app/w"))) else { panic!() };
     let wallet = personae::InMemoryProvider::from_seed(seed);
     assert_eq!(master_public_key, wallet.master_public_key().to_bytes());
@@ -161,8 +168,9 @@ fn derived_keys_of_either_root_are_answered_where_the_key_is() {
 #[test]
 fn wallet_epochs_are_the_derivation_djinn_made_and_need_a_wallet_grant() {
     let dir = vault();
-    let persona = PersonaId::new();
-    castellan::custody::wallet::ensure_wallet_state(&data(&dir), persona, "fixture").unwrap();
+    let chain = super::any_root();
+    let persona = chain.persona_id();
+    castellan::custody::wallet::ensure_wallet_state(&wallet(&dir), chain, "fixture").unwrap();
     let epochs = |persona: PersonaId, device_bound| Operation::EpochKeys {
         persona: persona.as_uuid().to_string(),
         device_label: Some("this device".into()),
@@ -178,11 +186,11 @@ fn wallet_epochs_are_the_derivation_djinn_made_and_need_a_wallet_grant() {
     let session = h.open(djinn());
     assert_eq!(code(&h.outcome(session, epochs(persona, false))), "locked");
     h.unlock(session);
-    let epoch = castellan::custody::wallet::load_current_private_epoch(&data(&dir), persona).unwrap().unwrap().epoch_secret;
+    let epoch = castellan::custody::wallet::load_current_private_epoch(&wallet(&dir), persona).unwrap().unwrap().epoch_secret;
     let Answer::EpochKeys { keys } = answer(h.outcome(session, epochs(persona, false))) else { panic!() };
     assert_eq!(keys[0].key.expose(), blake3::derive_key("mere.test.epoch.v1", &epoch));
     let Answer::EpochKeys { keys } = answer(h.outcome(session, epochs(persona, true))) else { panic!() };
-    let device = castellan::custody::wallet::load_local_device_identity(&data(&dir)).unwrap().unwrap();
+    let device = castellan::custody::wallet::load_local_device_identity(&wallet(&dir)).unwrap().unwrap();
     let mut material = epoch.to_vec();
     material.extend_from_slice(&Ed25519Keypair::from_seed(device.device_seed).public_key().to_bytes());
     assert_eq!(keys[0].key.expose(), blake3::derive_key("mere.test.epoch.v1", &material), "bound to this device's public root");
@@ -192,8 +200,9 @@ fn wallet_epochs_are_the_derivation_djinn_made_and_need_a_wallet_grant() {
 #[test]
 fn retained_payloads_seal_and_unseal_only_for_the_open_profile() {
     let dir = vault();
-    let persona = PersonaId::new();
-    castellan::custody::wallet::ensure_wallet_state(&data(&dir), persona, "fixture").unwrap();
+    let chain = super::any_root();
+    let persona = chain.persona_id();
+    castellan::custody::wallet::ensure_wallet_state(&wallet(&dir), chain, "fixture").unwrap();
     let mut h = Harness::new(config(&dir, "deny", base(json!([{"operation": "payload", "consent": "none"}]))));
     let session = h.open(djinn());
     h.unlock(session);

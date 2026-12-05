@@ -36,8 +36,10 @@ mod enrollment {
     #[test]
     fn successful_narrower_issuance_round_trips_the_stored_set_and_refs() {
         let root = super::store_dir();
-        let persona = PersonaId::from_uuid(uuid::Uuid::from_u128(0xad31));
-        ensure_wallet_state(root.path(), persona, "audit fixture").unwrap();
+        let profile = personae::InMemoryProvider::from_seed([0x31; 32]);
+        let chain_root = PersonaChainRoot(personae::IdentityProvider::master_public_key(&profile).to_bytes());
+        let persona = chain_root.persona_id();
+        ensure_wallet_state(root.path(), chain_root, "audit fixture").unwrap();
         let local = LocalDeviceIdentity::new(
             DeviceId::from_uuid(uuid::Uuid::from_u128(0xad32)),
             [0x3b; 32],
@@ -45,10 +47,10 @@ mod enrollment {
         );
         let mut request = spec(&local, persona);
         request.scopes.push("transport.egress".into());
-        issue_remote_auth_device_grant(root.path(), &request).unwrap();
+        issue_remote_auth_device_grant(root.path(), &request, &profile).unwrap();
         request.personas.clear();
         request.scopes = vec!["transport.egress".into()];
-        let issued = issue_remote_auth_device_grant(root.path(), &request).unwrap();
+        let issued = issue_remote_auth_device_grant(root.path(), &request, &profile).unwrap();
         assert!(issued.personas.is_empty());
         let restored = load_device_grant_set(root.path(), local.device_id).unwrap();
         assert_eq!(restored, issued);
@@ -93,8 +95,10 @@ mod enrollment {
     fn invalid_wrapping_keys_refuse_before_persisting_the_enrollment_payload() {
         let issuer = super::store_dir();
         let recipient = super::store_dir();
-        let persona = PersonaId::from_uuid(uuid::Uuid::from_u128(0xad41));
-        ensure_wallet_state(issuer.path(), persona, "audit fixture").unwrap();
+        let profile = personae::InMemoryProvider::from_seed([0x41; 32]);
+        let chain_root = PersonaChainRoot(personae::IdentityProvider::master_public_key(&profile).to_bytes());
+        let persona = chain_root.persona_id();
+        ensure_wallet_state(issuer.path(), chain_root, "audit fixture").unwrap();
         let local = ensure_local_device_identity(recipient.path(), "audit fixture").unwrap();
         let mut request = spec(&local, persona);
         request.scopes.push("private.read".into());
@@ -112,7 +116,7 @@ mod enrollment {
             )
             .unwrap(),
         });
-        issue_remote_auth_device_grant(issuer.path(), &request).unwrap();
+        issue_remote_auth_device_grant(issuer.path(), &request, &profile).unwrap();
         let bundle = build_remote_auth_enrollment_bundle(issuer.path(), local.device_id).unwrap();
         assert!(
             load_device_grant_set(recipient.path(), local.device_id)
@@ -171,13 +175,15 @@ mod revocation {
     use castellan::custody::wallet::*;
     use sporran::{wallet_grant::*, wallet_store::*};
     use personae::carry::DeviceId;
-    use personae::{IdentityProvider, PersonaId, carry::revoke_device_grant_set};
+    use personae::{IdentityProvider, carry::revoke_device_grant_set};
 
     #[test]
     fn rotating_another_device_withholds_private_keys_for_a_revoked_persona_certificate() {
         let root = super::store_dir();
-        let persona = PersonaId::from_uuid(uuid::Uuid::from_u128(0xad51));
-        let master_seed = ensure_wallet_state(root.path(), persona, "audit fixture").unwrap();
+        let profile = personae::InMemoryProvider::from_seed([0x51; 32]);
+        let chain_root = PersonaChainRoot(personae::IdentityProvider::master_public_key(&profile).to_bytes());
+        let persona = chain_root.persona_id();
+        let master_seed = ensure_wallet_state(root.path(), chain_root, "audit fixture").unwrap();
         let old_epoch = load_current_private_epoch(root.path(), persona)
             .unwrap()
             .unwrap();
@@ -211,13 +217,14 @@ mod revocation {
                         epoch_secret: old_epoch.epoch_secret.clone(),
                     }],
                 },
+                &profile,
             )
             .unwrap();
             enrolled.push((local, set, material));
         }
         let (withdrawn, set, material) = &enrolled[1];
         let persona_id = set.personas[&persona].certificate.id();
-        let statements: Vec<_> = revoke_device_grant_set(master_seed, set, 1_780_000_000_000)
+        let statements: Vec<_> = revoke_device_grant_set(&personae::InMemoryProvider::from_seed(master_seed), |_| Ok(personae::InMemoryProvider::from_seed([0x51; 32])), set, 1_780_000_000_000)
             .unwrap()
             .into_iter()
             .filter(|s| s.revocation.certificate == persona_id)
@@ -248,7 +255,7 @@ mod revocation {
         let previous_record = load_wrapped_epoch_record(root.path(), persona_id)
             .unwrap()
             .unwrap();
-        let outcome = revoke_remote_auth_device(root.path(), enrolled[0].0.device_id).unwrap();
+        let outcome = revoke_remote_auth_device(root.path(), enrolled[0].0.device_id, &profile).unwrap();
         assert!(!outcome.refreshed_devices.contains(&withdrawn.device_id));
         let new_epoch = load_current_private_epoch(root.path(), persona)
             .unwrap()
@@ -281,13 +288,14 @@ mod interruptions {
     #[cfg(windows)]
     #[test]
     fn retry_after_refused_persona_write_rotates_the_exposed_epoch() {
-        use personae::PersonaId;
         use personae::carry::DeviceId;
         use sporran::wallet_grant::*;
         use std::os::windows::fs::OpenOptionsExt;
         let root = super::store_dir();
-        let persona = PersonaId::from_uuid(uuid::Uuid::from_u128(0xad71));
-        ensure_wallet_state(root.path(), persona, "audit fixture").unwrap();
+        let profile = personae::InMemoryProvider::from_seed([0x71; 32]);
+        let chain_root = PersonaChainRoot(personae::IdentityProvider::master_public_key(&profile).to_bytes());
+        let persona = chain_root.persona_id();
+        ensure_wallet_state(root.path(), chain_root, "audit fixture").unwrap();
         let old_epoch = load_current_private_epoch(root.path(), persona)
             .unwrap()
             .unwrap();
@@ -319,6 +327,7 @@ mod interruptions {
                     .unwrap(),
                 }],
             },
+            &profile,
         )
         .unwrap();
         let certificate = set.personas[&persona].certificate.id();
@@ -333,7 +342,7 @@ mod interruptions {
             .share_mode(0)
             .open(&path)
             .unwrap();
-        assert!(revoke_remote_auth_device(root.path(), local.device_id).is_err());
+        assert!(revoke_remote_auth_device(root.path(), local.device_id, &profile).is_err());
         drop(obstacle);
         assert_eq!(std::fs::read(&path).unwrap(), before);
         assert!(
@@ -354,7 +363,7 @@ mod interruptions {
                 std::fs::remove_file(entry.path()).unwrap();
             }
         }
-        let retry = revoke_remote_auth_device(root.path(), local.device_id).unwrap();
+        let retry = revoke_remote_auth_device(root.path(), local.device_id, &profile).unwrap();
         assert!(retry.already_revoked);
         assert_eq!(retry.rotated_personas, vec![persona]);
         assert!(device_is_fully_revoked(root.path(), local.device_id).unwrap());

@@ -192,7 +192,8 @@ harness = false
 [[bin]]
 name = "personae-agent"
 path = "src/bin/personae-agent.rs"
-required-features = ["agent"]
+# The wallet: a profile made here gets its persona record (persona document D22).
+required-features = ["agent", "wallet"]
 
 [lints]
 workspace = true

@@ -45,7 +45,7 @@ fn kinds(root: &Path) -> Vec<(String, SlotKind)> {
 /// The flow every store must pass: create under AutoOs, add a passphrase,
 /// Prompt unlock, wrong passphrase, change it, remove a slot, last slot kept.
 fn whole_flow(root: &Path, method: &str) {
-    ensure_wallet_state(root, fixture_persona(), "Studio PC").unwrap();
+    ensure_wallet_state(root, fixture_root(), "Studio PC").unwrap();
     let seed = load_identity_seed(root)
         .unwrap()
         .expect("AutoOs opens the OS slot");
@@ -111,7 +111,7 @@ fn dpapi_slot_whole_flow() {
 fn a_real_dpapi_blob_fits_the_bound() {
     let root = temp_data_root("padlock-dpapi-blob");
     install_os_kek_store(&root, Arc::new(Dpapi));
-    ensure_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
+    ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
     let slot = &wallet_padlock_slots(&root).unwrap()[0];
     let blob = slot.os_blob.as_ref().expect("a DPAPI slot keeps its blob");
     eprintln!("DPAPI blob for a 32-byte KEK: {} bytes", blob.len());
@@ -133,7 +133,7 @@ fn provider_store_holds_a_kek_per_slot() {
     let root = temp_data_root("padlock-provider");
     let memory = Arc::new(crate::custody::auto_unlock_provider::tests::Memory::default());
     install_os_kek_store(&root, Arc::new(Provider(memory)));
-    ensure_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
+    ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
     assert!(load_identity_seed(&root).unwrap().is_some());
     assert_eq!(kinds(&root), [("keychain".to_string(), SlotKind::Kek)]);
     assert_eq!(wallet_padlock_slots(&root).unwrap()[0].os_blob, None);
@@ -146,7 +146,7 @@ fn missing_os_item_does_not_hide_a_working_slot() {
     let root = temp_data_root("padlock-os-fallback");
     let store = Arc::new(MemoryOsKek::default());
     install_os_kek_store(&root, store.clone());
-    ensure_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
+    ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
     let seed = load_identity_seed(&root).unwrap().unwrap();
     let first = &wallet_padlock_slots(&root).unwrap()[0].kid;
     add_wallet_os_slot(&root, &WalletUnlock::Os).unwrap();
@@ -165,13 +165,13 @@ fn missing_os_item_does_not_hide_a_working_slot() {
 fn prompt_first_run_creates_a_passphrase_padlock() {
     let root = temp_data_root("padlock-prompt-first-run");
     mode(&root, StartupUnlockMode::Prompt);
-    let refused = ensure_wallet_state(&root, fixture_persona(), "Studio PC");
+    let refused = ensure_wallet_state(&root, fixture_root(), "Studio PC");
     assert!(
         refused.is_err(),
         "no sealed store before the padlock exists"
     );
     create_wallet_padlock_with_passphrase(&root, "owner phrase").unwrap();
-    ensure_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
+    ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
     let seed = load_identity_seed(&root).unwrap();
     assert!(seed.is_some());
     assert_eq!(kinds(&root), [("pass".to_string(), SlotKind::Passphrase)]);
@@ -188,7 +188,7 @@ fn prompt_first_run_creates_a_passphrase_padlock() {
 fn memory_wallet(tag: &str) -> std::path::PathBuf {
     let root = temp_data_root(tag);
     install_os_kek_store(&root, Arc::new(MemoryOsKek::default()));
-    ensure_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
+    ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
     root
 }
 
@@ -257,7 +257,7 @@ fn legacy_wallet(tag: &str) -> std::path::PathBuf {
     crate::custody::load_or_create_auto_unlock_root(identity_auto_unlock_root_path(&root))
         .unwrap()
         .unwrap();
-    ensure_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
+    ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
     assert!(
         !wallet_padlock_path(&root).exists(),
         "a legacy root keeps working as before"

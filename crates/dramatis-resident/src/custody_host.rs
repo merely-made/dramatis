@@ -101,6 +101,11 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     }
     /// The public identity read model, answerable while locked.
     fn snapshot(&self) -> std::io::Result<IdentitySurfaceSnapshot>;
+    /// The wallet this host holds in-process, beside its vault (D24). A
+    /// custodian holds its own and names none here.
+    fn wallet_dir(&self) -> Option<std::path::PathBuf> {
+        None
+    }
     /// Public identity for an application opening a custody session.
     fn application_status(
         &self,

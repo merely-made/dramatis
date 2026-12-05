@@ -18,12 +18,15 @@ fn a_signed_grant_with_extra_authority_is_not_a_sited_station_grant() {
     // A grant carrying identity.act as well: the extra action lands on a
     // persona certificate, so the set has persona authority in it and the
     // station policy must refuse it.
+    let master = InMemoryProvider::from_seed([0x52; 32]);
+    let persona = personae::PersonaId::for_master(&master.master_public_key().to_bytes());
     let signed = personae::carry::issue_device_grant_set(
-        seed,
+        &issuer,
+        |_| Ok(InMemoryProvider::from_seed([0x52; 32])),
         device_id,
         DevicePublicKey::from(station.public_key()),
         &[TRANSPORT_EGRESS_SCOPE, "identity.act"],
-        &[personae::PersonaId::new()],
+        &[persona],
         100,
         100,
     )
@@ -41,7 +44,8 @@ fn sign_with(
     move |spec| {
         let actions: Vec<&str> = spec.scopes.iter().map(String::as_str).collect();
         let set = personae::carry::issue_device_grant_set(
-            seed,
+            &InMemoryProvider::from_seed(seed),
+            |_| Err::<InMemoryProvider, _>(personae::delegation::DelegationError::Identity),
             spec.device_id,
             spec.delegatee_pubkey,
             &actions,

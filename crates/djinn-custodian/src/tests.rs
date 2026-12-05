@@ -32,6 +32,14 @@ pub(crate) fn djinn() -> Peer {
     }
 }
 
+/// A fresh persona's chain root: a master key no profile here holds, named by
+/// the persona id it computes (persona document D23).
+pub(crate) fn any_root() -> personae::carry::PersonaChainRoot {
+    static NEXT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0x60);
+    let seed = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    personae::carry::PersonaChainRoot(personae::Ed25519Keypair::from_seed([seed; 32]).public_key().to_bytes())
+}
+
 fn consent_helper() -> Peer {
     Peer::Signed {
         team: "TEAM".into(),

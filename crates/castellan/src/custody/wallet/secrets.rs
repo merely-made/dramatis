@@ -294,8 +294,7 @@ mod tests {
     #[test]
     fn explicit_auto_os_unlock_opens_a_locked_seed_without_changing_startup_mode() {
         let root = temp_data_root("explicit-auto-os-unlock");
-        let persona = fixture_persona();
-        ensure_wallet_state(&root, persona, "Studio PC").unwrap();
+        ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
         save_device_settings(
             &root,
             &DeviceSettings {
@@ -325,8 +324,7 @@ mod tests {
     #[test]
     fn relock_after_manual_unlock_hides_the_seed_again_under_locked_startup() {
         let root = temp_data_root("manual-relock");
-        let persona = fixture_persona();
-        ensure_wallet_state(&root, persona, "Studio PC").unwrap();
+        ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
         save_device_settings(
             &root,
             &DeviceSettings {

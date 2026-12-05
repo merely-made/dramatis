@@ -16,11 +16,11 @@ mod tests {
     #[test]
     fn issue_remote_auth_device_grant_rejects_unknown_persona_wallet() {
         let root = temp_data_root("remote-auth-missing-persona");
-        crate::custody::wallet::ensure_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
+        crate::custody::wallet::ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
 
         let mut spec = sample_remote_auth_spec();
         spec.personas.push(second_persona());
-        let err = issue_remote_auth_device_grant(&root, &spec).unwrap_err();
+        let err = issue_remote_auth_device_grant(&root, &spec, &masters()[..]).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::NotFound);
 
         let _ = std::fs::remove_dir_all(&root);
@@ -29,7 +29,7 @@ mod tests {
     #[test]
     fn issue_remote_auth_device_grant_rejects_wrapped_epoch_outside_persona_set() {
         let root = temp_data_root("remote-auth-mismatch");
-        crate::custody::wallet::ensure_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
+        crate::custody::wallet::ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
 
         let mut spec = sample_remote_auth_spec();
         spec.wrapped_private_epochs.push(EpochCarriage {
@@ -40,7 +40,7 @@ mod tests {
                 wrapped_key: vec![0xca, 0xfe],
             },
         });
-        let err = issue_remote_auth_device_grant(&root, &spec).unwrap_err();
+        let err = issue_remote_auth_device_grant(&root, &spec, &masters()[..]).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
 
         let _ = std::fs::remove_dir_all(&root);
@@ -49,11 +49,11 @@ mod tests {
     #[test]
     fn issue_remote_auth_device_grant_rejects_private_read_without_wrapped_epoch() {
         let root = temp_data_root("remote-auth-missing-wrap");
-        crate::custody::wallet::ensure_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
+        crate::custody::wallet::ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
 
         let mut spec = sample_remote_auth_spec();
         spec.wrapped_private_epochs.clear();
-        let err = issue_remote_auth_device_grant(&root, &spec).unwrap_err();
+        let err = issue_remote_auth_device_grant(&root, &spec, &masters()[..]).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
 
         let _ = std::fs::remove_dir_all(&root);
@@ -62,12 +62,12 @@ mod tests {
     #[test]
     fn private_read_free_grant_can_skip_wrapped_epoch_material() {
         let root = temp_data_root("remote-auth-no-private");
-        crate::custody::wallet::ensure_wallet_state(&root, fixture_persona(), "Studio PC").unwrap();
+        crate::custody::wallet::ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
 
         let mut spec = sample_remote_auth_spec();
         spec.scopes = vec!["identity.act".into(), "transport.egress".into()];
         spec.wrapped_private_epochs.clear();
-        let grant = issue_remote_auth_device_grant(&root, &spec).unwrap();
+        let grant = issue_remote_auth_device_grant(&root, &spec, &masters()[..]).unwrap();
         assert!(stored_epochs_for(&root, &grant, fixture_persona()).is_empty());
 
         let _ = std::fs::remove_dir_all(&root);

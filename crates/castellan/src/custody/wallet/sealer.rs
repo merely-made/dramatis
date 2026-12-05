@@ -116,8 +116,10 @@ mod tests {
         ));
         let _ = std::fs::remove_dir_all(&dir);
         crate::custody::os_kek::install_memory_os_kek(&dir);
-        let persona = PersonaId::new();
-        ensure_wallet_state(&dir, persona, "Test PC").unwrap();
+        let master = personae::InMemoryProvider::random();
+        let root = super::super::PersonaChainRoot(personae::IdentityProvider::master_public_key(&master).to_bytes());
+        let persona = root.persona_id();
+        ensure_wallet_state(&dir, root, "Test PC").unwrap();
         let head = load_persona_wallet(&dir, persona)
             .unwrap()
             .unwrap()

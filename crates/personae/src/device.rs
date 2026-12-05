@@ -1,0 +1,175 @@
+// Copyright 2026 Mark Alan Boykin
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+// SPDX-License-Identifier: MPL-2.0
+
+//! Keys made on the device (persona document D3, D4, D8).
+//!
+//! A device key comes from this machine's own private `device_seed`, the
+//! persona's id and a caller's label, and nothing else: a sibling device or
+//! a master holder cannot recompute it. A [`DeviceKeypair`] is a carrier key
+//! a transport binds; a [`DeviceAuthor`] signs log operations and never gives
+//! up its secret.
+
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
+
+use crate::carry::LocalDeviceIdentity;
+use crate::{Ed25519Keypair, Ed25519PublicKey, Ed25519Signature, IdentityError, PersonaId};
+
+/// The blake3 context of a device carrier key.
+pub const DEVICE_CARRIER_CONTEXT: &str = "dramatis.device.carrier.v1";
+/// The blake3 context of a device author key.
+pub const DEVICE_AUTHOR_CONTEXT: &str = "dramatis.device.author.v1";
+
+/// `derive_key(context, device_seed ‖ persona ‖ u32_le(label.len()) ‖ label)`.
+fn derive(
+    context: &str,
+    device: &LocalDeviceIdentity,
+    persona: PersonaId,
+    label: &[u8],
+) -> Result<Ed25519Keypair, IdentityError> {
+    let length = u32::try_from(label.len())
+        .map_err(|_| IdentityError::DerivationFailed("device key label is too long".into()))?;
+    let mut material = Zeroizing::new(Vec::with_capacity(52 + label.len()));
+    material.extend_from_slice(&device.device_seed);
+    material.extend_from_slice(persona.as_uuid().as_bytes());
+    material.extend_from_slice(&length.to_le_bytes());
+    material.extend_from_slice(label);
+    let mut seed = blake3::derive_key(context, &material);
+    let keypair = Ed25519Keypair::from_seed(seed);
+    seed.zeroize();
+    Ok(keypair)
+}
+
+/// A carrier key made on this device for one persona and label.
+#[derive(Clone)]
+pub struct DeviceKeypair(Ed25519Keypair);
+
+impl DeviceKeypair {
+    /// This device's carrier key for `persona` under `label`.
+    ///
+    /// # Errors
+    ///
+    /// A label longer than `u32::MAX` bytes.
+    pub fn carrier(
+        device: &LocalDeviceIdentity,
+        persona: PersonaId,
+        label: &[u8],
+    ) -> Result<Self, IdentityError> {
+        derive(DEVICE_CARRIER_CONTEXT, device, persona, label).map(Self)
+    }
+
+    /// The keypair itself, for an API that takes a plain one.
+    pub fn into_keypair(self) -> Ed25519Keypair {
+        self.0
+    }
+}
+
+impl std::ops::Deref for DeviceKeypair {
+    type Target = Ed25519Keypair;
+
+    fn deref(&self) -> &Ed25519Keypair {
+        &self.0
+    }
+}
+
+impl ZeroizeOnDrop for DeviceKeypair {}
+
+/// An author key made on this device: it answers its public key and signs,
+/// and offers no way to read its seed.
+pub struct DeviceAuthor(Ed25519Keypair);
+
+impl DeviceAuthor {
+    /// This device's author key for `persona` under `label`.
+    ///
+    /// # Errors
+    ///
+    /// A label longer than `u32::MAX` bytes.
+    pub fn new(
+        device: &LocalDeviceIdentity,
+        persona: PersonaId,
+        label: &[u8],
+    ) -> Result<Self, IdentityError> {
+        derive(DEVICE_AUTHOR_CONTEXT, device, persona, label).map(Self)
+    }
+
+    /// The public key a log operation verifies under.
+    pub fn public_key(&self) -> Ed25519PublicKey {
+        self.0.public_key()
+    }
+
+    /// Sign `message`; the key stays here.
+    pub fn sign(&self, message: &[u8]) -> Ed25519Signature {
+        self.0.sign(message)
+    }
+}
+
+impl ZeroizeOnDrop for DeviceAuthor {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::CarrierKeypair;
+    use crate::KeyTier;
+    use crate::carry::DeviceId;
+
+    fn device(seed: u8) -> LocalDeviceIdentity {
+        LocalDeviceIdentity::new(DeviceId::new(), [seed; 32], "test".into())
+    }
+
+    #[test]
+    fn the_derivation_is_the_named_blake3_context_over_seed_persona_and_framed_label() {
+        let (device, persona) = (device(7), PersonaId::new());
+        let mut material = [7u8; 32].to_vec();
+        material.extend_from_slice(persona.as_uuid().as_bytes());
+        material.extend_from_slice(&4u32.to_le_bytes());
+        material.extend_from_slice(b"mesh");
+        let expected = |context| {
+            Ed25519Keypair::from_seed(blake3::derive_key(context, &material))
+                .public_key()
+                .to_bytes()
+        };
+        let carrier = DeviceKeypair::carrier(&device, persona, b"mesh").unwrap();
+        let author = DeviceAuthor::new(&device, persona, b"mesh").unwrap();
+        assert_eq!(
+            carrier.public_key().to_bytes(),
+            expected(DEVICE_CARRIER_CONTEXT)
+        );
+        assert_eq!(
+            author.public_key().to_bytes(),
+            expected(DEVICE_AUTHOR_CONTEXT)
+        );
+        assert_ne!(
+            carrier.public_key().to_bytes(),
+            author.public_key().to_bytes()
+        );
+    }
+
+    #[test]
+    fn a_device_carrier_key_is_a_carrier_of_the_device_tier() {
+        fn bind(key: &impl CarrierKeypair) -> KeyTier {
+            key.tier()
+        }
+        let key = DeviceKeypair::carrier(&device(1), PersonaId::new(), b"mesh").unwrap();
+        assert_eq!(bind(&key), KeyTier::Device);
+        assert_eq!(
+            key.keypair().public_key().to_bytes(),
+            key.public_key().to_bytes()
+        );
+    }
+
+    #[test]
+    fn the_label_is_framed_so_persona_and_label_bytes_cannot_slide() {
+        let (device, persona) = (device(2), PersonaId::new());
+        let a = DeviceAuthor::new(&device, persona, b"ab")
+            .unwrap()
+            .public_key()
+            .to_bytes();
+        let b = DeviceAuthor::new(&device, persona, b"a")
+            .unwrap()
+            .public_key()
+            .to_bytes();
+        assert_ne!(a, b);
+    }
+}

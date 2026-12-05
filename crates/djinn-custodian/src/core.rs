@@ -120,7 +120,7 @@ pub struct Core {
 }
 
 const MAX_SALTS: usize = 32;
-const MAX_SIGNED_BYTES: usize = 64 * 1024;
+pub(crate) const MAX_SIGNED_BYTES: usize = 64 * 1024;
 const MAX_PETITIONS_PER_SESSION: usize = 4;
 
 impl Core {
@@ -501,5 +501,6 @@ mod exhaustion_tests;
 mod admission;
 
 mod actions;
+mod device;
 mod consent;
 mod remote;

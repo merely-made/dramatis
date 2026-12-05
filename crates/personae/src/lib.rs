@@ -61,6 +61,7 @@
 
 pub mod carry;
 pub mod delegation;
+mod device;
 #[cfg(feature = "ssh")]
 pub mod enroll;
 mod error;
@@ -84,6 +85,7 @@ mod unassociated;
 pub mod vault;
 pub mod zeroizing_json;
 
+pub use crate::device::{DEVICE_AUTHOR_CONTEXT, DEVICE_CARRIER_CONTEXT, DeviceAuthor, DeviceKeypair};
 pub use crate::error::IdentityError;
 pub use crate::keypair::{DerivedKeypair, Ed25519Keypair, Ed25519PublicKey, Ed25519Signature};
 pub use crate::provider::{

@@ -327,6 +327,8 @@ fn invalidate_epoch(locked: &AtomicBool, epoch: &AtomicU64) {
 
 #[cfg(test)]
 mod epoch_tests;
+#[cfg(test)]
+mod device_tests;
 
 impl Drop for CustodyIdentity {
     fn drop(&mut self) {
@@ -561,6 +563,9 @@ fn ask_on_bounded<T: Send + 'static>(
 }
 
 mod connection;
+
+mod device;
+pub use device::CustodyDeviceKeys;
 
 mod payload;
 

@@ -30,7 +30,7 @@ use personae::{Ed25519Keypair, Ed25519PublicKey, IdentityError, ProfileId, Retai
 
 use crate::custody::{
     CUSTODY_ROUTE, CustodyAnswer, CustodyCall, CustodyRefusal, EpochKeyRequest, KeySource,
-    ReleasedEpochKey, ResidentStatus, StationGrantRequest,
+    ReleasedDeviceKey, ReleasedEpochKey, ResidentStatus, StationGrantRequest,
 };
 use ostiary::app_admission::{AppId, AppRouteId, configured_app_endpoint};
 use ostiary::app_client::{AppClientError, AppConnection};
@@ -316,6 +316,66 @@ impl CustodyClient {
         )
     }
 
+    /// This machine's carrier key for wallet `persona` under `label`.
+    ///
+    /// # Errors
+    ///
+    /// The application's or the custodian's refusal, or a transport error.
+    pub async fn device_carrier_key(
+        &mut self,
+        persona: uuid::Uuid,
+        device_label: Option<String>,
+        label: Vec<u8>,
+    ) -> Result<ReleasedDeviceKey, CustodyClientError> {
+        let call = CustodyCall::DeviceCarrierKey {
+            persona,
+            device_label,
+            label,
+        };
+        expect_device_carrier(self.call(call).await?)
+    }
+
+    /// The public key of this machine's author key under `label`.
+    ///
+    /// # Errors
+    ///
+    /// The application's or the custodian's refusal, or a transport error.
+    pub async fn device_author_key(
+        &mut self,
+        persona: uuid::Uuid,
+        device_label: Option<String>,
+        label: Vec<u8>,
+    ) -> Result<[u8; 32], CustodyClientError> {
+        let call = CustodyCall::DeviceAuthorKey {
+            persona,
+            device_label,
+            label,
+        };
+        expect_device_author(self.call(call).await?)
+    }
+
+    /// Sign `message` in djinn with this machine's author key under `label`:
+    /// the author's public key and the signature.
+    ///
+    /// # Errors
+    ///
+    /// The application's or the custodian's refusal, or a transport error.
+    pub async fn device_author_sign(
+        &mut self,
+        persona: uuid::Uuid,
+        device_label: Option<String>,
+        label: Vec<u8>,
+        message: Vec<u8>,
+    ) -> Result<([u8; 32], Vec<u8>), CustodyClientError> {
+        let call = CustodyCall::DeviceAuthorSign {
+            persona,
+            device_label,
+            label,
+            message,
+        };
+        expect_signature(self.call(call).await?)
+    }
+
     /// Wait until the lock leaves `seen`; the new state.
     pub async fn watch_lock(
         &mut self,
@@ -343,6 +403,8 @@ fn answer_name(answer: &CustodyAnswer) -> &'static str {
         CustodyAnswer::Revoked(_) => "a revocation",
         CustodyAnswer::Lock(_) => "a lock state",
         CustodyAnswer::EpochKeys { .. } => "epoch keys",
+        CustodyAnswer::DeviceCarrierKey(_) => "a device carrier key",
+        CustodyAnswer::DeviceAuthorKey { .. } => "a device author key",
     }
 }
 
@@ -430,6 +492,20 @@ fn expect_epoch_keys(answer: CustodyAnswer) -> Result<Vec<ReleasedEpochKey>, Cus
     match answer {
         CustodyAnswer::EpochKeys { keys } => Ok(keys),
         other => Err(mismatch("release epoch keys", &other)),
+    }
+}
+
+fn expect_device_carrier(answer: CustodyAnswer) -> Result<ReleasedDeviceKey, CustodyClientError> {
+    match answer {
+        CustodyAnswer::DeviceCarrierKey(key) => Ok(key),
+        other => Err(mismatch("device carrier key", &other)),
+    }
+}
+
+fn expect_device_author(answer: CustodyAnswer) -> Result<[u8; 32], CustodyClientError> {
+    match answer {
+        CustodyAnswer::DeviceAuthorKey { public_key } => Ok(public_key),
+        other => Err(mismatch("device author key", &other)),
     }
 }
 

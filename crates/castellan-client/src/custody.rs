@@ -144,6 +144,31 @@ pub enum CustodyCall {
         profile: ProfileId,
         inner: Box<CustodyCall>,
     },
+    /// This machine's carrier key for wallet `persona` under `label`, made
+    /// from its own device seed (persona document D3). `device_label` mints
+    /// the device identity when there is none, as for epoch keys.
+    DeviceCarrierKey {
+        persona: Uuid,
+        device_label: Option<String>,
+        #[serde(with = "b64")]
+        label: Vec<u8>,
+    },
+    /// The public key of this machine's author key under `label`.
+    DeviceAuthorKey {
+        persona: Uuid,
+        device_label: Option<String>,
+        #[serde(with = "b64")]
+        label: Vec<u8>,
+    },
+    /// Sign `message` with this machine's author key under `label`, in djinn.
+    DeviceAuthorSign {
+        persona: Uuid,
+        device_label: Option<String>,
+        #[serde(with = "b64")]
+        label: Vec<u8>,
+        #[serde(with = "b64")]
+        message: Vec<u8>,
+    },
 }
 
 impl CustodyCall {
@@ -178,6 +203,9 @@ impl CustodyCall {
             Self::RevokeDevice { .. } => CustodyOperation::RevokeDevice,
             Self::WatchLock { .. } => CustodyOperation::WatchLock,
             Self::ReleaseEpochKeys { .. } => CustodyOperation::ReleaseEpochKeys,
+            Self::DeviceCarrierKey { .. } => CustodyOperation::DeviceCarrierKey,
+            Self::DeviceAuthorKey { .. } => CustodyOperation::DeviceAuthorKey,
+            Self::DeviceAuthorSign { .. } => CustodyOperation::DeviceAuthorSign,
             Self::AsProfile { .. } => unreachable!("unwrapped above"),
         }
     }
@@ -383,6 +411,36 @@ pub enum CustodyAnswer {
     EpochKeys {
         keys: Vec<ReleasedEpochKey>,
     },
+    /// A released device carrier key.
+    DeviceCarrierKey(ReleasedDeviceKey),
+    /// A device author key's public half; the key stays in djinn.
+    DeviceAuthorKey {
+        #[serde(with = "b64_32")]
+        public_key: [u8; 32],
+    },
+}
+
+/// A released device carrier key: its public half and seed.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReleasedDeviceKey {
+    #[serde(with = "b64_32")]
+    pub public_key: [u8; 32],
+    #[serde(with = "b64_32")]
+    pub seed: [u8; 32],
+}
+
+impl std::fmt::Debug for ReleasedDeviceKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ReleasedDeviceKey")
+            .field("public_key", &self.public_key)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Drop for ReleasedDeviceKey {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.seed);
+    }
 }
 
 /// Why djinn did not answer a call.
@@ -449,6 +507,9 @@ impl CustodyCall {
             CustodyCall::Attest { source, salt } | CustodyCall::Sign { source, salt, .. } => {
                 authority.salt((*source).into(), salt, false)?;
             },
+            CustodyCall::DeviceCarrierKey { label, .. }
+            | CustodyCall::DeviceAuthorKey { label, .. }
+            | CustodyCall::DeviceAuthorSign { label, .. } => authority.device_label(label)?,
             _ => {},
         }
         Ok(())
@@ -464,90 +525,9 @@ impl From<KeySource> for SaltSource {
     }
 }
 
-pub(super) mod b64 {
-    use base64::Engine;
-    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    pub fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&URL_SAFE_NO_PAD.encode(bytes))
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
-        let text = String::deserialize(deserializer)?;
-        URL_SAFE_NO_PAD
-            .decode(text)
-            .map_err(serde::de::Error::custom)
-    }
-}
-
-mod b64_list {
-    use base64::Engine;
-    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    pub fn serialize<S: Serializer>(list: &[Vec<u8>], serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_seq(list.iter().map(|bytes| URL_SAFE_NO_PAD.encode(bytes)))
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Vec<Vec<u8>>, D::Error> {
-        Vec::<String>::deserialize(deserializer)?
-            .into_iter()
-            .map(|text| {
-                URL_SAFE_NO_PAD
-                    .decode(text)
-                    .map_err(serde::de::Error::custom)
-            })
-            .collect()
-    }
-}
-
-mod b64_32 {
-    use serde::{Deserializer, Serializer};
-
-    pub fn serialize<S: Serializer>(bytes: &[u8; 32], serializer: S) -> Result<S::Ok, S::Error> {
-        super::b64::serialize(bytes, serializer)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[u8; 32], D::Error> {
-        let bytes = super::b64::deserialize(deserializer)?;
-        bytes
-            .try_into()
-            .map_err(|_| serde::de::Error::custom("expected 32 bytes"))
-    }
-}
-
-mod b64_32_opt {
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    pub fn serialize<S: Serializer>(
-        bytes: &Option<[u8; 32]>,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        match bytes {
-            Some(bytes) => super::b64_32::serialize(bytes, serializer),
-            None => serializer.serialize_none(),
-        }
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Option<[u8; 32]>, D::Error> {
-        use base64::Engine;
-        let Some(text) = Option::<String>::deserialize(deserializer)? else {
-            return Ok(None);
-        };
-        let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .decode(text)
-            .map_err(serde::de::Error::custom)?;
-        bytes
-            .try_into()
-            .map(Some)
-            .map_err(|_| serde::de::Error::custom("expected 32 bytes"))
-    }
-}
+mod codec;
+pub(super) use codec::b64;
+use codec::{b64_32, b64_32_opt, b64_list};
 
 #[cfg(test)]
 mod tests;

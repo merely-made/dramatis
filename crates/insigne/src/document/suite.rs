@@ -134,7 +134,7 @@ pub fn hash(transformed_document: &str, proof_configuration: &str) -> [u8; 64] {
 /// method, [`DocumentError::InvalidCreated`], or
 /// [`DocumentError::SignerKeyMismatch`].
 pub fn sign<E>(
-    mut document: Map<String, Value>,
+    document: Map<String, Value>,
     options: &ProofOptions,
     signer: impl FnOnce(&[u8; 64]) -> Result<[u8; 64], E>,
 ) -> Result<Map<String, Value>, SignError<E>> {
@@ -143,6 +143,35 @@ pub fn sign<E>(
     }
     refuse_numbers(&document)?;
     let public_key = public_key_from_verification_method(&options.verification_method)?;
+    create_proof(document, options, &public_key, signer)
+}
+
+/// §3.3.1 Create Proof under a verification method that is not a `did:key`:
+/// as [`sign`], but the caller names the Ed25519 key the verification method
+/// stands for, and the returned signature is checked under it.
+///
+/// # Errors
+///
+/// As [`sign`], without the `did:key` errors.
+pub fn sign_with_key<E>(
+    document: Map<String, Value>,
+    options: &ProofOptions,
+    public_key: &[u8; 32],
+    signer: impl FnOnce(&[u8; 64]) -> Result<[u8; 64], E>,
+) -> Result<Map<String, Value>, SignError<E>> {
+    if document.contains_key("proof") {
+        return Err(DocumentError::AlreadySigned.into());
+    }
+    refuse_numbers(&document)?;
+    create_proof(document, options, public_key, signer)
+}
+
+fn create_proof<E>(
+    mut document: Map<String, Value>,
+    options: &ProofOptions,
+    public_key: &[u8; 32],
+    signer: impl FnOnce(&[u8; 64]) -> Result<[u8; 64], E>,
+) -> Result<Map<String, Value>, SignError<E>> {
     let options = options.to_object();
     // Step 1: proof is a clone of the options.
     let mut proof = options.clone();
@@ -158,7 +187,7 @@ pub fn sign<E>(
     let hash_data = hash(&transformed, &proof_configuration);
     // Step 6: proof serialization, by the caller's signing function.
     let signature = signer(&hash_data).map_err(SignError::Signer)?;
-    if !verify_signature(&public_key, &signature, &hash_data)? {
+    if !verify_signature(public_key, &signature, &hash_data)? {
         return Err(DocumentError::SignerKeyMismatch.into());
     }
     // Step 7: proofValue is base58-btc multibase of the signature.

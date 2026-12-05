@@ -133,12 +133,12 @@ impl PersonaDocument {
     }
 
     /// Sign the document with the master key, through `signer` as
-    /// [`sign`](super::sign) takes it, so custody keeps the key. `created` is
+    /// [`sign`] takes it, so custody keeps the key. `created` is
     /// an optional XML Schema `dateTimeStamp`.
     ///
     /// # Errors
     ///
-    /// As [`sign`](super::sign).
+    /// As [`sign`].
     pub fn sign<E>(
         &self,
         created: Option<String>,

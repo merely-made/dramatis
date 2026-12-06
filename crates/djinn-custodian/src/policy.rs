@@ -60,8 +60,8 @@ pub struct VaultConfig {
     /// The profile to open; absent, the remembered choice or the sole one.
     #[serde(default)]
     pub profile: Option<String>,
-    /// The wallet (`identity/`) and credential catalog (`castellan/`) in
-    /// Djinn's layout (the wallet's files). Absent, wallet operations refuse.
+    /// The wallet (`identity/`) in Djinn's layout. Absent, wallet
+    /// operations refuse.
     #[serde(default)]
     pub data_root: Option<std::path::PathBuf>,
     /// Old wallet directories a persona may be carried from into the wallet

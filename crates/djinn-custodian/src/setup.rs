@@ -9,7 +9,10 @@
 //! needs no elevation and registers nothing with a service manager.
 //!
 //! An existing file is left as it is: the configuration is the owner's
-//! policy, and setup is not the way to change it. macOS is not set up here:
+//! policy, and setup is not the way to change it. The one exception is
+//! `"consent": "deny"` written before polkit declared the action, which a
+//! rerun turns into `"polkit"` once it does (nothing else in the file
+//! changes). macOS is not set up here:
 //! its custodian is identified by code signature and holds a Keychain
 //! envelope, which `install-macos.sh` writes from the signed bundle.
 
@@ -29,6 +32,9 @@ pub struct Written {
     pub kept: Vec<PathBuf>,
     /// An existing configuration whose consent went from `deny` to `polkit`.
     pub flipped: Vec<PathBuf>,
+    /// An existing configuration still `deny` in a spelling setup does not
+    /// rewrite, while polkit declares the action.
+    pub still_denied: Vec<PathBuf>,
 }
 
 /// The owner this process runs under, as the configuration names them.
@@ -107,7 +113,7 @@ pub fn client(root: &Path, owner: &Owner) -> Value {
 /// with the service-era install already declares it.
 #[must_use]
 pub fn polkit_declared() -> bool {
-    std::process::Command::new("pkaction")
+    std::process::Command::new("/usr/bin/pkaction")
         .args(["--action-id", crate::consent::POLKIT_ACTION])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -118,6 +124,7 @@ pub fn polkit_declared() -> bool {
 /// The one-line step that installs the action file, for the owner to run
 /// once. It writes the name the service-era install used, so an old install
 /// is replaced rather than joined by a second file for the same action.
+/// Run it from the root of the Dramatis checkout (the source path is relative).
 pub const POLKIT_INSTALL: &str = "sudo install -m 644 crates/djinn-custodian/packaging/linux/com.merely.djinn.custody.policy.in /usr/share/polkit-1/actions/com.merely.djinn.custody.policy";
 
 /// Create the root's directories and write each file that is not there.
@@ -135,6 +142,9 @@ pub fn run(root: &Path) -> Result<(), String> {
     }
     for path in &written.kept {
         println!("kept {}", path.display());
+    }
+    for path in &written.still_denied {
+        println!("consent in {} is still \"deny\" (polkit declares the action): change it to \"polkit\" by hand", path.display());
     }
     for path in &written.flipped {
         println!("consent in {} is now \"polkit\" (was \"deny\"); nothing else changed", path.display());
@@ -167,10 +177,18 @@ pub fn write_with(root: &Path, owner: &Owner, polkit: bool) -> Result<Written, S
         (place::client_file(root), client(root, owner)),
     ] {
         if path.exists() {
-            if polkit && matches!(owner, Owner::Unix(_)) && path == place::config_file(root) && flip_deny(&path)? {
-                written.flipped.push(path);
+            let flip = if polkit && matches!(owner, Owner::Unix(_)) && path == place::config_file(root) {
+                flip_deny(&path)?
             } else {
-                written.kept.push(path);
+                Flip::Left
+            };
+            match flip {
+                Flip::Flipped => written.flipped.push(path),
+                Flip::StillDeny => {
+                    written.still_denied.push(path.clone());
+                    written.kept.push(path);
+                },
+                Flip::Left => written.kept.push(path),
             }
             continue;
         }
@@ -184,16 +202,31 @@ pub fn write_with(root: &Path, owner: &Owner, polkit: bool) -> Result<Written, S
 /// Turn an existing configuration's top-level `"consent": "deny"` into
 /// `"polkit"`, leaving every other byte alone. `deny` is never a grant's
 /// consent, so the first match is the top-level one.
-fn flip_deny(path: &Path) -> Result<bool, String> {
+fn flip_deny(path: &Path) -> Result<Flip, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()))?;
-    let denied = serde_json::from_str::<Value>(&text).is_ok_and(|v| v["consent"] == "deny");
-    let from = "\"consent\": \"deny\"";
-    if !denied || !text.contains(from) {
-        return Ok(false);
+    if !serde_json::from_str::<Value>(&text).is_ok_and(|v| v["consent"] == "deny") {
+        return Ok(Flip::Left);
     }
+    let from = "\"consent\": \"deny\"";
+    if !text.contains(from) {
+        return Ok(Flip::StillDeny);
+    }
+    // Write beside it, then rename, so a failed write leaves the file whole.
+    let temp = path.with_extension("json.new");
     let flipped = text.replacen(from, "\"consent\": \"polkit\"", 1);
-    std::fs::write(path, flipped).map_err(|e| format!("write {}: {e}", path.display()))?;
-    Ok(true)
+    std::fs::write(&temp, flipped).map_err(|e| format!("write {}: {e}", temp.display()))?;
+    if let Ok(meta) = std::fs::metadata(path) {
+        let _ = std::fs::set_permissions(&temp, meta.permissions());
+    }
+    std::fs::rename(&temp, path).map_err(|e| format!("replace {}: {e}", path.display()))?;
+    Ok(Flip::Flipped)
+}
+
+/// What a rerun did to an existing configuration's consent.
+enum Flip {
+    Flipped,
+    StillDeny,
+    Left,
 }
 
 /// A directory only the owner's account reads, and the root above it (the
@@ -263,6 +296,20 @@ mod tests {
         assert!(write_with(dir.path(), &owner, true).unwrap().flipped.is_empty());
         std::fs::write(&path, before.replacen("deny", "prompt", 1)).unwrap();
         assert!(write_with(dir.path(), &owner, true).unwrap().flipped.is_empty());
+    }
+
+    #[test]
+    fn a_deny_in_another_spelling_is_reported_not_rewritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let owner = Owner::Unix(1000);
+        write_with(dir.path(), &owner, false).unwrap();
+        let path = place::config_file(dir.path());
+        let spaced = std::fs::read_to_string(&path).unwrap().replacen("\"consent\": \"deny\"", "\"consent\":\"deny\"", 1);
+        std::fs::write(&path, &spaced).unwrap();
+        let again = write_with(dir.path(), &owner, true).unwrap();
+        assert_eq!((again.flipped.len(), again.still_denied.clone()), (0, vec![path.clone()]));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), spaced);
+        assert!(!path.with_extension("json.new").exists());
     }
 
     #[test]

@@ -54,7 +54,7 @@ The `synthetic` module is the 2026-10-22 core behind the signed macOS receiving 
 
 ## Running
 
-On Linux, `setup` asks polkit (`pkaction --action-id com.merely.djinn.custody.petition`) whether the custody action is declared. If so it writes `"consent": "polkit"`; if not it writes `"deny"` and prints the install step. Run the step once per host (it writes the old service-era file name, so an old install is replaced, not doubled), then rerun `setup`: that flips an existing config's `"consent"` from `"deny"` to `"polkit"` and touches nothing else.
+On Linux, `setup` asks polkit (`/usr/bin/pkaction --action-id com.merely.djinn.custody.petition`) whether the custody action is declared. If so it writes `"consent": "polkit"`; if not it writes `"deny"` and prints the install step. On a host where `setup` reports `deny`, run the step once from the root of the Dramatis checkout, then rerun `setup`: that flips an existing config's `"consent"` from `"deny"` to `"polkit"` and touches nothing else (a `deny` spelled differently is reported, not rewritten). A host still running the service-era custodian keeps its old action file, with the owner annotation the old custodian needs, until that install is removed; the step writes the same file name, so run it on such a host only with that host's move.
 
 ```sh
 sudo install -m 644 crates/djinn-custodian/packaging/linux/com.merely.djinn.custody.policy.in /usr/share/polkit-1/actions/com.merely.djinn.custody.policy

@@ -71,7 +71,6 @@ impl Mechanism for Polkit {
         let Some(subject) = Self::subject(prompt) else {
             return false;
         };
-        let petition = &prompt.petition;
         let mut command = std::process::Command::new(&self.pkcheck);
         command
             .env_clear()
@@ -80,15 +79,6 @@ impl Mechanism for Polkit {
             .arg("--process")
             .arg(subject)
             .arg("--allow-user-interaction");
-        for (key, value) in [
-            ("principal", petition.principal.as_str()),
-            ("operation", petition.operation.as_str()),
-            ("profile", petition.profile.as_str()),
-            ("namespace", petition.namespace.as_str()),
-            ("payload", petition.payload_digest.as_str()),
-        ] {
-            command.arg("--detail").arg(key).arg(value);
-        }
         command
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())

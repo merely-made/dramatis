@@ -64,10 +64,8 @@ rm -rf "$root/djinn-custodian.app"
 ditto "$app" "$root/djinn-custodian.app"
 chmod -R go-w "$root/djinn-custodian.app"
 
-# Djinn's grants (custody isolation plan, H2 inventory): the Linux values.
-# Djinn is matched by its code signature and each release or act waits for
-# the owner once per unlock, a guest delegation once per signature.
-grants=$(sed -e 's/@CONSENT@/per-generation/g' -e 's/@SIGN_CONSENT@/per-operation/g' "$here/packaging/djinn-grants.json.in")
+# Djinn's grants live in the binary: the djinn entry names only the signature
+# it is matched by, and the consent mode is read from the host at start.
 if [ -e "$root/custodian.json" ]; then
     echo "Kept $root/custodian.json"
 else
@@ -75,10 +73,9 @@ else
 {
   "vault": {"directory": "$state/vault", "data_root": "$state/data"},
   "owner": {"unix_uid": $uid},
-  "consent": "prompt",
   "envelope": {"access_group": "$group"},
   "principals": [
-    {"name": "djinn", "match": {"signed": {"team": "$djinn_team", "identifier": "com.merely.djinn", "certificate_sha1": "$djinn_cert"}}, "grants": $grants}
+    {"name": "djinn", "match": {"signed": {"team": "$djinn_team", "identifier": "com.merely.djinn", "certificate_sha1": "$djinn_cert"}}}
   ]
 }
 EOT

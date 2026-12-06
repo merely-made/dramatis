@@ -45,10 +45,7 @@ fn custodian(
     device_grant: bool,
     unlock: bool,
 ) -> (Arc<Keeper>, fixture::Fixture) {
-    let template = fixture::DJINN_GRANTS_TEMPLATE
-        .replace("@CONSENT@", "none")
-        .replace("@SIGN_CONSENT@", "none");
-    let mut grants: serde_json::Value = serde_json::from_str(&template).unwrap();
+    let mut grants = djinn_custodian::policy::djinn_grants("none", "none");
     if device_grant {
         grants.as_array_mut().unwrap().push(serde_json::json!({
             "operation": "sign", "profile": "current", "consent": "none",

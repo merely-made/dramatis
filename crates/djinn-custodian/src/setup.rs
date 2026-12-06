@@ -5,15 +5,14 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! `djinn-custodian setup`: the owner's configuration, in the owner's
-//! profile (custody D11). The client side needs no file: Djinn derives the
-//! endpoint and the expected server from the owner's account. Run under the owner's account; it
-//! needs no elevation and registers nothing with a service manager.
+//! profile (custody D11). It holds only the owner's choices: the vault
+//! directories and the owner's account. Djinn's grants live in the binary,
+//! the consent mode is read from the host at start, and the client side is
+//! derived from the owner's account. Run under the owner's account; it needs
+//! no elevation and registers nothing with a service manager.
 //!
 //! An existing file is left as it is: the configuration is the owner's
-//! policy, and setup is not the way to change it. The one exception is
-//! `"consent": "deny"` written before polkit declared the action, which a
-//! rerun turns into `"polkit"` once it does (nothing else in the file
-//! changes). macOS is not set up here:
+//! policy, and setup is not the way to change it. macOS is not set up here:
 //! its custodian is identified by code signature and holds a Keychain
 //! envelope, which `install-macos.sh` writes from the signed bundle.
 
@@ -22,20 +21,11 @@ use std::path::{Path, PathBuf};
 use custody_wire::place;
 use serde_json::{Value, json};
 
-/// Djinn's grants (custody isolation plan, H2 inventory), with their consent
-/// placeholders.
-const DJINN_GRANTS: &str = include_str!("../packaging/djinn-grants.json.in");
-
 /// What setup wrote and what it left.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Written {
     pub created: Vec<PathBuf>,
     pub kept: Vec<PathBuf>,
-    /// An existing configuration whose consent went from `deny` to `polkit`.
-    pub flipped: Vec<PathBuf>,
-    /// An existing configuration still `deny` in a spelling setup does not
-    /// rewrite, while polkit declares the action.
-    pub still_denied: Vec<PathBuf>,
 }
 
 /// The owner this process runs under, as the configuration names them.
@@ -60,46 +50,22 @@ impl Owner {
     }
 }
 
-fn grants() -> Result<Value, String> {
-    let text = DJINN_GRANTS.replace("@CONSENT@", "per-generation").replace("@SIGN_CONSENT@", "per-operation");
-    serde_json::from_str(&text).map_err(|e| format!("the packaged grants: {e}"))
-}
-
 fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-/// The configuration setup writes: the vault and data root under `root`,
-/// the owner, the consent mode (on Unix `polkit` when the action file is
-/// installed, else `deny`), and Djinn as "some process under the owner's account" whose
-/// every grant waits for the owner's consent.
+/// The configuration setup writes: the vault and data root under `root` and
+/// the owner. Djinn is implied from the owner by the policy.
 ///
 /// # Errors
-/// The packaged grants do not parse.
-pub fn configuration(root: &Path, owner: &Owner, polkit: bool) -> Result<Value, String> {
+/// None today; the result keeps the signature stable.
+pub fn configuration(root: &Path, owner: &Owner) -> Result<Value, String> {
     let vault = json!({"directory": text(&place::vault_dir(root)), "data_root": text(&place::data_root(root))});
-    let (consent, matcher, account) = match owner {
-        Owner::Windows(sid) => ("prompt", json!({"windows-sid": sid}), json!({"windows_sid": sid})),
-        Owner::Unix(uid) => (if polkit { "polkit" } else { "deny" }, json!({"unix-uid": uid}), json!({"unix_uid": uid})),
+    let account = match owner {
+        Owner::Windows(sid) => json!({"windows_sid": sid}),
+        Owner::Unix(uid) => json!({"unix_uid": uid}),
     };
-    Ok(json!({
-        "vault": vault,
-        "owner": account,
-        "consent": consent,
-        "principals": [{"name": "djinn", "match": matcher, "grants": grants()?}],
-    }))
-}
-
-/// Whether polkit declares the custody action (`pkaction` exits 0). A host
-/// with the service-era install already declares it.
-#[must_use]
-pub fn polkit_declared() -> bool {
-    std::process::Command::new("/usr/bin/pkaction")
-        .args(["--action-id", crate::consent::POLKIT_ACTION])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
+    Ok(json!({"vault": vault, "owner": account}))
 }
 
 /// The one-line step that installs the action file, for the owner to run
@@ -124,14 +90,9 @@ pub fn run(root: &Path) -> Result<(), String> {
     for path in &written.kept {
         println!("kept {}", path.display());
     }
-    for path in &written.still_denied {
-        println!("consent in {} is still \"deny\" (polkit declares the action): change it to \"polkit\" by hand", path.display());
-    }
-    for path in &written.flipped {
-        println!("consent in {} is now \"polkit\" (was \"deny\"); nothing else changed", path.display());
-    }
-    if matches!(owner, Owner::Unix(_)) && !polkit_declared() {
-        println!("consent is \"deny\": polkit does not declare the custody action. Run once, then run setup again:\n  {POLKIT_INSTALL}");
+    if matches!(owner, Owner::Unix(_)) && !crate::policy::polkit_declared() {
+        println!("petitions are refused until polkit declares the custody action. Run once; the custodian checks at each start:
+  {POLKIT_INSTALL}");
     }
     Ok(())
 }
@@ -141,71 +102,19 @@ pub fn run(root: &Path) -> Result<(), String> {
 /// # Errors
 /// As [`run`].
 pub fn write(root: &Path, owner: &Owner) -> Result<Written, String> {
-    write_with(root, owner, polkit_declared())
-}
-
-/// [`write`] told whether polkit declares the action (the seam tests use).
-///
-/// # Errors
-/// As [`run`].
-pub fn write_with(root: &Path, owner: &Owner, polkit: bool) -> Result<Written, String> {
     for dir in [place::vault_dir(root), place::data_root(root)] {
         private_dir(root, &dir)?;
     }
     let mut written = Written::default();
-    {
-        let (path, value) = (place::config_file(root), configuration(root, owner, polkit)?);
-        if path.exists() {
-            let flip = if polkit && matches!(owner, Owner::Unix(_)) && path == place::config_file(root) {
-                flip_deny(&path)?
-            } else {
-                Flip::Left
-            };
-            match flip {
-                Flip::Flipped => written.flipped.push(path),
-                Flip::StillDeny => {
-                    written.still_denied.push(path.clone());
-                    written.kept.push(path);
-                },
-                Flip::Left => written.kept.push(path),
-            }
-        } else {
-            let bytes = serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?;
-            std::fs::write(&path, bytes).map_err(|e| format!("write {}: {e}", path.display()))?;
-            written.created.push(path);
-        }
+    let path = place::config_file(root);
+    if path.exists() {
+        written.kept.push(path);
+    } else {
+        let bytes = serde_json::to_vec_pretty(&configuration(root, owner)?).map_err(|e| e.to_string())?;
+        std::fs::write(&path, bytes).map_err(|e| format!("write {}: {e}", path.display()))?;
+        written.created.push(path);
     }
     Ok(written)
-}
-
-/// Turn an existing configuration's top-level `"consent": "deny"` into
-/// `"polkit"`, leaving every other byte alone. `deny` is never a grant's
-/// consent, so the first match is the top-level one.
-fn flip_deny(path: &Path) -> Result<Flip, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()))?;
-    if !serde_json::from_str::<Value>(&text).is_ok_and(|v| v["consent"] == "deny") {
-        return Ok(Flip::Left);
-    }
-    let from = "\"consent\": \"deny\"";
-    if !text.contains(from) {
-        return Ok(Flip::StillDeny);
-    }
-    // Write beside it, then rename, so a failed write leaves the file whole.
-    let temp = path.with_extension("json.new");
-    let flipped = text.replacen(from, "\"consent\": \"polkit\"", 1);
-    std::fs::write(&temp, flipped).map_err(|e| format!("write {}: {e}", temp.display()))?;
-    if let Ok(meta) = std::fs::metadata(path) {
-        let _ = std::fs::set_permissions(&temp, meta.permissions());
-    }
-    std::fs::rename(&temp, path).map_err(|e| format!("replace {}: {e}", path.display()))?;
-    Ok(Flip::Flipped)
-}
-
-/// What a rerun did to an existing configuration's consent.
-enum Flip {
-    Flipped,
-    StillDeny,
-    Left,
 }
 
 /// A directory only the owner's account reads, and the root above it (the
@@ -240,7 +149,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         for owner in owners() {
-            let bytes = serde_json::to_vec(&configuration(root, &owner, true).unwrap()).unwrap();
+            let bytes = serde_json::to_vec(&configuration(root, &owner).unwrap()).unwrap();
             let config = Config::parse(&bytes).unwrap_or_else(|e| panic!("{owner:?}: {e}"));
             assert_eq!(config.vault.directory, place::vault_dir(root));
             assert_eq!(config.vault.data_root.as_deref(), Some(place::data_root(root).as_path()));
@@ -249,46 +158,17 @@ mod tests {
     }
 
     #[test]
-    fn unix_consent_follows_whether_the_polkit_action_is_installed() {
-        let root = Path::new("root");
-        let owner = Owner::Unix(1000);
-        assert_eq!(configuration(root, &owner, true).unwrap()["consent"], "polkit");
-        assert_eq!(configuration(root, &owner, false).unwrap()["consent"], "deny");
-        let windows = Owner::Windows("S-1-5-21-1-2-3-1001".into());
-        assert_eq!(configuration(root, &windows, false).unwrap()["consent"], "prompt");
-    }
-
-    #[test]
-    fn rerunning_setup_flips_only_a_denied_consent_to_polkit() {
+    fn the_file_holds_only_the_owners_choices_and_djinn_is_implied() {
         let dir = tempfile::tempdir().unwrap();
-        let owner = Owner::Unix(1000);
-        write_with(dir.path(), &owner, false).unwrap();
-        let path = place::config_file(dir.path());
-        let before = std::fs::read_to_string(&path).unwrap();
-        assert!(before.contains("\"consent\": \"deny\""));
-        assert_eq!(write_with(dir.path(), &owner, false).unwrap().flipped.len(), 0);
-        let again = write_with(dir.path(), &owner, true).unwrap();
-        assert_eq!(again.flipped, vec![path.clone()]);
-        let after = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(after, before.replacen("\"consent\": \"deny\"", "\"consent\": \"polkit\"", 1));
-        // A polkit or hand-set mode is left as the owner has it.
-        assert!(write_with(dir.path(), &owner, true).unwrap().flipped.is_empty());
-        std::fs::write(&path, before.replacen("deny", "prompt", 1)).unwrap();
-        assert!(write_with(dir.path(), &owner, true).unwrap().flipped.is_empty());
-    }
-
-    #[test]
-    fn a_deny_in_another_spelling_is_reported_not_rewritten() {
-        let dir = tempfile::tempdir().unwrap();
-        let owner = Owner::Unix(1000);
-        write_with(dir.path(), &owner, false).unwrap();
-        let path = place::config_file(dir.path());
-        let spaced = std::fs::read_to_string(&path).unwrap().replacen("\"consent\": \"deny\"", "\"consent\":\"deny\"", 1);
-        std::fs::write(&path, &spaced).unwrap();
-        let again = write_with(dir.path(), &owner, true).unwrap();
-        assert_eq!((again.flipped.len(), again.still_denied.clone()), (0, vec![path.clone()]));
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), spaced);
-        assert!(!path.with_extension("json.new").exists());
+        let root = dir.path();
+        for owner in owners() {
+            let file = configuration(root, &owner).unwrap();
+            assert!(file.get("consent").is_none() && file.get("principals").is_none(), "{file}");
+            let config = Config::parse(&serde_json::to_vec(&file).unwrap()).unwrap();
+            let djinn = config.principals.iter().find(|rule| rule.name == "djinn").expect("implied");
+            assert!(!djinn.grants.is_empty(), "the binary's grants");
+            assert_eq!(config.consent, crate::policy::ConsentMode::Deny, "the mode comes from the host");
+        }
     }
 
     #[test]
@@ -305,7 +185,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("root");
-        write_with(&root, &Owner::Unix(1000), true).unwrap();
+        write(&root, &Owner::Unix(1000)).unwrap();
         for path in [root.clone(), root.join("state"), place::vault_dir(&root)] {
             assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o700, "{}", path.display());
         }
@@ -315,11 +195,11 @@ mod tests {
     fn setup_writes_once_and_keeps_what_the_owner_has() {
         let dir = tempfile::tempdir().unwrap();
         let owner = Owner::Unix(1000);
-        let first = write_with(dir.path(), &owner, true).unwrap();
+        let first = write(dir.path(), &owner).unwrap();
         assert_eq!(first.created, vec![place::config_file(dir.path())], "setup writes no client file");
         assert!(!place::client_file(dir.path()).exists());
         std::fs::write(place::config_file(dir.path()), b"the owner's edit").unwrap();
-        let second = write_with(dir.path(), &owner, true).unwrap();
+        let second = write(dir.path(), &owner).unwrap();
         assert_eq!((second.created.len(), second.kept.len()), (0, 1));
         assert_eq!(std::fs::read(place::config_file(dir.path())).unwrap(), b"the owner's edit");
         assert!(place::vault_dir(dir.path()).is_dir() && place::data_root(dir.path()).is_dir());

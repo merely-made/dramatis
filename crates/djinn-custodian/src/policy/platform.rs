@@ -59,10 +59,11 @@ pub struct Owner {
 }
 
 /// Which prompt decides petitions. Each is run by the custodian itself.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ConsentMode {
     /// Nobody: every petition is refused.
+    #[default]
     Deny,
     /// The OS's own owner check in the custodian's desktop session: Windows
     /// Hello, or macOS LocalAuthentication. Without a desktop it refuses.
@@ -70,4 +71,34 @@ pub enum ConsentMode {
     /// Linux polkit with an interactive authentication of the requester's
     /// session (`auth_self`), run by the custodian itself.
     Polkit,
+}
+
+impl ConsentMode {
+    /// The mode this host supports, read at start: Windows Hello or macOS
+    /// LocalAuthentication; on Linux polkit when it declares the custody
+    /// action (`pkaction` exits 0), else nobody.
+    #[must_use]
+    pub fn for_host() -> Self {
+        if cfg!(any(windows, target_os = "macos")) {
+            Self::Prompt
+        } else if polkit_declared() {
+            Self::Polkit
+        } else {
+            Self::Deny
+        }
+    }
+}
+
+/// Whether polkit declares the custody action: `pkaction` at its absolute
+/// path exits 0. Anything else means no.
+#[must_use]
+pub fn polkit_declared() -> bool {
+    cfg!(unix)
+        && std::process::Command::new("/usr/bin/pkaction")
+            .args(["--action-id", crate::consent::POLKIT_ACTION])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
 }

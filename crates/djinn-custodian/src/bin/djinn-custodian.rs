@@ -127,7 +127,8 @@ fn run() -> Result<(), String> {
     let path = &args.config()?;
     let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
     check_config(path, &bytes)?;
-    let config = Config::parse(&bytes).map_err(|e| e.to_string())?;
+    let mut config = Config::parse(&bytes).map_err(|e| e.to_string())?;
+    config.consent = djinn_custodian::policy::ConsentMode::for_host();
     // A macOS custodian keeps the wallet's sealing root in its Keychain
     // envelope; every command that can open the wallet installs it first.
     #[cfg(target_os = "macos")]

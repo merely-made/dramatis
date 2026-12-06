@@ -17,10 +17,12 @@
 use custody_wire::Peer;
 use serde::Deserialize;
 
+mod djinn;
 mod platform;
 mod salt_rule;
 mod signed;
-pub use platform::{ConsentMode, EnvelopeConfig, Owner};
+pub use djinn::{NAME as DJINN, djinn_grants};
+pub use platform::{ConsentMode, EnvelopeConfig, Owner, polkit_declared};
 pub use salt_rule::{SaltRule, door_salts};
 
 /// The whole installed configuration.
@@ -33,7 +35,9 @@ pub struct Config {
     #[serde(default = "default_max_unlocked_seconds")]
     pub max_unlocked_seconds: Option<u64>,
     pub principals: Vec<PrincipalRule>,
-    /// How petitions reach the owner.
+    /// How petitions reach the owner. Read from the host at start
+    /// ([`ConsentMode::for_host`]); an installed file never states it.
+    #[serde(default)]
     pub consent: ConsentMode,
     /// macOS: the wallet's sealing root lives in a data-protection Keychain
     /// item. Absent elsewhere; a protected macOS custodian needs it.
@@ -273,20 +277,15 @@ impl std::fmt::Display for PolicyError {
 }
 
 impl Config {
-    /// Parse and validate an installed configuration.
+    /// Parse and validate an installed configuration. The principal named
+    /// `djinn` that states no grants takes the built-in ones; with no such
+    /// entry and no Keychain envelope it is implied from `owner`.
     pub fn parse(bytes: &[u8]) -> Result<Self, PolicyError> {
-        if let Ok(value) = serde_json::from_slice::<serde_json::Value>(bytes) {
-            let retired = value["principals"].as_array().is_some_and(|rules| {
-                rules.iter().filter_map(|rule| rule["grants"].as_array()).flatten().any(|grant| grant["operation"] == "credentials")
-            });
-            if retired {
-                return Err(PolicyError(
-                    "configuration: the grant operation \"credentials\" is retired (the credential catalog left the custodian); reinstall the policy from the template".into(),
-                ));
-            }
-        }
-        let config: Self =
+        let mut value: serde_json::Value =
             serde_json::from_slice(bytes).map_err(|e| PolicyError(format!("configuration: {e}")))?;
+        install_djinn(&mut value);
+        let config: Self =
+            serde_json::from_value(value).map_err(|e| PolicyError(format!("configuration: {e}")))?;
         config.validate()?;
         Ok(config)
     }
@@ -459,5 +458,36 @@ fn profile_name(scope: &ProfileScope) -> String {
         ProfileScope::Current => "current".into(),
         ProfileScope::Named(name) => name.clone(),
         ProfileScope::Any => "any".into(),
+    }
+}
+
+/// Give the `djinn` entry the binary's grants, or imply it from `owner`
+/// where no signed matcher is installed (macOS names one).
+fn install_djinn(value: &mut serde_json::Value) {
+    use serde_json::json;
+    let grants = || djinn_grants("per-generation", "per-operation");
+    let owner = value["owner"].clone();
+    let signed_install = value.get("envelope").is_some();
+    let Some(object) = value.as_object_mut() else {
+        return;
+    };
+    let rules = object.entry("principals").or_insert_with(|| json!([]));
+    let Some(rules) = rules.as_array_mut() else {
+        return;
+    };
+    let mut named = false;
+    for rule in rules.iter_mut().filter(|rule| rule["name"] == DJINN) {
+        named = true;
+        if rule.get("grants").is_none() {
+            rule["grants"] = grants();
+        }
+    }
+    let matcher = match (owner["unix_uid"].as_u64(), owner["windows_sid"].as_str()) {
+        (Some(uid), None) => Some(json!({"unix-uid": uid})),
+        (_, Some(sid)) => Some(json!({"windows-sid": sid})),
+        _ => None,
+    };
+    if let (false, false, Some(matcher)) = (named, signed_install, matcher) {
+        rules.push(json!({"name": DJINN, "match": matcher, "grants": grants()}));
     }
 }

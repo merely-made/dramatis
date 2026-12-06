@@ -21,9 +21,6 @@ use crate::core::Core;
 use crate::driver::Service;
 use crate::policy::Config;
 
-/// The installed Djinn grant template, shared with synthetic receiving hosts.
-pub const DJINN_GRANTS_TEMPLATE: &str = include_str!("../packaging/djinn-grants.json.in");
-
 /// A served custodian and where a client finds it.
 pub struct Fixture {
     pub vault: PathBuf,

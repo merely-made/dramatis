@@ -38,13 +38,17 @@ impl ClientFile {
     }
 }
 
-/// Refuse a configuration written for a service install or a consent channel.
+/// Refuse a configuration written for a service install, a consent channel,
+/// or from before Djinn's grants and the consent mode left the file.
 pub fn check_config(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
         return Ok(());
     };
-    let form = if value.get("consent").and_then(Value::as_str) == Some("channel") {
-        Some("its consent mode is channel")
+    let rules = value.get("principals").and_then(Value::as_array);
+    let form = if value.get("consent").is_some() {
+        Some("it states a consent mode; the custodian reads that from the host. Move it aside and rerun `djinn-custodian setup`")
+    } else if rules.is_some_and(|rules| rules.iter().any(|rule| rule["name"] == crate::policy::DJINN && rule.get("grants").is_some())) {
+        Some("its djinn entry states grants; they live in the binary. Move it aside and rerun `djinn-custodian setup`")
     } else if value.get("vault").is_some_and(|vault| vault.get("agent_endpoint").is_some()) {
         Some("it names an SSH agent endpoint")
     } else if value.get("principals").and_then(Value::as_array).is_some_and(|rules| {
@@ -80,6 +84,8 @@ mod tests {
         let path = Path::new("o.json");
         for old in [
             r#"{"consent": "channel", "principals": []}"#,
+            r#"{"consent": "polkit", "principals": []}"#,
+            r#"{"principals": [{"name": "djinn", "match": {"unix-uid": 1}, "grants": []}]}"#,
             r#"{"consent": "polkit", "vault": {"directory": "/v", "agent_endpoint": "/a"}, "principals": []}"#,
             r#"{"consent": "polkit", "principals": [{"name": "c", "match": {"unix-uid": 1}, "consent_channel": true}]}"#,
             r#"{"consent": "polkit", "principals": [{"name": "c", "match": {"windows-image": {"sid": "S", "image": "C:/x"}}}]}"#,
@@ -88,6 +94,8 @@ mod tests {
             assert!(error.starts_with("o.json is in an old form this build does not read ("), "{error}");
             assert!(error.ends_with("); it is left as it is"), "{error}");
         }
-        assert!(check_config(path, br#"{"consent": "prompt", "principals": []}"#).is_ok());
+        assert!(check_config(path, br#"{"principals": [{"name": "djinn", "match": {"unix-uid": 1}}, {"name": "x", "match": {"unix-uid": 2}, "grants": []}]}"#).is_ok());
+        let said = check_config(path, br#"{"consent": "polkit"}"#).unwrap_err();
+        assert!(said.contains("rerun `djinn-custodian setup`"), "{said}");
     }
 }

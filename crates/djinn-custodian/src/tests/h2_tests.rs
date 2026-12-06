@@ -275,9 +275,8 @@ fn the_door_rule_releases_exactly_the_open_profiles_door_keys() {
 
 #[test]
 fn the_installed_grants_parse_on_every_platform_and_cover_djinns_own_keys() {
-    let template = include_str!("../../packaging/djinn-grants.json.in");
     for (consent, sign) in [("per-generation", "per-operation"), ("none", "none")] {
-        let grants: Value = serde_json::from_str(&template.replace("@CONSENT@", consent).replace("@SIGN_CONSENT@", sign)).unwrap();
+        let grants = crate::policy::djinn_grants(consent, sign);
         let dir = vault();
         let mut h = Harness::new(config(&dir, "deny", grants));
         let session = h.open(djinn());

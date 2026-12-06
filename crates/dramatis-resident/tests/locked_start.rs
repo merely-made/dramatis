@@ -68,13 +68,12 @@ fn unlock_client_process() {
 
 /// Serve a locked custodian where the resident derives its endpoint.
 fn serve_locked(root: &Path, profiles: &[(&str, &str, [u8; 32])]) -> fixture::Fixture {
-    let template = fixture::DJINN_GRANTS_TEMPLATE.replace("@CONSENT@", "none").replace("@SIGN_CONSENT@", "none");
     let served = fixture::start(
         &root.join("custodian"),
         Spec {
             passphrase: PASSPHRASE,
             profiles,
-            grants: serde_json::from_str(&template).unwrap(),
+            grants: djinn_custodian::policy::djinn_grants("none", "none"),
             consent: "deny",
             mechanism: None,
         },

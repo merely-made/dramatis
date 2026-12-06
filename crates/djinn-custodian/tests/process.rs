@@ -45,14 +45,10 @@ fn fixture(development: bool) -> Fixture {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(&sockets, std::fs::Permissions::from_mode(0o700)).unwrap();
     let config = root.join("custodian.json");
-    let consent = if development { "none" } else { "per-generation" };
+    // Djinn is implied from the owner and takes the binary's grants.
     let json = serde_json::json!({
         "vault": {"directory": vault, "profile": "work"}, "owner": {"unix_uid": uid()},
-        "consent": "deny", "development": development,
-        "principals": [{"name": "djinn", "match": {"unix-uid": uid()}, "grants": [
-            {"operation": "status"}, {"operation": "lock"}, {"operation": "unlock"},
-            {"operation": "release", "profile": "current", "salts": [{"exact": "mesh-author"}], "consent": consent}
-        ]}]
+        "development": development
     });
     std::fs::write(&config, serde_json::to_vec_pretty(&json).unwrap()).unwrap();
     Fixture {

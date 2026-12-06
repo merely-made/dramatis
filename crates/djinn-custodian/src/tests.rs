@@ -105,6 +105,7 @@ pub(crate) fn config(dir: &std::path::Path, consent: &str, release_consent: &str
                 {"operation": "sign", "profile": "current", "purpose": {"purpose": "delegation", "audience": "mere.graphshell"}, "consent": "per-operation"}
             ]},
             {"name": "consent", "match": {"signed": {"team": "TEAM", "identifier": "com.merely.djinn.consent"}}, "consent_channel": true},
+            {"name": "unlocker", "match": {"unix-uid": 1002}, "grants": [{"operation": "status"}, {"operation": "unlock"}]},
             {"name": "admin", "match": {"unix-uid": 0}, "grants": [{"operation": "revoke", "consent": "none"}, {"operation": "status"}]}
         ]
     });
@@ -149,6 +150,12 @@ impl Harness {
     pub fn outcome(&mut self, session: SessionId, operation: Operation) -> Outcome {
         let (id, effects) = self.request(session, operation);
         outcome_for(&effects, session, id).expect("an immediate outcome")
+    }
+
+    /// Unlock as a principal that holds no release grant, so Djinn has no consent yet.
+    pub fn unlock_apart(&mut self) {
+        let other = self.open(Peer::Unix { uid: 1002, gid: 1002, pid: Some(9) });
+        self.unlock(other);
     }
 
     pub fn unlock(&mut self, session: SessionId) {
@@ -405,7 +412,7 @@ fn per_generation_consent_lasts_until_the_next_lock() {
     let mut h = Harness::new(config(dir.path(), "channel", "per-generation"));
     let session = h.open(djinn());
     let helper = h.open(consent_helper());
-    h.unlock(session);
+    h.unlock_apart();
     let (id, effects) = h.request(session, release(&["mesh-author"]));
     let petition = petition_in(&effects, helper).unwrap();
     let statement = certificate(master, "mere.graphshell");
@@ -426,7 +433,7 @@ fn per_generation_consent_lasts_until_the_next_lock() {
     assert_eq!(separate_petition.request, separate);
     assert!(matches!(h.outcome(session, release(&["distillery-personal-mesh"])), Outcome::Success { .. }), "same grant, same generation");
     assert!(matches!(h.outcome(session, Operation::Lock {}), Outcome::Success { .. }));
-    h.unlock(session);
+    h.unlock_apart();
     let (id, effects) = h.request(session, release(&["mesh-author"]));
     assert!(outcome_for(&effects, session, id).is_none() && petition_in(&effects, helper).is_some(), "a new generation asks again");
 }
@@ -521,7 +528,7 @@ fn petitions_expire_and_withdraw_with_their_session() {
     let mut h = Harness::new(config(dir.path(), "channel", "per-generation"));
     let session = h.open(djinn());
     let helper = h.open(consent_helper());
-    h.unlock(session);
+    h.unlock_apart();
     let (id, effects) = h.request(session, release(&["mesh-author"]));
     assert!(petition_in(&effects, helper).is_some());
     let effects = h.core.tick(h.now + custody_wire::limits::CONSENT + Duration::from_secs(1));
@@ -539,7 +546,7 @@ fn without_a_consent_channel_petitions_are_refused_and_connections_are_bounded()
     let (dir, _) = vault();
     let mut h = Harness::new(config(dir.path(), "channel", "per-generation"));
     let session = h.open(djinn());
-    h.unlock(session);
+    h.unlock_apart();
     assert_eq!(code(&h.outcome(session, release(&["mesh-author"]))), "consent-unavailable");
     let _second = h.open(djinn());
     let hello = ClientMessage::Hello { version: custody_wire::VERSION, nonce: "n".into() };
@@ -572,3 +579,4 @@ mod lifetime_tests;
 mod unassociated_tests;
 mod device_key_tests;
 mod envelope_policy_tests;
+mod unlock_consent_tests;

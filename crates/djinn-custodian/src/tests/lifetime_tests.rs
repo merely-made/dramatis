@@ -49,7 +49,7 @@ fn configured_duration_expires_on_tick_and_cancels_pending_approval() {
     let mut h = Harness::new(policy);
     let helper = h.open(consent_helper());
     let session = h.open(djinn());
-    h.unlock(session);
+    h.unlock_apart();
     let (id, requested) = h.request(session, release(&["mesh-author"]));
     assert!(petition_in(&requested, helper).is_some());
     h.now += Duration::from_secs(10);

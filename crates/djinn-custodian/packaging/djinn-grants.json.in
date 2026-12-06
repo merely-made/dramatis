@@ -51,7 +51,8 @@
   {"operation": "attest", "profile": "current", "consent": "@CONSENT@",
    "salts": [{"prefix": "mere/domain-writer/v1/"}]},
   {"operation": "sign", "profile": "current", "consent": "@CONSENT@",
-   "purpose": {"purpose": "derived", "salts": [{"prefix": "mere/domain-writer/v1/"}]}},
+   "purpose": {"purpose": "derived", "salts": [
+     {"prefix": "mere/domain-writer/v1/"}, {"exact": "mere.graphshell/carriage-lease-key/v1"}]}},
   {"operation": "sign", "profile": "any", "consent": "@CONSENT@",
    "purpose": {"purpose": "derived", "salts": [{"delegation": "mere.denizen"}]}},
   {"operation": "sign", "profile": "current", "consent": "@SIGN_CONSENT@",

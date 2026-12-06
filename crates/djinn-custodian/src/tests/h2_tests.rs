@@ -470,6 +470,9 @@ fn the_installed_grants_parse_on_every_platform_and_cover_djinns_own_keys() {
         let sign = Operation::SignDerived { source: Source::Persona, profile: None, salt: Bytes(domain_salt),
             message: Bytes(b"signed domain header".to_vec()) };
         assert!(matches!(answer(h.outcome(session, sign)), Answer::Signature { .. }));
+        let lease = Operation::SignDerived { source: Source::Persona, profile: None,
+            salt: Bytes(b"mere.graphshell/carriage-lease-key/v1".to_vec()), message: Bytes(b"lease".to_vec()) };
+        assert!(matches!(answer(h.outcome(session, lease)), Answer::Signature { .. }), "the carriage lease key signs");
         let guest = insigne::delegation::delegation_signing_salt(&insigne::delegation::CapabilityScope {
             domain: "mere.graphshell".into(),
             resource: b"guest-room".to_vec(),

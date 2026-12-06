@@ -313,11 +313,23 @@ impl Core {
         self.unlock_deadline = deadline;
         let advanced = self.advance();
         debug_assert!(advanced);
+        self.consent_by_unlock(principal);
         self.broadcast(FactCause::Unlock, None, None, effects);
         Outcome::Success {
             answer: Answer::Unlocked {
                 generation: self.generation,
             },
+        }
+    }
+
+    /// The owner's unlock is the unlocking principal's consent for this
+    /// generation (custody D20). Root signing stays per-operation.
+    fn consent_by_unlock(&mut self, principal: &Principal) {
+        let per_generation = Consent::PerGeneration.name();
+        for (index, scope) in principal.scopes().iter().enumerate() {
+            if scope.consent == per_generation {
+                self.consented.insert((principal.name.clone(), index, self.generation));
+            }
         }
     }
 

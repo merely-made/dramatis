@@ -123,7 +123,6 @@ impl Core {
         let vault = HostCustody::locked(
             &config.vault.directory,
             config.vault.profile.as_deref(),
-            config.vault.data_root.as_deref(),
         )?
         .with_old_wallets(config.vault.old_wallets.clone());
         Ok(Self {

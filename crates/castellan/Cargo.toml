@@ -5,13 +5,12 @@ version = "0.0.4"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Castellan is the Mere platform's secret-custody component, linked only by Djinn: the officer of the gate who holds your chatelaine (secrets: passwords, 2FA seeds, tokens) and presents your insignia (graded proofs of identity), in trust for your personae. It has no screens; the secret-free views live in dramatis. Only the castellan touches secrets, and every release is a gate petition."
+description = "Castellan is the Mere platform's secret-custody component, linked only by Djinn: the officer of the gate who holds your keys and presents your insignia (graded proofs of identity), in trust for your personae. It has no screens; the secret-free views live in dramatis. Only the castellan touches secrets, and every release is a gate petition."
 readme = "README.md"
-keywords = ["credentials", "identity", "vault", "agent", "persona"]
+keywords = ["identity", "vault", "custody", "persona"]
 categories = ["authentication"]
 
 [features]
-cxf = ["keeper", "dep:credential-exchange-format"]
 # Secret custody moved here from personae and pandect in DR-B (dramatis repo
 # plan, rulings D3, D8, D9 and D22): the vault, its passphrase and OS-sealed
 # storages, the unlock ladder, the SSH agent, and the wallet's seeds and
@@ -48,22 +47,14 @@ keeper = [
 test-support = []
 
 [dependencies]
-credential-exchange-format = { version = "0.4.0", optional = true }
 # The check conclusions and faults, named directly (insigne proofs plan, B).
 insigne = { workspace = true, features = ["verify"] }
 base64.workspace = true
-# The secret-free item taxonomy; the OTP display enums are defined there.
-chatelaine.workspace = true
 # The identity surface's plain types (dramatis repo plan, DR-A).
 dramatis.workspace = true
 notochord.workspace = true
 personae.workspace = true
 serde.workspace = true
-sha2.workspace = true
-# TOTP codes (custody D7: TOTP only, on totp-rs). `alloc` builds its secret
-# from our bytes and `zeroize` clears its copy on drop; otpauth parsing stays
-# ours (uri.rs), and neither `steam`, `qr` nor `gen_secret` is wanted.
-totp-rs = { version = "6.0.0", default-features = false, features = ["alloc", "zeroize"] }
 uuid.workspace = true
 sporran = { workspace = true, optional = true }
 eidetic = { workspace = true, optional = true }
@@ -107,15 +98,11 @@ windows = { version = "0.62", optional = true, features = [
 # The wallet sealer's moved tests seal through eidetic's trait (DR-B).
 eidetic.workspace = true
 hex = "0.4"
-rand_core = "0.10"
 ssh-key = { version = "0.7.0", features = ["ed25519"] }
-# The CXF tests build a PKCS#8 SSH key to prove the import refuses it.
-ed25519-dalek = { version = "3", features = ["alloc", "pkcs8"] }
 gaz = { workspace = true, features = ["muniment"] }
 gazette.workspace = true
 muniment = { workspace = true, features = ["postcard", "redb"] }
 pollster = "1"
-# The read-model tests serialize chatelaine values to look for secrets.
 serde_json.workspace = true
 tempfile = "3"
 
@@ -142,12 +129,6 @@ required-features = ["keeper", "test-support"]
 [[test]]
 name = "snapshot_golden"
 path = "tests/snapshot_golden.rs"
-required-features = ["keeper"]
-
-[[test]]
-name = "no_residue"
-path = "tests/no_residue.rs"
-harness = false
 required-features = ["keeper"]
 
 # Vault lock ruling 6's no-residue instrument over the vault and its storages,

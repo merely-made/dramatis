@@ -8,23 +8,24 @@
 //!
 //! A castellan holds a keep in trust for its lord: custody without ownership,
 //! and the office of the gate. This crate is that keeper for your
-//! credentials, and it has no screens. It lives at `ports/mere-resident/castellan`
+//! keys, and it has no screens. It lives at `ports/mere-resident/castellan`
 //! (graphshell stack lift plan, ruling R8, 2026-10-15), and only djinn links
-//! it. Credential release, signing and presentation happen here, inside the
-//! resident: requests arrive as participant-gate petitions. Apps talk to a
+//! it. Key release, signing and presentation happen here, inside the
+//! resident. Apps talk to a
 //! pipe; apps never see the key. Castellan serves no SSH agent: fleet login is
 //! the OS agent's, with certificates minted here.
 //!
-//! The secret-free views (vault browse, credential status, code tiles) live
-//! in `dramatis::view` (dramatis repo plan, ruling D24). The persona and
-//! quarantine UI is `dramatis-surface` (here), which a host presents as a pane. Castellan stays its
+//! The secret-free views (vault browse, credential status) live
+//! in `dramatis::view` (dramatis repo plan, ruling D24). The persona UI is
+//! `dramatis-surface` (here), which a host presents as a pane. Castellan stays its
 //! own crate so the custody code keeps its dependency boundary and the
 //! `deny.toml` wrapper check.
 //!
 //! The vocabulary it keeps (per the dramatis tier model):
 //!
-//! - **chatelaine**: the secrets. Passwords, 2FA seeds, tokens, foreign key
-//!   material. Never presented, only exercised.
+//! - **the secrets**: the vault's keys and the wallet's seeds. Never
+//!   presented, only exercised. Stored credentials belong to KeePassXC
+//!   (custody D14).
 //! - **insigne**: the proofs. Graded presentations of identity a persona hands
 //!   out, from a bare handle to signed cross-attestations. Made to be shown;
 //!   what lands in someone else's gaz.
@@ -36,9 +37,7 @@
 //! - **Not gaz or gazette.** Those keep and find the other players; castellan
 //!   guards and presents you.
 //!
-//! [`otp`] is the code half of the chatelaine's 2FA items: given a TOTP
-//! secret and a clock, the digits, computed by `totp-rs`; given an
-//! `otpauth://` URI, its parameters. The Reticulum station derivation that began here moved to
+//! The Reticulum station derivation that began here moved to
 //! `personae::reticulum` and the station grant policy to
 //! `sporran::station_grant` in DR-C (D17); djinn signs the grant.
 //!
@@ -56,23 +55,9 @@
 //!
 //! Since the dramatis repo plan's DR-A (2026-10-09), the plain types these
 //! modules name live in the identity tier and are re-exported here at their
-//! old paths: the views, intents and receipts in the `dramatis` facade, and
-//! the OTP display types and the Secret Service's metadata in chatelaine.
-//! castellan keeps what needs its authority: the loaders, the error it
-//! raises, and the release gate.
-//! [`items::ItemStore`] keeps one persona's chatelaine items, each
-//! credential's secret in its own sealed payload record. OTP imports land
-//! there through [`otp::OtpItemStore`]. [`otp::OtpReleaseGate`] returns an
-//! [`otp::OtpCodeTile`] only after a participant-bound petition receives a
-//! resident approval. [`otp::OtpAdmittedSession`] binds remote petitions to one
-//! exact credential and the Notochord transcript that admitted their carrier.
-//! [`resident::CastellanResident`] retains the process-wide sealed-record
-//! authority, and [`lock`] is how the vault's lock reaches it. 
-//! Codes are TOTP only, on `totp-rs` (custody plan D7); HOTP and Steam Guard
-//! items stay stored and reviewable but generate no code.
-//! Feature `cxf` adds two-step credential import: a memory-only preview, then
-//! an explicit destination per account, with native SSH keys kept in vault slots.
-
+//! old paths: the views, intents and receipts in the `dramatis` facade.
+//! [`lock`] is how the vault's lock reaches the holders of vault-derived keys.
+//!
 //! [`custody`] is every secret at rest and in hand, moved here in the dramatis
 //! repo plan's DR-B (2026-10-09): personae's vault, storages, unlock ladder,
 //! and pandect's wallet seeds and private epochs. Only the
@@ -84,15 +69,7 @@
 #[cfg(feature = "keeper")]
 pub mod authority;
 pub mod custody;
-#[cfg(feature = "cxf")]
-pub mod cxf;
-pub mod export;
-pub mod items;
 pub mod lock;
-pub mod otp;
-pub mod resident;
-#[cfg(feature = "cxf")]
-pub mod review;
 #[cfg(feature = "keeper")]
 mod sealed_storage;
 #[cfg(feature = "keeper")]

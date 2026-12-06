@@ -27,7 +27,7 @@ fn the_custodian_and_the_resident_agree_on_the_wallet() {
     opened.storage.save_profile(&profile).unwrap();
 
     let custodian =
-        djinn_custodian::host::HostCustody::locked(&vault, Some("owner"), Some(&dir.path().join("data")))
+        djinn_custodian::host::HostCustody::locked(&vault, Some("owner"))
             .unwrap();
     let resident = dramatis_resident::startup_vault::in_process_host(
         &vault,

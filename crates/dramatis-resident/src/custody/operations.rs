@@ -13,7 +13,7 @@ use super::*;
 #[cfg(feature = "in-process-custody")]
 pub fn epoch_keys(
     policy: &ReleasePolicy,
-    data_root: &Path,
+    data_root: &std::path::Path,
     persona: personae::PersonaId,
     device_label: Option<&str>,
     requests: &[EpochKeyRequest],

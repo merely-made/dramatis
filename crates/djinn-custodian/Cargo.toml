@@ -23,8 +23,7 @@ native-host = []
 fixture = []
 
 [dependencies]
-castellan = { workspace = true, features = ["keeper", "cxf"] }
-chatelaine.workspace = true
+castellan = { workspace = true, features = ["keeper"] }
 custody-wire.workspace = true
 dramatis.workspace = true
 eidetic.workspace = true
@@ -35,8 +34,6 @@ insigne = { workspace = true, features = ["verify"] }
 notochord.workspace = true
 personae.workspace = true
 base64.workspace = true
-data-encoding = "2"
-rpassword = "7"
 blake3.workspace = true
 getrandom = "0.4"
 serde = { workspace = true, features = ["derive"] }
@@ -76,7 +73,7 @@ security-framework = { version = "3", features = ["OSX_10_15"] }
 
 [dev-dependencies]
 # The in-memory OS-KEK store for the wallet-root admin tests.
-castellan = { workspace = true, features = ["keeper", "cxf", "test-support"] }
+castellan = { workspace = true, features = ["keeper", "test-support"] }
 tempfile = "3"
 
 [lints]

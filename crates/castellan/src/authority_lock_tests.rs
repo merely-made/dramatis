@@ -10,6 +10,7 @@
 //! passphrase enrolled, since `InMemoryStorage` cannot lock.
 
 use std::path::Path;
+use std::sync::Mutex;
 
 use crate::custody::{Profile, SealedProfileStorage};
 use personae::{Ed25519Keypair, PersonaId, ProfileId};
@@ -17,24 +18,50 @@ use tempfile::tempdir;
 use uuid::Uuid;
 
 use super::*;
-use crate::items::ItemStoreError;
-use crate::otp::{OtpReleaseError, OtpReleaseGate, OtpReleaseParticipantClaim};
-use crate::resident::{CastellanResident, CredentialSalts};
 
 const PASSPHRASE: &[u8] = b"castellan lock";
 const ROOT: [u8; 32] = [0x5d; 32];
-const SALTS: CredentialSalts = CredentialSalts {
-    record: b"castellan-test/records",
-    freshness: b"castellan-test/freshness",
-};
-const TOTP: &str =
-    "otpauth://totp/Example:mark?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Example";
+/// A holder of one vault-derived key, as any keeper of stored secrets is.
+struct Holder(Mutex<Option<[u8; 32]>>);
+
+impl Holder {
+    fn derive(vault: &dyn IdentityProvider) -> Result<[u8; 32], IdentityError> {
+        Ok(vault.derive_keypair(b"castellan-test/holder")?.public_key().to_bytes())
+    }
+
+    fn claim(vault: &dyn IdentityProvider) -> Arc<Self> {
+        Arc::new(Self(Mutex::new(Some(Self::derive(vault).unwrap()))))
+    }
+
+    fn is_locked(&self) -> bool {
+        self.0.lock().unwrap().is_none()
+    }
+
+    fn key(&self) -> Option<[u8; 32]> {
+        *self.0.lock().unwrap()
+    }
+}
+
+impl VaultLockHolder for Holder {
+    fn name(&self) -> &str {
+        "test-holder"
+    }
+
+    fn lock(&self) {
+        *self.0.lock().unwrap() = None;
+    }
+
+    fn unlock(&self, vault: &dyn IdentityProvider) -> Result<(), IdentityError> {
+        *self.0.lock().unwrap() = Some(Self::derive(vault)?);
+        Ok(())
+    }
+}
 
 /// A host over a lockable temp vault holding `research` (one Ed25519 key)
-/// and `personal`, plus a credential authority registered as its holder.
+/// and `personal`, plus a holder registered with it.
 struct Locked {
     host: PersonaeHost<SealedProfileStorage>,
-    resident: CastellanResident,
+    resident: Arc<Holder>,
 }
 
 fn lockable(dir: &Path) -> Locked {
@@ -58,14 +85,9 @@ fn lockable(dir: &Path) -> Locked {
         None,
         VaultProtectionView::OsProtected,
     );
-    let resident =
-        CastellanResident::claim_derived(dir.join("records"), dir.join("freshness"), &host, SALTS)
-            .unwrap();
-    host.register_lock_holder(resident.lock_holder(SALTS));
-    Locked {
-        host,
-        resident,
-    }
+    let resident = Holder::claim(&host);
+    host.register_lock_holder(resident.clone());
+    Locked { host, resident }
 }
 
 fn unlock(host: &PersonaeHost<SealedProfileStorage>) {
@@ -73,82 +95,24 @@ fn unlock(host: &PersonaeHost<SealedProfileStorage>) {
         .unwrap();
 }
 
-fn participant() -> OtpReleaseParticipantClaim {
-    OtpReleaseParticipantClaim::unverified("local:test", "lock:test").unwrap()
-}
-
-/// Every record file under `dir`, path and bytes, in order.
-fn record_files(dir: &Path) -> Vec<(String, Vec<u8>)> {
-    fn walk(dir: &Path, root: &Path, out: &mut Vec<(String, Vec<u8>)>) {
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                walk(&path, root, out);
-            } else if path.extension().is_some_and(|e| e == "json") {
-                let name = path.strip_prefix(root).unwrap().display().to_string();
-                out.push((name, std::fs::read(&path).unwrap()));
-            }
-        }
-    }
-    let mut out = Vec::new();
-    walk(dir, dir, &mut out);
-    out.sort();
-    out
-}
-
 // ─── Ruling 1: the holder hook drops castellan's keys ─────────────────────
 
 #[test]
-fn a_lock_drops_the_credential_keys_so_items_and_the_otp_gate_say_locked() {
+fn a_lock_drops_the_holders_keys_and_unlock_derives_them_again() {
     let dir = tempdir().unwrap();
     let fixture = lockable(dir.path());
-    let persona = PersonaId::new();
-    let otp = fixture.resident.otp_items(persona);
-    let item = otp.import_otpauth_uri(TOTP).unwrap();
-    let gate = OtpReleaseGate::new(fixture.resident.otp_items(persona));
-    let pending = gate
-        .petition(item.item_id(), item.credential_id(), participant())
-        .unwrap();
-    let listed = serde_json::to_vec(&fixture.resident.items(persona).list().unwrap()).unwrap();
-    let tile = otp
-        .release_tile_at_unix_time(item.item_id(), item.credential_id(), 59)
-        .unwrap();
-    let on_disk = record_files(&dir.path().join("records"));
+    let key = fixture.resident.key().unwrap();
 
     fixture.host.lock_vault().unwrap();
     assert!(
         fixture.resident.is_locked(),
         "the hook ran before lock returned"
     );
-    assert!(matches!(
-        fixture.resident.items(persona).list(),
-        Err(ItemStoreError::Locked)
-    ));
-    assert!(matches!(
-        gate.petition(item.item_id(), item.credential_id(), participant()),
-        Err(OtpReleaseError::Locked)
-    ));
-    assert!(matches!(
-        gate.approve(pending.id),
-        Err(OtpReleaseError::Locked)
-    ));
+    assert_eq!(fixture.resident.key(), None);
 
     unlock(&fixture.host);
     assert!(!fixture.resident.is_locked(), "re-derived on unlock");
-    let again = serde_json::to_vec(&fixture.resident.items(persona).list().unwrap()).unwrap();
-    assert_eq!(again, listed, "items read back byte-identical");
-    assert_eq!(
-        otp.release_tile_at_unix_time(item.item_id(), item.credential_id(), 59)
-            .unwrap()
-            .code_at_unix_time(59),
-        tile.code_at_unix_time(59)
-    );
-    assert_eq!(
-        record_files(&dir.path().join("records")),
-        on_disk,
-        "the lock rewrote nothing"
-    );
-    assert!(gate.approve(pending.id).is_ok(), "the petition survived");
+    assert_eq!(fixture.resident.key(), Some(key), "the same key comes back");
 }
 
 /// A holder that cannot re-derive leaves nothing half unlocked.
@@ -183,7 +147,7 @@ fn a_holder_that_cannot_rederive_relocks_everything() {
 
 #[test]
 fn a_refused_lock_leaves_the_holders_their_keys() {
-    let dir = tempdir().unwrap();
+    let _dir = tempdir().unwrap();
     let host = PersonaeHost::new(
         IdentityVault::with_profile(
             crate::custody::InMemoryStorage::new(),
@@ -196,10 +160,8 @@ fn a_refused_lock_leaves_the_holders_their_keys() {
         None,
         VaultProtectionView::Ephemeral,
     );
-    let resident =
-        CastellanResident::claim_derived(dir.path().join("r"), dir.path().join("f"), &host, SALTS)
-            .unwrap();
-    host.register_lock_holder(resident.lock_holder(SALTS));
+    let resident = Holder::claim(&host);
+    host.register_lock_holder(resident.clone());
     assert!(host.lock_vault().is_err());
     assert!(!host.is_locked());
     assert!(!resident.is_locked());
@@ -275,14 +237,8 @@ fn a_holder_joining_a_locked_vault_locks() {
     let dir = tempdir().unwrap();
     let fixture = lockable(dir.path());
     fixture.host.lock_vault().unwrap();
-    let late = CastellanResident::claim(
-        dir.path().join("late-records"),
-        [0x41; 32],
-        dir.path().join("late-freshness"),
-        [0x42; 32],
-    )
-    .unwrap();
-    fixture.host.register_lock_holder(late.lock_holder(SALTS));
+    let late = Arc::new(Holder(Mutex::new(Some([0x41; 32]))));
+    fixture.host.register_lock_holder(late.clone());
     assert!(late.is_locked());
 }
 

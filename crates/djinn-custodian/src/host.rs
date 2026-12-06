@@ -13,14 +13,12 @@
 //! profile or a replacement root, and no master seed leaves: Djinn receives
 //! public views, results, and the derived keys a grant names.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use castellan::authority::{PersonaeHost, VaultCommandOutput};
 use castellan::custody::bootstrap::{self, PASSPHRASE_VAULT_FILE, Unlock};
 use castellan::custody::{AUTO_UNLOCK_ROOT_FILE, IdentityStorage, IdentityVault, UnlockMethod};
-use castellan::resident::{CastellanResident, CredentialSalts};
 use custody_wire::contract::{EpochKeyRequest, PayloadOperation, ReleasedEpochKey, Source};
 use custody_wire::secret::Bytes;
 use custody_wire::AttestationParts;
@@ -34,12 +32,6 @@ mod device;
 mod unassociated;
 
 type Host = PersonaeHost<Box<dyn IdentityStorage>>;
-
-/// The credential catalog's two salts, exactly as Djinn derived them.
-pub const CREDENTIAL_SALTS: CredentialSalts = CredentialSalts {
-    record: b"mere.djinn/castellan/records/v1",
-    freshness: b"mere.djinn/castellan/freshness/v1",
-};
 
 /// One released derived key, seed in a clearing buffer.
 pub struct Released {
@@ -66,11 +58,8 @@ pub struct HostCustody {
     directory: PathBuf,
     /// The wallet, beside the vault (persona document D24).
     wallet: PathBuf,
-    /// The credential catalog's root (`castellan/`), in Djinn's layout.
-    data_root: Option<PathBuf>,
     configured: Option<ProfileId>,
     host: Option<Arc<Host>>,
-    credentials: BTreeMap<ProfileId, CastellanResident>,
     known_profile: Option<ProfileId>,
     known_master: Option<[u8; 32]>,
     /// Old wallet directories a persona may be carried from (D25).
@@ -92,8 +81,8 @@ impl HostCustody {
     /// Hold `directory` locked. The wallet is `wallet` beside it (D24);
     /// `data_root` holds the credential catalog (`castellan/`) in Djinn's
     /// layout.
-    pub fn locked(directory: &Path, profile: Option<&str>, data_root: Option<&Path>) -> Result<Self, Refusal> {
-        if !directory.is_absolute() || data_root.is_some_and(|root| !root.is_absolute()) {
+    pub fn locked(directory: &Path, profile: Option<&str>) -> Result<Self, Refusal> {
+        if !directory.is_absolute() {
             return Err(Refusal("vault-directory-not-absolute"));
         }
         if !directory.join(PASSPHRASE_VAULT_FILE).is_file() {
@@ -105,10 +94,8 @@ impl HostCustody {
         Ok(Self {
             directory: directory.to_path_buf(),
             wallet: personae::wallet_dir(directory),
-            data_root: data_root.map(Path::to_path_buf),
             configured: profile.map(|p| ProfileId(p.to_string())),
             host: None,
-            credentials: BTreeMap::new(),
             known_profile: None,
             known_master: None,
             old_wallets: Vec::new(),
@@ -205,9 +192,6 @@ impl HostCustody {
         }
         // The open profile's wallet persona record (D22).
         host.ensure_open_persona_record();
-        if let Some(root) = &self.data_root {
-            self.credentials = claim_credentials(&host, root, &profile)?;
-        }
         self.known_master = Some(master);
         self.known_profile = Some(profile);
         self.host = Some(host);
@@ -426,10 +410,6 @@ impl HostCustody {
             .map_err(|_| Refusal("profile-changed"))?
     }
 
-    pub(crate) fn credential_stores(&self) -> &BTreeMap<ProfileId, CastellanResident> {
-        &self.credentials
-    }
-
     pub(crate) fn host(&self) -> Result<&Arc<Host>, Refusal> {
         self.unlocked()
     }
@@ -466,44 +446,8 @@ fn persona_id(text: &str) -> Result<PersonaId, Refusal> {
     uuid::Uuid::parse_str(text).map(PersonaId::from_uuid).map_err(|_| Refusal("operation-or-scope"))
 }
 
-/// Claim every profile's credential store under its own derived keys and
-/// have each follow the host's lock, as Djinn did at start.
-fn claim_credentials(host: &Arc<Host>, data_root: &Path, primary: &ProfileId) -> Result<BTreeMap<ProfileId, CastellanResident>, Refusal> {
-    let mut stores = BTreeMap::new();
-    let snapshot = host.snapshot().map_err(storage)?;
-    for profile in snapshot.profiles {
-        let id = ProfileId(profile.id);
-        let root = credential_profile_root(data_root, &id);
-        if &id != primary && !root.join("records").is_dir() {
-            continue;
-        }
-        let store = if &id == primary {
-            CastellanResident::claim_derived(root.join("records"), root.join("freshness"), &HostProvider(Arc::clone(host)), CREDENTIAL_SALTS)
-        } else {
-            let provider = host.profile_provider(&id).map_err(identity)?;
-            CastellanResident::claim_derived(root.join("records"), root.join("freshness"), &provider, CREDENTIAL_SALTS)
-        }
-        .map_err(storage)?;
-        // Bound to its own profile, so a switch never re-derives a store
-        // under another persona's keys.
-        host.register_lock_holder(store.lock_holder_for_profile(CREDENTIAL_SALTS, id.clone()));
-        stores.insert(id, store);
-    }
-    Ok(stores)
-}
-
-/// The credential catalog's directory under a data root.
+/// The credential catalog's directory under a data root, kept for adoption to carry.
 pub const CATALOG_DIR: &str = "castellan";
-
-/// Djinn's credential layout: `castellan/profiles/<sanitized id>`.
-pub fn credential_profile_root(data_root: &Path, profile: &ProfileId) -> PathBuf {
-    let segment: String = profile
-        .0
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_') { c } else { '_' })
-        .collect();
-    data_root.join(CATALOG_DIR).join("profiles").join(segment)
-}
 
 fn parts(attestation: &insigne::DerivedKeyAttestation) -> AttestationParts {
     AttestationParts {

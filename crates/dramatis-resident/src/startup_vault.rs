@@ -373,7 +373,7 @@ pub fn open_custody_carrying(
     sleep: &mut dyn FnMut(Duration),
 ) -> Result<OpenedCustody, String> {
     if let Some(installed) = crate::custodian::InstalledCustodian::load()? {
-        let host = crate::custody_host::remote::RemoteHost::connect(installed)?;
+        let host = crate::custody_host::remote::RemoteHost::connect_wanting(installed, profile.cloned())?;
         unlock_custodian(host.as_ref(), prompt, waiting, sleep)?;
         let held = host.current_profile_id();
         if let Some(wanted) = profile

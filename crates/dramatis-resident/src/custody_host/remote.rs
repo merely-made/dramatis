@@ -63,9 +63,10 @@ pub struct RemoteHost {
     lock: tokio::sync::watch::Sender<VaultLockView>,
     holders: Mutex<Vec<Arc<dyn LockHolder>>>,
     retained: Mutex<Vec<Arc<RetainedKeys>>>,
-    /// The custodian instance, generation and lock last applied to the
-    /// holders.
-    applied: Mutex<Option<(String, u64, bool)>>,
+    /// The custodian instance, generation, lock and profile last applied to
+    /// the holders.
+    applied: Mutex<Option<(String, u64, bool, String)>>,
+    wanted: wanted::Wanted,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -95,6 +96,13 @@ impl RemoteHost {
     /// Connect to the installed custodian and learn its public state. The
     /// vault may be locked; `knows_identity` reports whether an identity is available.
     pub fn connect(installed: InstalledCustodian) -> Result<Arc<Self>, String> {
+        Self::connect_wanting(installed, None)
+    }
+
+    /// [`connect`](Self::connect) for a resident that wants `profile`: when
+    /// the custodian unlocks holding another, identity stays pending and the
+    /// vault view carries the mismatch.
+    pub fn connect_wanting(installed: InstalledCustodian, profile: Option<ProfileId>) -> Result<Arc<Self>, String> {
         let host = Arc::new(Self {
             installed,
             client: Mutex::new(None),
@@ -107,6 +115,7 @@ impl RemoteHost {
             holders: Mutex::new(Vec::new()),
             retained: Mutex::new(Vec::new()),
             applied: Mutex::new(None),
+            wanted: wanted::Wanted::new(profile),
         });
         host.client().map_err(|r| format!("{r:?}"))?;
         host.refresh().map_err(|r| format!("{r:?}"))?;
@@ -215,7 +224,7 @@ impl RemoteHost {
         }
         let observed = client.observed();
         let locked = lock(&self.state).locked;
-        let key = (observed.instance.clone(), observed.generation, locked);
+        let key = (observed.instance.clone(), observed.generation, locked, lock(&self.state).profile.0.clone());
         if applied.as_ref() == Some(&key) {
             return;
         }
@@ -228,6 +237,7 @@ impl RemoteHost {
 
     fn apply_locked(&self) {
         lock(&self.state).locked = true;
+        self.wanted.clear();
         for holder in lock(&self.holders).iter() {
             holder.lock();
         }
@@ -235,6 +245,15 @@ impl RemoteHost {
     }
 
     fn apply_unlocked(&self) {
+        let held = lock(&self.state).profile.clone();
+        if !self.wanted.admits(&held) {
+            // Identity stays pending; the lock fact is still the custodian's.
+            for holder in lock(&self.holders).iter() {
+                holder.lock();
+            }
+            self.lock.send_replace(VaultLockView::Unlocked);
+            return;
+        }
         let holders: Vec<_> = lock(&self.holders).clone();
         for holder in holders {
             if let Err(error) = holder.unlock(self) {
@@ -336,4 +355,5 @@ fn verify(
 }
 
 mod resident;
+mod wanted;
 mod wallet_keys;

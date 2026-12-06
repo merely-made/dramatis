@@ -99,7 +99,8 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
         let snapshot = self.snapshot().map_err(|error| CustodyRefusal::Failed {
             reason: error.to_string(),
         })?;
-        let unlocked = snapshot.vault.lock == VaultLockView::Unlocked;
+        // A profile mismatch keeps identity pending: no keys are named.
+        let unlocked = snapshot.vault.lock == VaultLockView::Unlocked && snapshot.vault.profile_mismatch.is_none();
         let status = ResidentStatus {
             lock: snapshot.vault.lock,
             protection: snapshot.vault.protection,

@@ -359,6 +359,7 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
             vault: VaultView {
                 protection: self.protection,
                 lock,
+                profile_mismatch: None,
             },
             profiles: view.profiles,
             carry,

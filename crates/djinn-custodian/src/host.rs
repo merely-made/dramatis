@@ -242,6 +242,7 @@ impl HostCustody {
                 vault: VaultView {
                     protection: VaultProtectionView::Passphrase,
                     lock: VaultLockView::Locked,
+                    profile_mismatch: None,
                 },
                 profiles: Vec::new(),
                 carry: CarryView::default(),

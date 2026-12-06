@@ -35,6 +35,18 @@ pub enum VaultLockView {
 pub struct VaultView {
     pub protection: VaultProtectionView,
     pub lock: VaultLockView,
+    /// A resident that started locked wanted one profile and the custodian
+    /// holds another: identity stays pending until the profile intent
+    /// switches it. `lock` stays as the custodian reports it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_mismatch: Option<ProfileMismatch>,
+}
+
+/// The profile the custodian holds and the one the resident was started with.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProfileMismatch {
+    pub held: String,
+    pub wanted: String,
 }
 
 /// One public profile summary.

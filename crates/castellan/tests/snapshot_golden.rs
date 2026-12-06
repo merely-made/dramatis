@@ -66,6 +66,7 @@ fn unlocked() -> IdentitySurfaceSnapshot {
         vault: VaultView {
             protection: VaultProtectionView::OsProtected,
             lock: VaultLockView::Unlocked,
+            profile_mismatch: None,
         },
         profiles: vec![
             ProfileView {
@@ -93,6 +94,7 @@ fn locked_kept() -> IdentitySurfaceSnapshot {
     snapshot.vault = VaultView {
         protection: VaultProtectionView::Passphrase,
         lock: VaultLockView::Locked,
+        profile_mismatch: None,
     };
     snapshot.carry = CarryView {
         unavailable: vec!["identity wallet manifest is absent".into()],
@@ -107,6 +109,7 @@ fn ephemeral() -> IdentitySurfaceSnapshot {
         vault: VaultView {
             protection: VaultProtectionView::Ephemeral,
             lock: VaultLockView::Unlocked,
+            profile_mismatch: None,
         },
         profiles: vec![],
         carry: CarryView::default(),

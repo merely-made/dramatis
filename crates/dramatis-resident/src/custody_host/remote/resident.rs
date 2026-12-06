@@ -40,10 +40,15 @@ impl ResidentCustody for RemoteHost {
         // a larger read and can exceed a wire frame.
         let status = self.read_status(Duration::from_secs(2))?;
         let custody_epoch = Some(epoch(&status)?);
+        // A profile mismatch keeps identity pending: no keys are named.
         let (lock, persona_public_key, wallet_public_key) = if status.locked {
             (VaultLockView::Locked, None, None)
         } else {
             (VaultLockView::Unlocked, status.master_public_key, status.wallet_public_key)
+        };
+        let (persona_public_key, wallet_public_key) = match self.wanted.mismatch() {
+            Some(_) => (None, None),
+            None => (persona_public_key, wallet_public_key),
         };
         Ok(ResidentStatus {
             lock,
@@ -59,7 +64,11 @@ impl ResidentCustody for RemoteHost {
     }
     fn snapshot(&self) -> std::io::Result<IdentitySurfaceSnapshot> {
         match self.call(Operation::Snapshot {}, NONINTERACTIVE) {
-            Ok(Answer::Snapshot { snapshot }) => Ok(*snapshot),
+            Ok(Answer::Snapshot { snapshot }) => {
+                let mut snapshot = *snapshot;
+                snapshot.vault.profile_mismatch = self.wanted.mismatch();
+                Ok(snapshot)
+            },
             Ok(_) => Err(std::io::Error::other("unexpected custodian answer")),
             Err(refusal) => Err(std::io::Error::other(format!("{refusal:?}"))),
         }

@@ -63,30 +63,57 @@ fn unlock_client_process() {
     assert!(matches!(outcome, Outcome::Success { answer: WireAnswer::Unlocked { .. } }), "{outcome:?}");
 }
 
-#[test]
-fn a_locked_start_returns_pending_and_an_unlock_from_another_process_opens_it() {
-    let root = tempfile::tempdir().unwrap();
+/// Serve a locked custodian and point the resident's client file at it.
+fn serve_locked(root: &Path, profiles: &[(&str, &str, [u8; 32])]) -> fixture::Fixture {
     let template = fixture::DJINN_GRANTS_TEMPLATE.replace("@CONSENT@", "none").replace("@SIGN_CONSENT@", "none");
-    let profiles = [("owner", "Owner", [7u8; 32])];
     let served = fixture::start(
-        &root.path().join("custodian"),
+        &root.join("custodian"),
         Spec {
             passphrase: PASSPHRASE,
-            profiles: &profiles,
+            profiles,
             grants: serde_json::from_str(&template).unwrap(),
             consent: "deny",
             mechanism: None,
         },
     )
     .unwrap();
-
     // The client file where the resident looks for it: the owner's place.
-    let home = root.path().join("home");
+    let home = root.join("home");
     std::fs::create_dir_all(&home).unwrap();
     std::fs::copy(&served.client_file, custody_wire::place::client_file(&home)).unwrap();
-    // SAFETY: this file's only other test returns before touching the
-    // environment, and nothing else here reads it concurrently.
+    // SAFETY: the tests in this file take ENV_LOCK, and nothing else here
+    // reads the variable concurrently.
     unsafe { std::env::set_var(custody_wire::place::HOME_ENV, &home) };
+    served
+}
+
+/// The second process unlocks the custodian with the passphrase.
+fn unlock_from_another_process(client_file: &Path) {
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args(["unlock_client_process", "--exact", "--nocapture", "--test-threads=1"])
+        .env(CLIENT_FILE, client_file)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(PASSPHRASE.as_bytes()).unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[test]
+fn a_locked_start_returns_pending_and_an_unlock_from_another_process_opens_it() {
+    let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let root = tempfile::tempdir().unwrap();
+    let served = serve_locked(root.path(), &[("owner", "Owner", [7u8; 32])]);
 
     let mut events = Vec::new();
     let started = Instant::now();
@@ -103,22 +130,7 @@ fn a_locked_start_returns_pending_and_an_unlock_from_another_process_opens_it() 
     assert!(custody.host.is_locked(), "identity is pending");
     assert!(events.contains(&"unlock-pending".to_string()), "{events:?}");
 
-    let mut child = Command::new(std::env::current_exe().unwrap())
-        .args(["unlock_client_process", "--exact", "--nocapture", "--test-threads=1"])
-        .env(CLIENT_FILE, &served.client_file)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child.stdin.take().unwrap().write_all(PASSPHRASE.as_bytes()).unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
+    unlock_from_another_process(&served.client_file);
 
     let deadline = Instant::now() + Duration::from_secs(15);
     while custody.host.is_locked() {
@@ -126,4 +138,43 @@ fn a_locked_start_returns_pending_and_an_unlock_from_another_process_opens_it() 
         std::thread::sleep(Duration::from_millis(50));
     }
     assert_eq!(custody.host.current_profile_id().0, "owner");
+    assert_eq!(custody.host.snapshot().unwrap().vault.profile_mismatch, None);
+}
+
+#[test]
+fn a_late_unlock_holding_another_profile_keeps_identity_pending_and_names_both() {
+    let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let root = tempfile::tempdir().unwrap();
+    let served = serve_locked(root.path(), &[("owner", "Owner", [7u8; 32]), ("other", "Other", [8u8; 32])]);
+    let wanted = personae::ProfileId("other".into());
+    let custody = startup_vault::open_custody(
+        &root.path().join("unused-vault"),
+        Some(&wanted),
+        false,
+        &mut NothingToAskWith,
+        &mut |_: &str, _: serde_json::Value| {},
+        &mut |_| {},
+    )
+    .expect("a locked start is not a failed start");
+    assert!(custody.host.is_locked());
+
+    unlock_from_another_process(&served.client_file);
+
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while custody.host.is_locked() {
+        assert!(Instant::now() < deadline, "the host never saw the unlock");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let mismatch = loop {
+        let view = custody.host.snapshot().unwrap().vault;
+        if let Some(found) = view.profile_mismatch {
+            assert_eq!(view.lock, dramatis::view::VaultLockView::Unlocked, "lock stays as the custodian reports it");
+            break found;
+        }
+        assert!(Instant::now() < deadline, "no mismatch was reported");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!((mismatch.held.as_str(), mismatch.wanted.as_str()), ("owner", "other"));
+    let status = custody.host.application_status(None).unwrap();
+    assert!(status.persona_public_key.is_none(), "identity stays pending");
 }

@@ -260,6 +260,19 @@ fn mechanism(consent: ConsentMode) -> Result<Option<Arc<dyn Mechanism>>, String>
     }
 }
 
+/// A terminal is asked without echo; a pipe is read as a line.
+fn terminal_passphrase() -> Result<Zeroizing<String>, String> {
+    use std::io::IsTerminal;
+    if !std::io::stdin().is_terminal() {
+        return passphrase(&mut std::io::stdin().lock());
+    }
+    let line = Zeroizing::new(rpassword::prompt_password("Vault passphrase: ").map_err(|e| e.to_string())?);
+    if line.is_empty() {
+        return Err("an empty passphrase is not accepted".into());
+    }
+    Ok(line)
+}
+
 fn passphrase(stdin: &mut impl BufRead) -> Result<Zeroizing<String>, String> {
     let mut line = Zeroizing::new(String::new());
     stdin.read_line(&mut line).map_err(|e| e.to_string())?;
@@ -347,7 +360,7 @@ fn credentials_export(config: &Config, args: &Args) -> Result<(), String> {
     if args.count == args.out.is_some() {
         return Err("credentials-export takes --out FILE or --count".into());
     }
-    let phrase = passphrase(&mut std::io::stdin().lock())?;
+    let phrase = terminal_passphrase()?;
     print!("{}", djinn_custodian::credentials_export::run(config, phrase.as_bytes(), args.out.as_deref(), args.count)?);
     Ok(())
 }

@@ -123,10 +123,8 @@ pub(crate) fn cmd_mint_host(
     let encoded = cert.to_openssh().map_err(str_err)?;
     match flag(rest, "--out") {
         Some(out) => {
-            std::fs::write(&out, format!("{encoded}
-")).map_err(|err| format!("write {out}: {err}"))?;
-            writeln!(output, "wrote {out}
-sshd_config: HostCertificate {out}")
+            std::fs::write(&out, format!("{encoded}\n")).map_err(|err| format!("write {out}: {err}"))?;
+            writeln!(output, "wrote {out}\nsshd_config: HostCertificate {out}")
         },
         None => writeln!(output, "{encoded}"),
     }

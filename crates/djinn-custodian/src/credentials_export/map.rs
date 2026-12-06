@@ -277,25 +277,6 @@ fn base64(bytes: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
-/// RFC 4648 base32, upper case, unpadded.
-pub(super) fn base32(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-    let (mut out, mut buffer, mut bits) = (String::new(), 0u32, 0u32);
-    for byte in bytes {
-        buffer = (buffer << 8) | u32::from(*byte);
-        bits += 8;
-        while bits >= 5 {
-            bits -= 5;
-            out.push(char::from(ALPHABET[((buffer >> bits) & 31) as usize]));
-        }
-        buffer &= (1 << bits) - 1;
-    }
-    if bits > 0 {
-        out.push(char::from(ALPHABET[((buffer << (5 - bits)) & 31) as usize]));
-    }
-    out
-}
-
 fn encode(text: &str) -> String {
     text.bytes().map(|b| if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') { char::from(b).to_string() } else { format!("%{b:02X}") }).collect()
 }
@@ -303,7 +284,7 @@ fn encode(text: &str) -> String {
 /// The `otpauth://` URI, or `steam://SECRET` for Steam Guard (Bitwarden's
 /// spelling). A counter-based item carries its next counter.
 fn otp_uri(seed: &[u8], counter: Option<u64>, account: &str, issuer: Option<&str>, algorithm: OtpAlgorithm, style: OtpCodeStyle, mode: OtpMode) -> String {
-    let secret = base32(seed);
+    let secret = data_encoding::BASE32_NOPAD.encode(seed);
     if style == OtpCodeStyle::SteamGuard {
         return format!("steam://{secret}");
     }

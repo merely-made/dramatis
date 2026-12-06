@@ -147,3 +147,30 @@ fn the_export_is_never_written_over_a_file_and_the_count_holds_no_secret() {
     }
     assert!(export::run(&cfg, b"wrong", None, true).is_err());
 }
+
+#[test]
+fn seeds_of_sixteen_and_thirty_two_bytes_survive_the_base32_round_trip() {
+    let dir = vault();
+    let mut custody = HostCustody::locked(&dir.path().join("vault"), Some("work"), Some(&data(&dir))).unwrap();
+    custody.unlock(PASSPHRASE.as_bytes()).unwrap();
+    let work = ProfileId("work".into());
+    let persona = PersonaId::new();
+    let otp = custody.credential_stores()[&work].otp_items(persona);
+    let seeds: [Vec<u8>; 2] = [(1..=16).collect(), (1..=32).map(|b| b * 7).collect()];
+    for (i, seed) in seeds.iter().enumerate() {
+        let encoded = data_encoding::BASE32_NOPAD.encode(seed);
+        otp.import_otpauth_uri(&format!("otpauth://totp/Seed:{i}?secret={encoded}&issuer=Seed&digits=8")).unwrap();
+    }
+    let gathered = export::gather(&custody).unwrap();
+    let built = export::build(&gathered);
+    let mut found = Vec::new();
+    for entry in &built.items {
+        let uri = entry.login.as_ref().unwrap().totp.as_deref().unwrap();
+        let secret = uri.split("secret=").nth(1).unwrap().split('&').next().unwrap();
+        found.push(castellan::otp::base32::decode(secret).unwrap());
+    }
+    found.sort();
+    let mut expected = seeds.to_vec();
+    expected.sort();
+    assert_eq!(found, expected);
+}

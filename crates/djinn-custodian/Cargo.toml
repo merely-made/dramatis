@@ -35,6 +35,8 @@ insigne = { workspace = true, features = ["verify"] }
 notochord.workspace = true
 personae.workspace = true
 base64.workspace = true
+data-encoding = "2"
+rpassword = "7"
 blake3.workspace = true
 getrandom = "0.4"
 serde = { workspace = true, features = ["derive"] }

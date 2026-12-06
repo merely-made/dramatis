@@ -30,31 +30,26 @@ use insigne::DerivedKeyAttestation;
 use personae::PersonaId;
 use personae::carry::DeviceId;
 use personae::{
-    CredentialLineage, Ed25519Keypair, Ed25519PublicKey, IdentityError, IdentityProvider,
-    ProfileId, ProtocolKey, RetainedKeys, UnlockTier,
+    Ed25519Keypair, Ed25519PublicKey, IdentityError, IdentityProvider, ProfileId, RetainedKeys,
 };
 use sporran::WalletEpochSealer;
 
 use crate::custody::wallet::{epoch_sealer_for_persona, revoke_remote_auth_device};
-use crate::custody::{IdentityStorage, IdentityVault, UnlockMethod, roster, ssh_slot};
-use ssh_key::{Algorithm, PrivateKey, PublicKey};
+use crate::custody::{IdentityStorage, IdentityVault, UnlockMethod, roster};
 use tokio::sync::watch;
 
 use crate::lock::VaultLockHolder;
 
 use crate::view::{
-    CarryView, IdentitySurfaceSnapshot, ProfileView, SshKeyView, VaultLockView,
-    VaultProtectionView, VaultView, load_carry_view,
+    CarryView, IdentitySurfaceSnapshot, ProfileView, VaultLockView, VaultProtectionView,
+    VaultView, load_carry_view,
 };
 use dramatis::intents::{
-    CreateProfileIntentV1, DEVICE_REVOKE_INTENT, GenerateSshKeyIntentV1,
-    ImportSshKeyNativeIntentV1, LockVaultIntentV1, PROFILE_CREATE_INTENT, PROFILE_SWITCH_INTENT,
-    RemoveSshKeyIntentV1, RevokeDeviceIntentV1, SSH_GENERATE_INTENT, SSH_IMPORT_NATIVE_INTENT,
-    SSH_REMOVE_INTENT, SshUnlockPolicyIntentV1, SwitchProfileIntentV1, VAULT_LOCK_INTENT,
+    CreateProfileIntentV1, DEVICE_REVOKE_INTENT, LockVaultIntentV1, PROFILE_CREATE_INTENT,
+    PROFILE_SWITCH_INTENT, RevokeDeviceIntentV1, SwitchProfileIntentV1, VAULT_LOCK_INTENT,
     VAULT_UNLOCK_INTENT,
 };
 
-const MAX_SHORT_TTL_SECONDS: u32 = 24 * 60 * 60;
 /// Rejected Graphshell identity action.
 #[derive(Debug, thiserror::Error)]
 pub enum IdentityIntentError {
@@ -70,12 +65,6 @@ pub enum IdentityIntentError {
     /// Unlock is native: no intent carries the credential (ruling 9).
     #[error("unlocking takes the resident's own surface; no intent carries the credential")]
     UnlockNativeOnly,
-    #[error("SSH key generation failed")]
-    KeyGeneration,
-    #[error("SSH public key encoding failed")]
-    PublicEncoding,
-    #[error("SSH key comment must be at most 256 printable characters")]
-    InvalidComment,
     #[error(
         "a persona id must be 1-64 characters of letters, digits, hyphen or underscore, so it \
          survives becoming a filename unchanged"
@@ -83,14 +72,6 @@ pub enum IdentityIntentError {
     InvalidProfileId,
     #[error("a persona name must be 1-256 printable characters")]
     InvalidProfileName,
-    #[error("short idle approval must be between 1 and 86400 seconds")]
-    InvalidIdleWindow,
-    #[error("SSH key removal requires explicit confirmation")]
-    ConfirmationRequired,
-    #[error("SSH key fingerprint is not present in the selected profile")]
-    KeyNotFound,
-    #[error("SSH import requires a native private-key handoff")]
-    NativeHandoffRequired,
     #[error("device revocation requires explicit confirmation")]
     DeviceRevocationConfirmationRequired,
     #[error("carry authority is not configured")]
@@ -148,12 +129,11 @@ pub struct PersonaeHost<S: IdentityStorage> {
     carry: Mutex<Option<crate::custody::wallet::CarryStatus>>,
 }
 
-/// What stays visible while locked (ruling 11): the profile and SSH key
-/// views, kept when the lock is taken. Secret-free by their types.
+/// What stays visible while locked (ruling 11): the profile view, kept when
+/// the lock is taken. Secret-free by its type.
 #[derive(Clone)]
 struct KeptView {
     profiles: Vec<ProfileView>,
-    ssh_keys: Vec<SshKeyView>,
 }
 
 /// The resident's lock: the shared vault, the holders that obey it, the
@@ -261,7 +241,7 @@ impl<S: IdentityStorage + 'static> ResidentLock<S> {
     }
 }
 
-/// The secret-free profile and SSH key views of an unlocked vault.
+/// The secret-free profile view of an unlocked vault.
 fn public_views<S: IdentityStorage>(vault: &IdentityVault<S>) -> io::Result<KeptView> {
     let profile = vault.current_profile().map_err(io::Error::other)?;
     let current_id = profile.id.0.clone();
@@ -296,32 +276,11 @@ fn public_views<S: IdentityStorage>(vault: &IdentityVault<S>) -> io::Result<Kept
     }
     profiles.sort_by(|left, right| left.id.cmp(&right.id));
 
-    let mut ssh_keys = Vec::new();
-    for slot in ssh_slot::ssh_slots(profile) {
-        let source = profile
-            .slots
-            .get(&slot.key)
-            .expect("ssh_slots only returns profile-owned slots");
-        let lineage = source.lineage();
-        ssh_keys.push(SshKeyView {
-            profile: current_id.clone(),
-            fingerprint: slot.fingerprint(),
-            comment: slot.private.comment().to_string(),
-            public_openssh: slot
-                .public()
-                .to_openssh()
-                .unwrap_or_else(|_| "public key encoding unavailable".to_string()),
-            lineage: lineage_label(lineage).to_string(),
-            device_loss_note: lineage.device_loss_note().to_string(),
-            unlock_policy: unlock_label(source.unlock_tier()),
-        });
-    }
-    ssh_keys.sort_by(|left, right| left.fingerprint.cmp(&right.fingerprint));
-    Ok(KeptView { profiles, ssh_keys })
+    Ok(KeptView { profiles })
 }
 
 /// A locked vault with no view kept (never unlocked here): the vault's own
-/// public profile, and no keys.
+/// public profile.
 fn bare_view<S: IdentityStorage>(vault: &IdentityVault<S>) -> KeptView {
     let public = vault.public_profile();
     KeptView {
@@ -335,7 +294,6 @@ fn bare_view<S: IdentityStorage>(vault: &IdentityVault<S>) -> KeptView {
                 blake3::hash(&public.master_public_key.to_bytes()).to_hex()
             ),
         }],
-        ssh_keys: Vec::new(),
     }
 }
 
@@ -403,7 +361,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
                 lock,
             },
             profiles: view.profiles,
-            ssh_keys: view.ssh_keys,
             carry,
         })
     }
@@ -420,45 +377,6 @@ impl<S: IdentityStorage + 'static> IdentityProvider for PersonaeHost<S> {
 
     fn attest_derived_key(&self, salt: &[u8]) -> Result<DerivedKeyAttestation, IdentityError> {
         self.vault.lock().unwrap().attest_derived_key(salt)
-    }
-}
-
-fn validate_comment(comment: &str) -> Result<(), IdentityIntentError> {
-    if comment.chars().count() > 256 || comment.chars().any(char::is_control) {
-        return Err(IdentityIntentError::InvalidComment);
-    }
-    Ok(())
-}
-
-fn unlock_tier(policy: SshUnlockPolicyIntentV1) -> Result<UnlockTier, IdentityIntentError> {
-    match policy {
-        SshUnlockPolicyIntentV1::Session => Ok(UnlockTier::Session),
-        SshUnlockPolicyIntentV1::ShortTtl { idle_seconds }
-            if (1..=MAX_SHORT_TTL_SECONDS).contains(&idle_seconds) =>
-        {
-            Ok(UnlockTier::ShortTtl { idle_seconds })
-        },
-        SshUnlockPolicyIntentV1::ShortTtl { .. } => Err(IdentityIntentError::InvalidIdleWindow),
-        SshUnlockPolicyIntentV1::PerUse => Ok(UnlockTier::PerUse),
-    }
-}
-
-fn lineage_label(lineage: CredentialLineage) -> &'static str {
-    match lineage {
-        CredentialLineage::LocallyDerived => "locally derived",
-        CredentialLineage::LocallyGeneratedExternallyRegistered => {
-            "locally generated, externally registered"
-        },
-        CredentialLineage::ExternallyIssued => "externally issued",
-        CredentialLineage::ExternallyRootedLocallyHeld => "externally rooted, locally held",
-    }
-}
-
-fn unlock_label(tier: UnlockTier) -> String {
-    match tier {
-        UnlockTier::Session => "session".to_string(),
-        UnlockTier::ShortTtl { idle_seconds } => format!("{idle_seconds}s idle"),
-        UnlockTier::PerUse => "every use".to_string(),
     }
 }
 

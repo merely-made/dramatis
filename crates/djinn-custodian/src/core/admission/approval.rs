@@ -314,16 +314,6 @@ impl Core {
                     String::new(),
                 ),
             ),
-            Operation::ImportSshKey { options, .. } => self.coarse(
-                principal,
-                |g| matches!(g, Grant::Manage { .. }),
-                (
-                    "import-ssh-key",
-                    current.clone(),
-                    String::new(),
-                    digest(&options.0),
-                ),
-            ),
             Operation::VaultCommand {
                 profile,
                 command,

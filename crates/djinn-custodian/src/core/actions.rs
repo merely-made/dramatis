@@ -188,21 +188,6 @@ impl Core {
                     |e| text("passphrase-change-refused", e),
                     |()| success(Answer::Done {}),
                 ),
-            Operation::ImportSshKey {
-                key,
-                passphrase,
-                options,
-            } => self
-                .vault
-                .import_ssh_key(
-                    key.expose(),
-                    passphrase.as_ref().map(Secret::expose),
-                    &options.0,
-                )
-                .map_or_else(
-                    |e| text("import-refused", e),
-                    |value| success(Answer::Value { value }),
-                ),
             Operation::VaultCommand {
                 profile,
                 command,

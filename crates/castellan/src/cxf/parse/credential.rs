@@ -19,7 +19,6 @@ pub(super) fn credential(
     let mut quarantine = !known;
     let mut payload = None;
     let mut reference = None;
-    let mut ssh = None;
     if ty == "passkey"
         && original
             .pointer("/fido2Extensions/hmacCredentials/algorithm")
@@ -41,7 +40,6 @@ pub(super) fn credential(
                 }),
                 quarantine: true,
                 reference: None,
-                ssh: None,
             }),
             "quarantined",
         ));
@@ -66,7 +64,6 @@ pub(super) fn credential(
                 }),
                 quarantine: true,
                 reference: None,
-                ssh: None,
             }),
             "quarantined",
         ));
@@ -224,8 +221,7 @@ pub(super) fn credential(
                     payload: None,
                     quarantine: false,
                     reference,
-                    ssh: None,
-                }),
+                    }),
                 "link",
             ));
         },
@@ -288,28 +284,8 @@ pub(super) fn credential(
             }
         },
         "ssh-key" => {
-            let key_type = text(&value.0, "keyType").ok_or(ImportError("missing SSH key type"))?;
-            let der = decode64(text(&value.0, "privateKey").as_deref().unwrap_or(""))?;
-            let comment = text(&value.0, "keyComment").unwrap_or_default();
-            match super::super::ssh::decode(&key_type, &der, &comment) {
-                Ok(private) => {
-                    ssh = Some(private);
-                },
-                Err(_) => {
-                    notice("SSH key refused: unsupported algorithm or invalid PKCS#8");
-                    return Ok((None, "ignored"));
-                },
-            }
-            return Ok((
-                Some(PreparedCredential {
-                    kind: None,
-                    payload: None,
-                    quarantine: false,
-                    reference: None,
-                    ssh,
-                }),
-                "ssh",
-            ));
+            notice("SSH key not imported: Dramatis holds no SSH keys; make one with ssh-keygen and certify it with `mint --key`");
+            return Ok((None, "ignored"));
         },
         _ => return Err(ImportError("unhandled known CXF type")),
     };
@@ -325,7 +301,6 @@ pub(super) fn credential(
             payload,
             quarantine,
             reference,
-            ssh,
         }),
         if quarantine { "quarantined" } else { "stored" },
     ))

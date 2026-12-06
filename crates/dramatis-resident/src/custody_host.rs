@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use dramatis::authentication::PassphraseChangeFailureV1;
-use dramatis::intents::{CreateProfileIntentV1, ImportSshKeyNativeIntentV1, SwitchProfileIntentV1};
+use dramatis::intents::{CreateProfileIntentV1, SwitchProfileIntentV1};
 use castellan_client::custody::{
     CustodyRefusal, EpochKeyRequest, KeySource, ReleasedDeviceKey, ReleasedEpochKey, ReleasedKey,
     ResidentStatus, StationGrantRequest,
@@ -34,7 +34,6 @@ use castellan_client::custody_payload::{PayloadRequest, PayloadResult};
 use dramatis::view::{IdentitySurfaceSnapshot, VaultLockView};
 use personae::{IdentityError, IdentityProvider, PersonaId, ProfileId, RetainedKeys};
 
-use crate::native::NativeIdentityFailure;
 use crate::identity_ui::NativeIdentityUi;
 
 #[cfg(feature = "in-process-custody")]
@@ -71,9 +70,6 @@ pub enum VaultOutput {
         confirmation: String,
     },
 }
-
-/// An SSH key the owner imported: the public receipt.
-pub type ImportedSshKey = dramatis::receipts::SshKeyMutationReceipt;
 
 /// One credential-catalog request, answered with the catalog's public
 /// records as JSON (quarantine cards, older imports, CXF preview/receipt).
@@ -179,7 +175,6 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     fn root_public_key(&self, source: KeySource, profile: Option<&ProfileId>) -> Result<[u8; 32], CustodyRefusal>;
     fn vault_command(&self, profile: &ProfileId, command: &str, args: &[String]) -> Result<VaultOutput, CustodyRefusal>;
     fn change_passphrase(&self, old: &[u8], new: &[u8]) -> Result<(), PassphraseChangeFailureV1>;
-    fn import_ssh_key(&self, openssh: &[u8], passphrase: Option<&[u8]>, options: ImportSshKeyNativeIntentV1) -> Result<ImportedSshKey, NativeIdentityFailure>;
     /// Keys derived from a persona wallet's current private epoch.
     fn epoch_keys(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, requests: &[EpochKeyRequest]) -> Result<Vec<ReleasedEpochKey>, CustodyRefusal>;
     /// This machine's carrier key for `persona` under `label` (persona

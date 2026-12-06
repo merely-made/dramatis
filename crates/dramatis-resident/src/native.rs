@@ -7,14 +7,10 @@
 //! Public native-interaction requests and bounded results.
 
 use serde::{Deserialize, Serialize};
-use dramatis::intents::SshUnlockPolicyIntentV1;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum NativeIdentityAction {
-    ImportSshPrivate {
-        unlock_policy: SshUnlockPolicyIntentV1,
-    },
     /// Unlock the vault on the resident's own surface: OS presence first,
     /// then a passphrase box (vault lock ruling 47). Nothing crosses back.
     UnlockVault,
@@ -24,12 +20,6 @@ pub enum NativeIdentityAction {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum NativeIdentityResult {
-    ImportedSshPrivate {
-        fingerprint: String,
-        comment: String,
-        unlock_policy: String,
-        replaced_existing: bool,
-    },
     /// The vault is unlocked (or already was).
     UnlockedVault,
     Cancelled,
@@ -45,11 +35,7 @@ pub enum NativeIdentityResult {
 pub enum NativeIdentityFailure {
     WrongSession,
     UiUnavailable,
-    SelectedFileUnreadable,
-    SelectedFileTooLarge,
-    InvalidPrivateKey,
     IncorrectPassphrase,
-    ImportRejected,
     /// The vault refused the unlock for a reason other than the passphrase.
     UnlockRejected,
 }

@@ -19,17 +19,6 @@
       "master_public_fingerprint": "SHA256:masterhome"
     }
   ],
-  "ssh_keys": [
-    {
-      "profile": "work",
-      "fingerprint": "SHA256:sshkey",
-      "comment": "work laptop",
-      "public_openssh": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixedPublicKeyBytes work",
-      "lineage": "LocallyGenerated",
-      "device_loss_note": "Re-add on a new device.",
-      "unlock_policy": "45s idle"
-    }
-  ],
   "carry": {
     "recovery_policy": "two-of-three",
     "personas": [

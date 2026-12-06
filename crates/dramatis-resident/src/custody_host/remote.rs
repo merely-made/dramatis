@@ -32,8 +32,7 @@ use custody_wire::secret::{Bytes, Secret};
 use custody_wire::{Client, Operation};
 use dramatis::authentication::PassphraseChangeFailureV1;
 use dramatis::intents::{
-    CreateProfileIntentV1, ImportSshKeyNativeIntentV1, PROFILE_CREATE_INTENT,
-    PROFILE_SWITCH_INTENT, SwitchProfileIntentV1,
+    CreateProfileIntentV1, PROFILE_CREATE_INTENT, PROFILE_SWITCH_INTENT, SwitchProfileIntentV1,
 };
 use dramatis::view::{IdentitySurfaceSnapshot, VaultLockView};
 use personae::{
@@ -42,10 +41,9 @@ use personae::{
 };
 
 use super::{
-    CredentialCall, ImportedSshKey, LockHolder, ResidentCustody, VaultOutput, WalletPublic, refusal,
+    CredentialCall, LockHolder, ResidentCustody, VaultOutput, WalletPublic, refusal,
 };
 use crate::custodian::InstalledCustodian;
-use crate::native::NativeIdentityFailure;
 
 const NONINTERACTIVE: Duration = Duration::from_secs(30);
 /// Long enough for a consent petition the owner answers.

@@ -11,7 +11,7 @@ keywords = ["credentials", "identity", "vault", "agent", "persona"]
 categories = ["authentication"]
 
 [features]
-cxf = ["keeper", "dep:credential-exchange-format", "dep:ed25519-dalek", "dep:p256", "dep:p384", "dep:rsa", "ssh-key/rsa"]
+cxf = ["keeper", "dep:credential-exchange-format"]
 # Secret custody moved here from personae and pandect in DR-B (dramatis repo
 # plan, rulings D3, D8, D9 and D22): the vault, its passphrase and OS-sealed
 # storages, the unlock ladder, the SSH agent, and the wallet's seeds and
@@ -42,7 +42,6 @@ keeper = [
   "wallet",
   "dep:thiserror",
   "dep:tokio",
-  "dep:rand_core",
 ]
 # An in-memory OS-KEK store (`custody::os_kek::MemoryOsKek`) for tests and
 # examples that need no OS store; never for a production build.
@@ -50,9 +49,6 @@ test-support = []
 
 [dependencies]
 credential-exchange-format = { version = "0.4.0", optional = true }
-ed25519-dalek = { version = "3", features = ["alloc", "pkcs8"], optional = true }
-p256 = { version = "0.14", features = ["pkcs8"], optional = true }
-p384 = { version = "0.14", features = ["pkcs8"], optional = true }
 # The check conclusions and faults, named directly (insigne proofs plan, B).
 insigne = { workspace = true, features = ["verify"] }
 base64.workspace = true
@@ -90,10 +86,6 @@ icu_normalizer = { version = "2", default-features = false, features = ["compile
 serde_json = { workspace = true, features = ["raw_value"] }
 tracing.workspace = true
 # ── keeper ────────────────────────────────────────────────────────────────
-# SSH key generation inside the authority mints with the OS RNG.
-rand_core = { version = "0.10", optional = true }
-# CXF import builds an SSH RSA key from PKCS#8 (goes with `cxf/ssh.rs`).
-rsa = { version = "0.10", default-features = false, features = ["encoding"], optional = true }
 ssh-key = { version = "0.7.0-rc.12", features = ["ed25519", "encryption"], optional = true }
 thiserror = { version = "2", optional = true }
 tokio = { version = "1", features = ["sync"], optional = true }
@@ -116,9 +108,9 @@ windows = { version = "0.62", optional = true, features = [
 eidetic.workspace = true
 hex = "0.4"
 rand_core = "0.10"
-# Tests verify RSA signatures with ssh-key's public-key verification, which
-# is the rsa crate's public operation, independent of the ring signer.
-ssh-key = { version = "0.7.0-rc.12", features = ["ed25519", "rsa"] }
+ssh-key = { version = "0.7.0-rc.12", features = ["ed25519"] }
+# The CXF tests build a PKCS#8 SSH key to prove the import refuses it.
+ed25519-dalek = { version = "3", features = ["alloc", "pkcs8"] }
 gaz = { workspace = true, features = ["muniment"] }
 gazette.workspace = true
 muniment = { workspace = true, features = ["postcard", "redb"] }

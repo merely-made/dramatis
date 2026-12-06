@@ -29,8 +29,7 @@ impl std::fmt::Display for CommitFailure {
 impl std::error::Error for CommitFailure {}
 
 impl Import {
-    /// Commit into the resident's existing sealed stores and native SSH
-    /// authority. Missing or extra choices are refused before any write.
+    /// Commit into the resident's existing sealed stores. Missing or extra choices are refused before any write.
     pub fn commit<S: IdentityStorage + 'static>(
         self,
         destinations: BTreeMap<String, Destination>,
@@ -43,7 +42,6 @@ impl Import {
                 Err(CommitFailure {
                     receipt: Receipt {
                         items: 0,
-                        ssh_keys: 0,
                         notices,
                         delete_plaintext_source: true,
                     },
@@ -60,7 +58,6 @@ impl Import {
     ) -> Result<Receipt, CommitFailure> {
         let mut receipt = Receipt {
             items: 0,
-            ssh_keys: 0,
             notices: self.preview.notices,
             delete_plaintext_source: true,
         };
@@ -148,7 +145,6 @@ impl Import {
         }
         type Batch = Vec<(Item, Vec<(CredentialId, Payload)>)>;
         let mut batches: BTreeMap<PersonaId, (Batch, Vec<Collection>)> = BTreeMap::new();
-        let mut ssh_imports = Vec::new();
         for account in self.accounts {
             let destination = &destinations[&account.id];
             let (batch, collections) = batches.entry(destination.persona).or_default();
@@ -161,13 +157,6 @@ impl Import {
                 let mut vault_payloads = Vec::new();
                 let mut quarantine_payloads = Vec::new();
                 for mut credential in prepared.credentials {
-                    if let Some(private) = credential.ssh.take() {
-                        ssh_imports.push((
-                            destination.profile.clone(),
-                            private,
-                            destination.ssh_unlock_policy.clone(),
-                        ));
-                    }
                     if let Some(reference) = credential.reference.take() {
                         if let Some(link) = resolve(
                             &account.id,
@@ -240,23 +229,7 @@ impl Import {
             }
         }
         // All destination choices, item shapes and links are resolved before
-        // the first write. Native SSH slots remain their only key home.
-        for (profile, private, unlock_policy) in ssh_imports {
-            if PersonaeHost::<S>::import_ssh_private_for_held_vault(
-                vault,
-                &profile,
-                private,
-                dramatis::intents::ImportSshKeyNativeIntentV1 { unlock_policy },
-            )
-            .is_err()
-            {
-                return Err(fail(
-                    receipt,
-                    "native SSH import failed; see completed-write receipt",
-                ));
-            }
-            receipt.ssh_keys += 1;
-        }
+        // the first write.
         for (persona, (batch, collections)) in batches {
             match resident
                 .items(persona)

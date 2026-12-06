@@ -18,7 +18,7 @@ use std::path::PathBuf;
 
 use castellan::view::{
     CarryView, DeviceGrantView, DeviceView, IdentitySurfaceSnapshot,
-    ProfileView, SshKeyView, VaultLockView, VaultProtectionView, VaultView,
+    ProfileView, VaultLockView, VaultProtectionView, VaultView,
 };
 
 fn carry() -> CarryView {
@@ -83,15 +83,6 @@ fn unlocked() -> IdentitySurfaceSnapshot {
                 master_public_fingerprint: "SHA256:masterhome".into(),
             },
         ],
-        ssh_keys: vec![SshKeyView {
-            profile: "work".into(),
-            fingerprint: "SHA256:sshkey".into(),
-            comment: "work laptop".into(),
-            public_openssh: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixedPublicKeyBytes work".into(),
-            lineage: "LocallyGenerated".into(),
-            device_loss_note: "Re-add on a new device.".into(),
-            unlock_policy: "45s idle".into(),
-        }],
         carry: carry(),
     }
 }
@@ -118,7 +109,6 @@ fn ephemeral() -> IdentitySurfaceSnapshot {
             lock: VaultLockView::Unlocked,
         },
         profiles: vec![],
-        ssh_keys: vec![],
         carry: CarryView::default(),
     }
 }

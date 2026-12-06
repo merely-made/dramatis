@@ -109,18 +109,6 @@ mod tests {
     );
 
     impl crate::identity_ui::NativeIdentityUi for NativeAnswer {
-        fn pick_ssh_private_key(
-            &self,
-        ) -> Result<Option<std::path::PathBuf>, crate::native::NativeIdentityFailure>
-        {
-            unreachable!()
-        }
-        fn prompt_ssh_private_key_passphrase(
-            &self,
-        ) -> Result<Option<Zeroizing<String>>, crate::native::NativeIdentityFailure>
-        {
-            unreachable!()
-        }
         fn ask_vault_passphrase(
             &self,
             _: &str,
@@ -170,22 +158,6 @@ mod tests {
         use std::sync::atomic::{AtomicUsize, Ordering};
         struct Twice(AtomicUsize);
         impl crate::identity_ui::NativeIdentityUi for Twice {
-            fn pick_ssh_private_key(
-                &self,
-            ) -> Result<
-                Option<std::path::PathBuf>,
-                crate::native::NativeIdentityFailure,
-            > {
-                unreachable!()
-            }
-            fn prompt_ssh_private_key_passphrase(
-                &self,
-            ) -> Result<
-                Option<Zeroizing<String>>,
-                crate::native::NativeIdentityFailure,
-            > {
-                unreachable!()
-            }
             fn ask_vault_passphrase(
                 &self,
                 _: &str,

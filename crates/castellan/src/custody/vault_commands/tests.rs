@@ -70,21 +70,9 @@ fn instanceless_key_resolves_exactly() {
     assert_eq!(resolve_key(&profile, "nostr").unwrap(), key);
 }
 
-/// personae's test-only fixtures.
-fn fixture(name: &str) -> PrivateKey {
-    let text = match name {
-        "ed25519" => include_str!("../../../tests/fixtures/ssh/ed25519"),
-        "rsa1024" => include_str!("../../../tests/fixtures/ssh/rsa1024"),
-        "rsa2048" => include_str!("../../../tests/fixtures/ssh/rsa2048"),
-        "rsa2048e3" => include_str!("../../../tests/fixtures/ssh/rsa2048e3"),
-        "rsa2560" => include_str!("../../../tests/fixtures/ssh/rsa2560"),
-        "rsa8192" => include_str!("../../../tests/fixtures/ssh/rsa8192"),
-        "ecdsa256" => include_str!("../../../tests/fixtures/ssh/ecdsa256"),
-        "ecdsa521" => include_str!("../../../tests/fixtures/ssh/ecdsa521"),
-        "dsa" => include_str!("../../../tests/fixtures/ssh/dsa"),
-        other => panic!("no fixture {other}"),
-    };
-    PrivateKey::from_openssh(text).unwrap()
+/// personae's test-only `ssh-keygen` fixture.
+fn fixture() -> ssh_key::PrivateKey {
+    ssh_key::PrivateKey::from_openssh(include_str!("../../../tests/fixtures/ssh/ed25519")).unwrap()
 }
 
 fn empty_vault() -> (crate::custody::InMemoryStorage, ProfileId) {
@@ -100,115 +88,10 @@ fn empty_vault() -> (crate::custody::InMemoryStorage, ProfileId) {
     (storage, id)
 }
 
-#[test]
-fn generate_ssh_returns_only_the_public_half_and_preserves_the_master() {
-    let (storage, id) = empty_vault();
-    let before = load(&storage, &id).unwrap().master.public_key();
-    let mut out = Vec::new();
-    execute(
-        &storage,
-        &id,
-        "InMemory",
-        "generate-ssh",
-        &["surface-to-windows".into()],
-        &mut out,
-    )
-    .unwrap();
-    let profile = load(&storage, &id).unwrap();
-    assert_eq!(profile.master.public_key(), before);
-    let slots = ssh_slot::ssh_slots(&profile);
-    assert_eq!(slots.len(), 1);
-    assert_eq!(slots[0].tier, UnlockTier::Session);
-    let text = String::from_utf8(out).unwrap();
-    assert_eq!(text.trim(), slots[0].public().to_openssh().unwrap());
-    assert!(!text.contains("PRIVATE KEY"));
-    assert_eq!(
-        slots[0].private.comment().as_str().unwrap(),
-        "surface-to-windows"
-    );
-}
-
-#[test]
-fn generate_ssh_refuses_bad_comments_without_mutating_the_vault() {
-    let (storage, id) = empty_vault();
-    for args in [
-        vec![],
-        vec!["".into()],
-        vec!["bad\ncomment".into()],
-        vec!["x".repeat(257)],
-        vec!["first".into(), "second".into()],
-    ] {
-        assert!(
-            execute(
-                &storage,
-                &id,
-                "InMemory",
-                "generate-ssh",
-                &args,
-                &mut Vec::new()
-            )
-            .is_err()
-        );
-    }
-    assert!(load(&storage, &id).unwrap().slots.is_empty());
-}
-
-fn slot_parts(
-    storage: &dyn IdentityStorage,
-    id: &ProfileId,
-    key: &ProtocolKey,
-) -> (String, Vec<u8>, CredentialLineage, UnlockTier) {
-    match load(storage, id)
-        .unwrap()
-        .slots
-        .get(key)
-        .expect("slot held")
-    {
-        IdentitySlot::Direct {
-            kind,
-            payload,
-            lineage,
-            unlock_tier,
-        } => (
-            kind.clone(),
-            payload.as_slice().to_vec(),
-            *lineage,
-            *unlock_tier,
-        ),
-        _ => panic!("ssh slots are Direct"),
-    }
-}
-
-/// Ruling 60 (54): `add-ssh` of a held key, asking for another tier with
-/// another comment, writes nothing and says it is held.
-#[test]
-fn add_ssh_leaves_a_held_key_untouched() {
-    let (storage, id) = empty_vault();
-    for name in ["ed25519", "rsa2048", "ecdsa256"] {
-        let mut first = fixture(name);
-        first.set_comment("as first added");
-        let key = ssh_slot::protocol_key_for(&first);
-        assert_eq!(
-            add_ssh_key(&storage, &id, &first, UnlockTier::PerUse).unwrap(),
-            AddSsh::Imported
-        );
-        let before = slot_parts(&storage, &id, &key);
-        let mut again = fixture(name);
-        again.set_comment("a different comment");
-        assert_eq!(
-            add_ssh_key(&storage, &id, &again, UnlockTier::Session).unwrap(),
-            AddSsh::AlreadyHeld(UnlockTier::PerUse),
-            "{name}"
-        );
-        assert_eq!(slot_parts(&storage, &id, &key), before, "{name}");
-    }
-}
-
 fn mint_fixture(
     policy: &personae::ssh_face::FacePolicy,
 ) -> (crate::custody::InMemoryStorage, ProfileId) {
     let (storage, id) = empty_vault();
-    add_ssh_key(&storage, &id, &fixture("ed25519"), UnlockTier::Session).unwrap();
     let mut profile = load(&storage, &id).unwrap();
     crate::custody::ssh_face::store_policy(&mut profile, policy).unwrap();
     storage.save_profile(&profile).unwrap();
@@ -220,8 +103,13 @@ fn mint_text(
     id: &ProfileId,
     flags: &[&str],
 ) -> Result<String, String> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("id.pub");
+    let line = fixture().public_key().to_openssh().unwrap();
+    std::fs::write(&path, format!("{line}\n")).unwrap();
     let mut args = vec![
-        "ssh".to_string(),
+        "--key".to_string(),
+        path.to_str().unwrap().to_string(),
         "--principal".to_string(),
         "t".to_string(),
     ];

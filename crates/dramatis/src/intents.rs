@@ -53,12 +53,6 @@ impl std::fmt::Display for PayloadError {
 
 impl std::error::Error for PayloadError {}
 
-pub const SSH_GENERATE_INTENT: &str = "castellan.ssh.generate";
-pub const SSH_GENERATE_SCHEMA: &str = "castellan.ssh.generate/v1";
-pub const SSH_IMPORT_NATIVE_INTENT: &str = "castellan.ssh.import-native";
-pub const SSH_IMPORT_NATIVE_SCHEMA: &str = "castellan.ssh.import-native/v1";
-pub const SSH_REMOVE_INTENT: &str = "castellan.ssh.remove";
-pub const SSH_REMOVE_SCHEMA: &str = "castellan.ssh.remove/v1";
 pub const DEVICE_REVOKE_INTENT: &str = "castellan.device.revoke";
 pub const DEVICE_REVOKE_SCHEMA: &str = "castellan.device.revoke/v1";
 pub const PROFILE_SWITCH_INTENT: &str = "castellan.profile.switch";
@@ -79,41 +73,6 @@ pub const VAULT_UNLOCK_SCHEMA: &str = "castellan.vault.unlock/v1";
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LockVaultIntentV1 {}
-
-/// User-selected unlock policy for a generated or natively imported key.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum SshUnlockPolicyIntentV1 {
-    Session,
-    ShortTtl { idle_seconds: u32 },
-    PerUse,
-}
-
-/// Safe input for generating a key entirely inside the resident host.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct GenerateSshKeyIntentV1 {
-    pub comment: String,
-    pub unlock_policy: SshUnlockPolicyIntentV1,
-}
-
-/// Options accompanying a native file-picker handoff.
-///
-/// The private key is intentionally absent. The native picker passes the
-/// parsed key object directly to `PersonaeHost::import_ssh_private`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ImportSshKeyNativeIntentV1 {
-    pub unlock_policy: SshUnlockPolicyIntentV1,
-}
-
-/// Explicit removal of one public SSH fingerprint.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RemoveSshKeyIntentV1 {
-    pub fingerprint: String,
-    pub confirmed: bool,
-}
 
 /// Explicit revocation of one delegated device at the live carry authority.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

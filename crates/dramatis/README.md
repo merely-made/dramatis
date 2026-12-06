@@ -28,7 +28,7 @@ Chatelaine holds credential metadata, and Notochord holds admission transcripts.
 Those member crates remain separate dependencies; this facade does not
 re-export them behind features.
 
-Vault storage, passphrase handling, private SSH slots and credential release
+Vault storage, passphrase handling and credential release
 belong to Castellan in [Mere](https://github.com/merely-made/mere). Applications
 reach that authority through Djinn's custody route.
 

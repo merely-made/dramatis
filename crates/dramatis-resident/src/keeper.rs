@@ -26,7 +26,6 @@ use ostiary::app_admission::AppId;
 use castellan_client::custody::CustodyCall;
 use ostiary::declaration::AppAuthority;
 use dramatis::view::IdentitySurfaceSnapshot;
-use personae::{IdentityError, RetainedKeys};
 
 mod review;
 use crate::identity_ui::{

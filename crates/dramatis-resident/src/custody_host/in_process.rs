@@ -18,14 +18,13 @@ use castellan::custody::{IdentityStorage, UnlockMethod};
 use custody_wire::contract::PayloadOperation;
 use custody_wire::secret::Bytes;
 use dramatis::authentication::PassphraseChangeFailureV1;
-use dramatis::intents::{CreateProfileIntentV1, ImportSshKeyNativeIntentV1, SwitchProfileIntentV1};
+use dramatis::intents::{CreateProfileIntentV1, SwitchProfileIntentV1};
 use castellan_client::custody::{CustodyRefusal, EpochKeyRequest, KeySource, ReleasedDeviceKey, ReleasedEpochKey, ReleasedKey, StationGrantRequest};
 use castellan_client::custody_payload::{PayloadBytes, PayloadOperation as AppPayload, PayloadRequest, PayloadResult};
 use dramatis::view::{IdentitySurfaceSnapshot, VaultLockView};
 use personae::{IdentityError, IdentityProvider, InMemoryProvider, PersonaId, ProfileId, RetainedKeys};
 
-use super::{CredentialCall, ImportedSshKey, LockHolder, ResidentCustody, VaultOutput, WalletPublic, refusal};
-use crate::native::NativeIdentityFailure;
+use super::{CredentialCall, LockHolder, ResidentCustody, VaultOutput, WalletPublic, refusal};
 use crate::identity_ui::NativeIdentityUi;
 
 fn failed(error: impl std::fmt::Display) -> CustodyRefusal {
@@ -218,15 +217,6 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
             E::InvalidNew => PassphraseChangeFailureV1::InvalidNewPassphrase,
             E::Storage => PassphraseChangeFailureV1::StorageFailure,
         })
-    }
-
-    fn import_ssh_key(&self, openssh: &[u8], passphrase: Option<&[u8]>, options: ImportSshKeyNativeIntentV1) -> Result<ImportedSshKey, NativeIdentityFailure> {
-        let mut private = ssh_key::PrivateKey::from_openssh(openssh).map_err(|_| NativeIdentityFailure::InvalidPrivateKey)?;
-        if private.is_encrypted() {
-            let passphrase = passphrase.ok_or(NativeIdentityFailure::IncorrectPassphrase)?;
-            private = private.decrypt(passphrase).map_err(|_| NativeIdentityFailure::IncorrectPassphrase)?;
-        }
-        self.import_ssh_private(private, options).map_err(|_| NativeIdentityFailure::ImportRejected)
     }
 
     fn device_carrier_key(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8]) -> Result<ReleasedDeviceKey, CustodyRefusal> {

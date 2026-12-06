@@ -35,26 +35,15 @@ const TOTP: &str =
 struct Locked {
     host: PersonaeHost<SealedProfileStorage>,
     resident: CastellanResident,
-    key: PrivateKey,
 }
 
 fn lockable(dir: &Path) -> Locked {
     let storage = SealedProfileStorage::open_with_key(dir.join("vault"), ROOT);
     storage.enroll_passphrase(PASSPHRASE).unwrap();
-    let mut key = PrivateKey::random(
-        &mut rand_core::UnwrapErr(getrandom::SysRng),
-        Algorithm::Ed25519,
-    )
-    .unwrap();
-    key.set_comment("lock-receipt");
-    let mut research = Profile::new(
+    let research = Profile::new(
         ProfileId("research".into()),
         "Research",
         Ed25519Keypair::from_seed([0x2b; 32]),
-    );
-    research.slots.insert(
-        ssh_slot::protocol_key_for(&key),
-        ssh_slot::slot_for(&key, UnlockTier::Session).unwrap(),
     );
     storage.save_profile(&research).unwrap();
     storage
@@ -76,7 +65,6 @@ fn lockable(dir: &Path) -> Locked {
     Locked {
         host,
         resident,
-        key,
     }
 }
 
@@ -310,8 +298,6 @@ fn the_snapshot_reports_locked_with_the_view_kept_at_lock_time() {
     let locked = fixture.host.snapshot().unwrap();
     assert_eq!(locked.vault.lock, VaultLockView::Locked);
     assert_eq!(locked.profiles, before.profiles);
-    assert_eq!(locked.ssh_keys, before.ssh_keys);
-    assert_eq!(locked.ssh_keys.len(), 1);
     let json = locked.to_public_json().unwrap();
     assert!(!json.contains("BEGIN OPENSSH PRIVATE KEY"));
 }
@@ -382,19 +368,10 @@ fn a_switch_is_refused_while_locked() {
 }
 
 #[test]
-fn key_mutations_and_creation_are_refused_while_locked() {
+fn creation_is_refused_while_locked() {
     let dir = tempdir().unwrap();
     let fixture = lockable(dir.path());
     fixture.host.lock_vault().unwrap();
-    let generate = dramatis::intents::encode_payload(&GenerateSshKeyIntentV1 {
-        comment: "while locked".into(),
-        unlock_policy: SshUnlockPolicyIntentV1::Session,
-    })
-    .unwrap();
-    assert!(matches!(
-        fixture.host.apply_intent(SSH_GENERATE_INTENT, &generate),
-        Err(IdentityIntentError::Locked)
-    ));
     let create = dramatis::intents::encode_payload(&CreateProfileIntentV1 {
         id: "late".into(),
         display_name: "Late".into(),
@@ -404,19 +381,7 @@ fn key_mutations_and_creation_are_refused_while_locked() {
         fixture.host.apply_intent(PROFILE_CREATE_INTENT, &create),
         Err(IdentityIntentError::Locked)
     ));
-    let remove = dramatis::intents::encode_payload(&RemoveSshKeyIntentV1 {
-        fingerprint: PublicKey::from(&fixture.key)
-            .fingerprint(ssh_key::HashAlg::Sha256)
-            .to_string(),
-        confirmed: true,
-    })
-    .unwrap();
-    assert!(matches!(
-        fixture.host.apply_intent(SSH_REMOVE_INTENT, &remove),
-        Err(IdentityIntentError::Locked)
-    ));
     unlock(&fixture.host);
-    assert_eq!(fixture.host.snapshot().unwrap().ssh_keys.len(), 1);
 }
 
 /// pandect's wallet is not relocked yet (ruling 15 is a fork), so castellan

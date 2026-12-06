@@ -6,7 +6,7 @@
 
 //! The H2 operations at the core: the public model and profile intents,
 //! derived keys of either root, the wallet's epochs, retained payloads, the
-//! credential catalog and SSH key import, each checked against the
+//! credential catalog, each checked against the
 //! vault or wallet opened directly and each refused without its grant.
 
 use std::path::{Path, PathBuf};
@@ -311,7 +311,7 @@ fn the_credential_catalog_reviews_and_assigns_items_under_profile_authority() {
 }
 
 #[test]
-fn passphrase_change_and_ssh_import_need_the_manage_grant() {
+fn passphrase_change_needs_the_manage_grant() {
     let dir = vault();
     let mut bare = Harness::new(config(&dir, "deny", base(json!([]))));
     let session = bare.open(djinn());
@@ -328,19 +328,6 @@ fn passphrase_change_and_ssh_import_need_the_manage_grant() {
     assert!(bootstrap::open_storage(&dir.path().join("vault"), Unlock::passphrase("a new passphrase")).is_ok());
     assert!(bootstrap::open_storage(&dir.path().join("vault"), Unlock::passphrase(PASSPHRASE)).is_err());
 
-    let key = ssh_key::PrivateKey::from(ssh_key::private::Ed25519Keypair::from_seed(&[0x41; 32]));
-    let openssh = key.to_openssh(ssh_key::LineEnding::LF).unwrap();
-    let import = Operation::ImportSshKey {
-        key: Secret::copy_from(openssh.as_bytes()),
-        passphrase: None,
-        options: Bytes(serde_json::to_vec(&json!({"unlock_policy": {"kind": "session"}})).unwrap()),
-    };
-    assert!(matches!(answer(h.outcome(session, import)), Answer::Value { .. }));
-    let Answer::Snapshot { snapshot } = answer(h.outcome(session, Operation::Snapshot {})) else { panic!() };
-    let fingerprint = key.public_key().fingerprint(ssh_key::HashAlg::Sha256).to_string();
-    assert!(snapshot.ssh_keys.iter().any(|k| serde_json::to_string(k).unwrap().contains(&fingerprint)));
-    let garbage = Operation::ImportSshKey { key: Secret::copy_from(b"not a key"), passphrase: None, options: Bytes(br#"{"unlock_policy":{"kind":"session"}}"#.to_vec()) };
-    assert!(code(&h.outcome(session, garbage)).starts_with("import-refused"));
 }
 
 #[test]

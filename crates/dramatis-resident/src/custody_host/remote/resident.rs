@@ -355,35 +355,6 @@ impl ResidentCustody for RemoteHost {
         }
     }
 
-    fn import_ssh_key(
-        &self,
-        openssh: &[u8],
-        passphrase: Option<&[u8]>,
-        options: ImportSshKeyNativeIntentV1,
-    ) -> Result<ImportedSshKey, NativeIdentityFailure> {
-        let operation = Operation::ImportSshKey {
-            key: Secret::copy_from(openssh),
-            passphrase: passphrase.map(Secret::copy_from),
-            options: Bytes(
-                serde_json::to_vec(&options).map_err(|_| NativeIdentityFailure::ImportRejected)?,
-            ),
-        };
-        match self.call(operation, PROMPTED) {
-            Ok(Answer::Value { value }) => {
-                serde_json::from_value(value).map_err(|_| NativeIdentityFailure::ImportRejected)
-            },
-            Err(CustodyRefusal::Refused { reason }) if reason.contains("did not open it") => {
-                Err(NativeIdentityFailure::IncorrectPassphrase)
-            },
-            Err(CustodyRefusal::Refused { reason })
-                if reason.contains("not an OpenSSH private key") =>
-            {
-                Err(NativeIdentityFailure::InvalidPrivateKey)
-            },
-            _ => Err(NativeIdentityFailure::ImportRejected),
-        }
-    }
-
     fn epoch_keys(
         &self,
         _wallet_root: &Path,

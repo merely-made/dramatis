@@ -17,7 +17,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::custody::vault::Profile;
 use crate::custody::ssh_mint::{self, MintInput};
-use crate::custody::{ssh_face, ssh_krl, ssh_slot};
+use crate::custody::{ssh_face, ssh_krl};
 use insigne::delegation::{DelegationRevocation, SignedDelegationRevocation};
 use personae::enroll::{self, device_id_for_host};
 use personae::ssh_ca::SshCertAuthority;
@@ -25,7 +25,6 @@ use personae::ssh_face::FacePolicy;
 use personae::{IdentityProvider, InMemoryProvider};
 use ssh_key::public::PublicKey;
 
-use super::format_key;
 
 // ─── the certificate authority ────────────────────────────────────────────
 
@@ -113,20 +112,11 @@ pub(crate) fn cmd_mint(
     profile: &Profile,
     rest: &[String],
 ) -> Result<(), String> {
-    // The subject is a public-key file (`--key FILE.pub`) or a vault slot.
-    let subject = match flag(rest, "--key") {
-        Some(path) => {
-            let text = std::fs::read_to_string(&path).map_err(|err| format!("read {path}: {err}"))?;
-            PublicKey::from_openssh(text.trim())
-                .map_err(|err| format!("{path} is not an OpenSSH public key: {err}"))?
-        },
-        None => {
-            let slot_key = rest.first().filter(|arg| !arg.starts_with("--")).ok_or(
-                "mint needs a public key file or a slot, e.g. `mint --key id.pub` or `mint ssh:SHA256:d3tQ`",
-            )?;
-            PublicKey::from(&resolve_ssh_key(profile, slot_key)?)
-        },
-    };
+    // The subject is a public-key file: `mint --key FILE.pub`.
+    let path = flag(rest, "--key").ok_or("mint needs --key FILE.pub (your SSH public key)")?;
+    let text = std::fs::read_to_string(&path).map_err(|err| format!("read {path}: {err}"))?;
+    let subject = PublicKey::from_openssh(text.trim())
+        .map_err(|err| format!("{path} is not an OpenSSH public key: {err}"))?;
     // The device is this machine unless told otherwise: a grant is held by
     // the machine carrying the credential, which is what makes revoking a
     // lost machine meaningful. See ssh_ca::self_grant.
@@ -240,32 +230,6 @@ pub(crate) fn prepare_enrollment(
             host-key prompts still apply; `enroll-host {target} --system` prints the root half\n"
         ),
     })
-}
-
-/// Resolve a slot name among this profile's SSH *keys* only.
-///
-/// The generic resolver matches any mod_id by prefix, and `ssh` is a prefix
-/// of `ssh-face`, so `mint ssh` became ambiguous the moment face policies
-/// existed. Minting needs a key, and a policy is not one.
-fn resolve_ssh_key(profile: &Profile, typed: &str) -> Result<ssh_key::PrivateKey, String> {
-    let mut matches: Vec<_> = ssh_slot::ssh_slots(profile)
-        .into_iter()
-        .filter(|slot| format_key(&slot.key).starts_with(typed))
-        .collect();
-    match matches.len() {
-        1 => Ok(matches.remove(0).private),
-        0 => Err(format!(
-            "no ssh key matches {typed:?} (`personae-vault list` shows what is there)"
-        )),
-        _ => {
-            let mut names: Vec<String> = matches.iter().map(|slot| format_key(&slot.key)).collect();
-            names.sort();
-            Err(format!(
-                "{typed:?} is ambiguous; it matches:\n  {}",
-                names.join("\n  ")
-            ))
-        },
-    }
 }
 
 /// Revoke a device: this vault stops certifying it, immediately.

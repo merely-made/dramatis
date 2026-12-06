@@ -236,7 +236,6 @@ fn malformed_known(
             }),
             quarantine: true,
             reference: None,
-            ssh: None,
         }),
         "quarantined",
     ))

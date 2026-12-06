@@ -265,7 +265,6 @@ impl HostCustody {
                     lock: VaultLockView::Locked,
                 },
                 profiles: Vec::new(),
-                ssh_keys: Vec::new(),
                 carry: CarryView::default(),
             }),
         }
@@ -381,18 +380,6 @@ impl HostCustody {
         let profile = profile.map_or_else(|| host.current_profile_id(), |name| ProfileId(name.to_string()));
         host.mint_ssh_certificate(&profile, public_key, principals, valid_for_secs)
             .map_err(|refusal| refusal.code())
-    }
-
-    pub fn import_ssh_key(&self, key: &[u8], passphrase: Option<&[u8]>, options: &[u8]) -> Result<serde_json::Value, String> {
-        let host = self.unlocked().map_err(|r| r.0.to_string())?;
-        let options: dramatis::intents::ImportSshKeyNativeIntentV1 = serde_json::from_slice(options).map_err(|_| "invalid import options")?;
-        let mut private = ssh_key::PrivateKey::from_openssh(key).map_err(|_| "not an OpenSSH private key")?;
-        if private.is_encrypted() {
-            let passphrase = passphrase.ok_or("the key is encrypted")?;
-            private = private.decrypt(passphrase).map_err(|_| "the key passphrase did not open it")?;
-        }
-        let receipt = host.import_ssh_private(private, options).map_err(|error| error.to_string())?;
-        serde_json::to_value(receipt).map_err(|error| error.to_string())
     }
 
     pub fn vault_command(&self, profile: &str, command: &str, args: &[String]) -> Result<CommandOutput, Refusal> {

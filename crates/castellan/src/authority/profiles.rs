@@ -363,20 +363,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         payload: &[u8],
     ) -> Result<IdentityIntentOutcome, IdentityIntentError> {
         match intent {
-            SSH_GENERATE_INTENT => {
-                let payload: GenerateSshKeyIntentV1 = dramatis::intents::decode_payload(payload)?;
-                self.generate_ssh_key(payload)
-                    .map(IdentityIntentOutcome::SshKeyMutation)
-            },
-            SSH_REMOVE_INTENT => {
-                let payload: RemoveSshKeyIntentV1 = dramatis::intents::decode_payload(payload)?;
-                self.remove_ssh_key(payload)
-                    .map(IdentityIntentOutcome::SshKeyMutation)
-            },
-            SSH_IMPORT_NATIVE_INTENT => {
-                let _: ImportSshKeyNativeIntentV1 = dramatis::intents::decode_payload(payload)?;
-                Err(IdentityIntentError::NativeHandoffRequired)
-            },
             DEVICE_REVOKE_INTENT => {
                 let payload: RevokeDeviceIntentV1 = dramatis::intents::decode_payload(payload)?;
                 self.revoke_device(payload)

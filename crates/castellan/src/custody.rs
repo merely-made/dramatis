@@ -36,8 +36,6 @@ pub mod ssh_face;
 pub mod ssh_krl;
 #[cfg(feature = "ssh-ca")]
 pub mod ssh_mint;
-#[cfg(feature = "ssh-ca")]
-pub mod ssh_slot;
 pub mod startup_unlock;
 pub mod unlock;
 pub mod vault;

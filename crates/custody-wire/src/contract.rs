@@ -97,19 +97,12 @@ pub enum Operation {
     /// index and the device roster. No seed, epoch or device secret is in
     /// either, and none of those files is ever opened by the caller.
     WalletPublic {},
-    /// One typed identity intent (dramatis names). Signing decisions are
-    /// refused: only the custodian's consent channel decides them.
+    /// One typed identity intent (dramatis names).
     Intent { intent: String, payload: Bytes },
     /// Whether the vault holds `profile`.
     HasProfile { profile: String },
     /// Replace the passphrase; both are credentials, over the checked channel.
     ChangePassphrase { old: Secret, new: Secret },
-    /// Store an OpenSSH private key the owner picked natively.
-    ImportSshKey {
-        key: Secret,
-        passphrase: Option<Secret>,
-        options: Bytes,
-    },
     /// A terminal vault command run inside custody; public output only.
     VaultCommand {
         profile: String,

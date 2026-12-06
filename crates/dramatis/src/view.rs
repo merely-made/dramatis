@@ -47,18 +47,6 @@ pub struct ProfileView {
     pub master_public_fingerprint: String,
 }
 
-/// Public half and recovery posture of one SSH vault slot.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SshKeyView {
-    pub profile: String,
-    pub fingerprint: String,
-    pub comment: String,
-    pub public_openssh: String,
-    pub lineage: String,
-    pub device_loss_note: String,
-    pub unlock_policy: String,
-}
-
 /// Public device roster entry.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeviceView {
@@ -100,7 +88,6 @@ pub struct CarryView {
 pub struct IdentitySurfaceSnapshot {
     pub vault: VaultView,
     pub profiles: Vec<ProfileView>,
-    pub ssh_keys: Vec<SshKeyView>,
     pub carry: CarryView,
 }
 

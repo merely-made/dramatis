@@ -13,7 +13,7 @@ use base64::Engine;
 use chatelaine::{CredentialKind, ItemState};
 use dramatis::view::VaultProtectionView;
 use personae::{Ed25519Keypair, SealedRecordStorage};
-use rsa::pkcs8::EncodePrivateKey;
+use ed25519_dalek::pkcs8::EncodePrivateKey;
 use serde_json::{Value, json};
 
 const SECRET: &str = "synthetic-cxf-password-marker";
@@ -351,7 +351,6 @@ fn choices(account_ids: &[&str], persona: PersonaId) -> BTreeMap<String, Destina
                 Destination {
                     persona,
                     profile: ProfileId("family".into()),
-                    ssh_unlock_policy: dramatis::intents::SshUnlockPolicyIntentV1::Session,
                 },
             )
         })
@@ -382,7 +381,7 @@ fn all_seventeen_types_and_future_type_use_the_ruled_dispositions() {
     let summary = &import.preview().accounts[0].dispositions;
     assert_eq!(summary["stored"], 10);
     assert_eq!(summary["quarantined"], 7);
-    assert_eq!(summary["ssh"], 1);
+    assert_eq!(summary["ignored"], 1, "the SSH key");
     assert_eq!(summary["link"], 1);
     assert!(
         !serde_json::to_string(import.preview())
@@ -393,7 +392,10 @@ fn all_seventeen_types_and_future_type_use_the_ruled_dispositions() {
         .commit(choices(&["YWNjb3VudA"], persona), &resident, &host)
         .unwrap();
     assert_eq!(receipt.items, 3);
-    assert_eq!(receipt.ssh_keys, 1);
+    assert!(
+        receipt.notices.iter().any(|n| n.reason.starts_with("SSH key not imported")),
+        "an SSH key is refused with a notice"
+    );
     assert!(receipt.delete_plaintext_source);
     let items = resident.items(persona).list().unwrap();
     for (ty, state) in [
@@ -429,7 +431,7 @@ fn all_seventeen_types_and_future_type_use_the_ruled_dispositions() {
             .iter()
             .flat_map(|i| &i.credentials)
             .any(|c| c.kind.cxf_type() == Some("ssh-key")),
-        "SSH belongs only in native slots"
+        "an SSH key is never stored as an item"
     );
     assert_eq!(
         items

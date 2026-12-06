@@ -4,54 +4,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-use crate::custody::ssh_slot::{protocol_key_for, slot_for};
 use crate::custody::{InMemoryStorage, Profile};
 use personae::{Ed25519Keypair, ProfileId};
-use ssh_key::{Algorithm, LineEnding};
 
 use super::*;
-
-#[test]
-fn snapshot_discloses_public_ssh_material_but_not_the_private_slot() {
-    let mut private = ssh_key::PrivateKey::random(
-        &mut rand_core::UnwrapErr(getrandom::SysRng),
-        Algorithm::Ed25519,
-    )
-    .unwrap();
-    private.set_comment("workstation");
-    let private_openssh = private.to_openssh(LineEnding::LF).unwrap().to_string();
-    let mut profile = Profile::new(
-        ProfileId("research".to_string()),
-        "Research",
-        Ed25519Keypair::from_seed([0x5a; 32]),
-    );
-    profile.slots.insert(
-        protocol_key_for(&private),
-        slot_for(&private, UnlockTier::PerUse).unwrap(),
-    );
-    let storage = InMemoryStorage::new();
-    storage.save_profile(&profile).unwrap();
-    let host = PersonaeHost::new(
-        IdentityVault::with_profile(storage, profile),
-        None,
-        VaultProtectionView::Ephemeral,
-    );
-
-    let snapshot = host.snapshot().unwrap();
-    let json = snapshot.to_public_json().unwrap();
-    assert_eq!(snapshot.profiles.len(), 1);
-    assert_eq!(snapshot.ssh_keys.len(), 1);
-    assert_eq!(snapshot.ssh_keys[0].comment, "workstation");
-    assert_eq!(snapshot.ssh_keys[0].unlock_policy, "every use");
-    assert!(
-        snapshot.ssh_keys[0]
-            .public_openssh
-            .starts_with("ssh-ed25519 ")
-    );
-    assert!(!json.contains(&private_openssh));
-    assert!(!json.contains("BEGIN OPENSSH PRIVATE KEY"));
-    assert!(!json.contains("5a5a5a5a5a5a5a5a"));
-}
 
 #[test]
 fn a_created_persona_joins_the_vault_and_the_host_stays_where_it_was() {
@@ -288,5 +244,4 @@ fn a_projected_switch_is_live_and_remembered_for_the_family() {
     let _ = std::fs::remove_dir_all(&vault_dir);
 }
 
-mod imports;
 mod records;

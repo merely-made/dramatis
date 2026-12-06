@@ -12,32 +12,9 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Public result of a native SSH key mutation.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SshKeyMutationReceipt {
-    pub operation: SshKeyMutationKind,
-    pub fingerprint: String,
-    pub comment: String,
-    pub public_openssh: String,
-    pub unlock_policy: String,
-    /// The fingerprint was already held. Since ruling 54 the held slot is
-    /// left untouched, and comment and unlock policy describe it as held.
-    pub replaced_existing: bool,
-}
-
-/// Mutation kind safe to retain in a local receipt.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SshKeyMutationKind {
-    Generated,
-    Imported,
-    Removed,
-}
-
 /// Result of applying one local identity control.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum IdentityIntentOutcome {
-    SshKeyMutation(SshKeyMutationReceipt),
     DeviceRevocation(DeviceRevocationReceipt),
     ProfileSwitch(ProfileSwitchReceipt),
     ProfileCreated(ProfileCreatedReceipt),

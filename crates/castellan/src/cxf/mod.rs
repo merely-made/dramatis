@@ -18,7 +18,6 @@ mod commit;
 pub(crate) mod erase;
 mod parse;
 pub use commit::CommitFailure;
-mod ssh;
 #[cfg(test)]
 mod tests;
 
@@ -43,7 +42,7 @@ pub struct AccountPreview {
     pub email: String,
     /// Number of source items.
     pub items: usize,
-    /// Counts by disposition: stored, quarantined, ssh, link or ignored.
+    /// Counts by disposition: stored, quarantined, link or ignored. SSH keys are ignored.
     pub dispositions: BTreeMap<String, usize>,
 }
 /// A problem or substitution, located without exposing credential values.
@@ -64,23 +63,14 @@ pub struct Notice {
 pub struct Destination {
     /// The scoped item store's persona.
     pub persona: PersonaId,
-    /// The identity profile that owns native SSH slots.
+    /// The identity profile that owns the persona's namespace.
     pub profile: ProfileId,
-    /// Unlock policy for newly imported SSH slots. A held slot keeps its
-    /// existing policy. Omission follows the native import's Session default.
-    #[serde(default = "session_policy")]
-    pub ssh_unlock_policy: dramatis::intents::SshUnlockPolicyIntentV1,
-}
-fn session_policy() -> dramatis::intents::SshUnlockPolicyIntentV1 {
-    dramatis::intents::SshUnlockPolicyIntentV1::Session
 }
 /// Completed writes and omissions. The source file remains the user's to delete.
 #[derive(Debug, Serialize)]
 pub struct Receipt {
     /// Number of indexed vault or quarantine items.
     pub items: usize,
-    /// Number of native SSH imports, including held-key no-ops.
-    pub ssh_keys: usize,
     /// Link omissions and other import notices.
     pub notices: Vec<Notice>,
     /// CXF source files contain plaintext credentials and should be deleted.
@@ -115,7 +105,6 @@ struct PreparedCredential {
     payload: Option<Payload>,
     quarantine: bool,
     reference: Option<(Option<String>, String)>,
-    ssh: Option<ssh_key::PrivateKey>,
 }
 impl Import {
     /// Parse a complete UTF-8 CXF document. Owns and zeroizes the input buffer.

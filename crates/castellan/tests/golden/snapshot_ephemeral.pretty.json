@@ -4,7 +4,6 @@
     "lock": "Unlocked"
   },
   "profiles": [],
-  "ssh_keys": [],
   "carry": {
     "recovery_policy": null,
     "personas": [],

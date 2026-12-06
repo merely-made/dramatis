@@ -572,6 +572,87 @@ seem pretty normal. Pretty not hand-rolled."**
 
 Links: area custody · refines custody D17, custody D18 · contradicts custody D16 (a key per device not taken) · summary Each device has its own carrier key; a persona-signed DID document lists a persona's keys by purpose and its devices' addresses; SSH certificates stay for login.
 
+### custody D20. D14 in code: the forks a step plan found (2026-12-05)
+
+A read-only step plan for D14 (`Code/testing/dramatis/d14-code/plan.md`, against Dramatis
+`aaa1e95`, Graphshell `98c554d1`, Turnstone `0b28ea82`; Graphshell has since moved to `c4108e27`,
+so its `djinn.rs` line numbers are stale) found twelve forks; Mark answered them as
+cards.
+- Custodian lifetime: **"Outlives resident, SSH unlock"**. Djinn starts it on demand, detached;
+  it stays up until logout or lock, so resident restarts find it unlocked. D16's "Just unlock
+  with ssh" is a terminal unlock in Djinn's own binary, speaking `Operation::Unlock` to the
+  custodian directly (Mark, asked whose consent it records: **"Djinn sends it"**), so the
+  unlocker and the resident are one principal on every OS; the custodian gets no unlock command
+  of its own. *Read:* `install-macos.sh:92-93` matches Djinn as `com.merely.djinn` and the
+  custodian's helper separately, so an unlock sent by another binary would consent for the
+  wrong principal there. A resident start with no box or terminal waits with
+  identity pending instead of failing.
+- Fleet key: **"New key per machine"**. `ssh-keygen` on each operator machine; the persona CA
+  certifies its public key (`mint --key FILE.pub`); no private key leaves the vault.
+- Vault SSH slots: **remove all of it**, coordinated with the persona-document session (Mark:
+  "I'm ok with 1, but coordinate with the p2mere architecture mapping agent"). SSH key slots
+  (castellan `ssh_slot`, mod id `ssh`), their vault commands, `Operation::ImportSshKey`, the SSH
+  intents and views, and Graphshell's SSH picker go. The vault's generic slot mechanism
+  (`personae/src/vault.rs` `ProtocolKey`, `IdentitySlot`) and the CA's own face and KRL slots
+  (`ssh_face.rs`, `ssh_krl.rs`) stay. That session's review found no collision with the persona
+  document work: nothing there stores a key in an SSH slot.
+- Decision C's mechanism: **"Unlock counts as consent"**. A successful unlock records consent for
+  that generation on the unlocking principal's per-generation grants; root signing stays
+  per-operation.
+- Telling principals apart: answered twice the same day with different cards (**"Both: sandbox
+  IDs + exe"** here, **"By user; apps at the door"** to the persona-document session), then
+  settled as **"Door now, sandbox IDs later"**. On Linux and Windows the custodian matches by user;
+  apps are told apart by their declarations at Djinn's door, which is built; a program under the
+  owner's login that skips the door and speaks to the custodian directly gets what Djinn gets,
+  the gap D11 accepted. The same-user refusal applies only where the OS identifies the program
+  (macOS signatures today). Matchers for OS-held app identities (MSIX package family, macOS code
+  signature, Flatpak app ID) are added in the custodian as their own step once apps are packaged.
+  Not taken now: executable-path matching for unpackaged programs.
+- The root-signature prompt: **"Prompt in-process"**. The custodian shows the OS prompt itself;
+  the logon helper, the Windows image matcher and the channel consent mode go. A custodian
+  started from SSH has no desktop and refuses root signatures there, so a headless host has no
+  approver for a root signature: the opposite of D4, which D14's withdrawal of remote approval
+  already gave up.
+- Item export: **"Bitwarden JSON"**, a one-time writer over chatelaine's kinds that Mark runs;
+  the plaintext file's handling is his.
+- Agent fields: **"Drop and bump schema"** in `ResidentStatusV1` and the installed client file.
+- Test walls: **"Keep the walls"**; djinn-testkit's refusal of the system agent pipe and the
+  user's `SSH_AUTH_SOCK` becomes the check that no process of ours binds them.
+- Adoption: **"Keep moving until exported"**; the `castellan/` bytes keep moving until the export
+  has run on every host holding items.
+- Signing-approval chain: **"Remove and edit outside repos"**. `personae::signing`, castellan's
+  broker, the approve and deny surface, the SIGNING intents and the custodian's per-use SSH signing
+  petitions (`petition_signing`, `Deferred::Signing`) go; consent on other signatures (root,
+  derived, device; persona document D6, D30's lease key) is untouched. In
+  `castellan/src/authority/profiles.rs` only the SIGNING arm goes; `sign_with_master` and the
+  `PersonaMasters` impl (persona document phase R) stay. Cleromancy, Knot and Armillary are
+  edited to match.
+- The SSH certificate: answered twice (**"Named sign grant"** here, **"Custodian mints it"** to the
+  persona-document session), settled as **"Custodian mints it"**. A new custody operation: given
+  a public key, the custodian builds and signs the certificate itself and holds it to its limits
+  (at most 12 h, named principals); the authority's key never leaves, so `ssh-key` stays in the
+  custodian. *Read:* `personae/src/ssh_ca.rs:146-152` takes the derived seed out of the provider
+  today, which through the custodian would be a release; this replaces that path. Persona
+  document D33 lists the authority's key in the persona document.
+- The agent protocol (D16's preference), after Mark asked what is lost: **"yep"** to "Remove it,
+  and have Djinn rewrite the certificate file on each unlock?" (the file is minted as above). No ssh-agent server of ours
+  remains; fleet login is the OS agent's, which is the standard protocol (D16); our stack signs
+  through custody-wire (D18). What is given up: the agent's on-the-fly certificates (replaced by
+  Djinn writing a certificate file of at most 12 h on each unlock), lock-gated SSH (already
+  given up by D14), and a protocol base for a persona agent face (in history; a later ruling if
+  persona-signed git or login is wanted). `ssh-agent-lib` leaves every manifest ahead of
+  upstream's release, which narrows D15 to an unused repository, left as D15 says; it also ends the
+  failed fresh resolve the persona document plan records (the fork does not build against
+  `ssh-encoding` 0.4.0-rc.2).
+- *Corrections the plan found:* the resident's `custody_host/remote*` (1,048 lines) is its client
+  of the custodian, not remote approval; the resident's remote-approval code is the
+  `djinn-approval` bin (317 lines), so the standards plan's 1,240 overstates it. The resident's
+  120 s consent wait is `custody_wire::limits::CONSENT`, not `synthetic.rs`. Castellan's `keeper`
+  feature pulls in `agent`, so the certificate commands need a feature of their own. No item
+  export existed; CXF is import only.
+
+Links: area custody · refines custody D14, custody D15, custody D16, custody D18, persona document D26 (after the export the data root holds no catalog), persona document D33 · contradicts custody D4, custody D12 (the `remote-approval.redb` migration) · plans H0 · summary The custodian outlives the resident and Djinn unlocks it over SSH; the custodian mints each operator machine's certificate; principals are told apart at Djinn's door for now; slots, remote approval, the signing chain and our agent go; unlock is consent per generation.
+
 ## Phases
 
 ### H0. The custodian under the owner's account (custody D11 to D13)
@@ -586,14 +667,14 @@ so today only macOS has an install path. A first cut of the owner-account custod
   padlock; the old file goes once the new one is proven; muniment migrates a redb-2 store.
 - What D13 adds: before anything here is built, each part is checked against the established
   tool or standard that already does that job (an agent started on demand under the user, as
-  ssh-agent and gpg-agent are; the OS's own per-user secret store), and ours is the adapter. This
-  phase has not had that assessment. No update or move machinery is designed here.
+  ssh-agent and gpg-agent are; the OS's own per-user secret store), and ours is the adapter. The
+  assessment is `2026-12-04_custody_standards_plan.md` (D14); D20 settles its forks in code. No update or move machinery is designed here.
 - Done when: on O-PC the custodian runs under the owner's account with no service installed,
   nothing in install or adopt asks for elevation, one passphrase opens the vault and the adopted
-  wallet, Signalman's station opens on COM7, and `remote-approval.redb` opens under the current
-  muniment; Linux and macOS pass the same on a fleet host each; the docs say so.
+  wallet, and Signalman's station opens on COM7 (D20 drops the
+  `remote-approval.redb` condition); Linux and macOS pass the same on a fleet host each; the docs say so.
 - Needs: the assessment above; Eidetic (muniment); Graphshell's resident (it starts the custodian).
-- Rulings: custody D9, D11, D12, D13
+- Rulings: custody D9, D11, D12, D13, D14, D16, D20
 - Docs that still describe the separate account: Constraints "Defaults", H1, the fleet rollout
   plan's recipes. The custodian README marks its own.
 

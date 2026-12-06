@@ -388,8 +388,12 @@ pub(crate) fn cmd_face(
     let mut profile = storage
         .load_profile(id)
         .map_err(|err| format!("load profile: {err}"))?;
+    let json = rest.iter().any(|arg| arg == "--json");
 
     if let Some(shape) = rest.first().filter(|arg| !arg.starts_with("--")) {
+        if json {
+            return Err("face --json only reads; set the shape first".into());
+        }
         let principal = flag(rest, "--principal").unwrap_or_else(|| id.0.clone());
         let policy = match shape.as_str() {
             "work" => FacePolicy::work(principal),
@@ -414,6 +418,17 @@ pub(crate) fn cmd_face(
 
     let policy = ssh_face::effective_policy(&profile).map_err(str_err)?;
     let stored = ssh_face::load_policy(&profile).map_err(str_err)?.is_some();
+    if json {
+        let view = serde_json::json!({
+            "profile": id.0,
+            "stored": stored,
+            "principals": policy.principals,
+            "actions": policy.action_refs(),
+            "force_command": policy.force_command,
+            "source_address": policy.source_address,
+        });
+        return writeln!(output, "{view}").map_err(|error| error.to_string());
+    }
     writeln!(
         output,
         "face: {:?}{}",

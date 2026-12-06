@@ -291,3 +291,19 @@ fn mint_host_takes_its_days_from_the_setting_with_365_as_the_default() {
     assert!(run("ca", &["--host-days", "0"]).is_err());
     assert!(run("mint-host", &["--host", "box.local"]).is_err());
 }
+
+#[test]
+fn face_json_answers_the_principals_as_data_and_only_reads() {
+    let (storage, id) = mint_fixture(&personae::ssh_face::FacePolicy::work("t"));
+    let run = |args: &[&str]| {
+        let mut out = Vec::new();
+        let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        execute(&storage, &id, "InMemory", "face", &args, &mut out).map(|_| String::from_utf8(out).unwrap())
+    };
+    let view: serde_json::Value = serde_json::from_str(run(&["--json"]).unwrap().trim()).unwrap();
+    assert_eq!(view["principals"], serde_json::json!(["t"]));
+    assert_eq!(view["stored"], true);
+    assert!(view["actions"].as_array().is_some_and(|a| !a.is_empty()));
+    assert!(view["force_command"].is_null());
+    assert!(run(&["research", "--json"]).is_err(), "--json never writes");
+}

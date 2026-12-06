@@ -139,3 +139,24 @@ fn a_grant_scoped_to_current_refuses_another_profile() {
     assert_eq!(code(&h.outcome(session, mint_for(Some("home"), &["home"], 60))), "operation-or-scope");
     assert!(matches!(h.outcome(session, mint_for(Some("work"), &["work"], 60)), Outcome::Success { .. }));
 }
+
+#[test]
+fn the_face_answers_its_principals_as_data_under_the_manage_grant() {
+    let (dir, _) = vault();
+    let json = serde_json::json!({
+        "vault": {"directory": dir.path(), "profile": "work"}, "owner": {"unix_uid": DJINN_UID}, "consent": "deny", "development": true,
+        "principals": [
+            {"name": "djinn", "match": {"unix-uid": DJINN_UID}, "grants": [
+                {"operation": "status"}, {"operation": "unlock"}, {"operation": "manage", "consent": "none"}
+            ]},
+            {"name": "other", "match": {"unix-uid": 1001}, "grants": [{"operation": "status"}]}
+        ]
+    });
+    let mut h = Harness::new(Config::parse(&serde_json::to_vec(&json).unwrap()).unwrap());
+    let session = h.open(djinn());
+    h.unlock(session);
+    let outcome = h.outcome(session, custody_wire::FaceView::operation("work"));
+    let face = custody_wire::FaceView::from_outcome(&outcome).unwrap();
+    assert_eq!(face.principals, ["work"]);
+    assert_eq!(face.profile, "work");
+}

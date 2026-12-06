@@ -54,18 +54,15 @@ The `synthetic` module is the 2026-10-22 core behind the signed macOS receiving 
 
 ## Running
 
+On Linux, `setup` asks polkit (`pkaction --action-id com.merely.djinn.custody.petition`) whether the custody action is declared. If so it writes `"consent": "polkit"`; if not it writes `"deny"` and prints the install step. Run the step once per host (it writes the old service-era file name, so an old install is replaced, not doubled), then rerun `setup`: that flips an existing config's `"consent"` from `"deny"` to `"polkit"` and touches nothing else.
+
+```sh
+sudo install -m 644 crates/djinn-custodian/packaging/linux/com.merely.djinn.custody.policy.in /usr/share/polkit-1/actions/com.merely.djinn.custody.policy
+```
+
 ```sh
 djinn-custodian [--config PATH]                                     # serve the endpoint the client file names
 djinn-custodian setup                                               # write the owner's configuration and client file (Linux, Windows)
-```
-
-On Linux, run this once per host so setup writes `"consent": "polkit"` (without the action file it writes `"deny"` and says so), then run `djinn-custodian setup`:
-
-```sh
-sudo install -m 644 crates/djinn-custodian/packaging/linux/com.merely.djinn.custody.policy.in /usr/share/polkit-1/actions/com.merely.djinn.custody.petition.policy
-```
-
-```sh
 djinn-custodian init  [--config PATH]                               # new vault; passphrase twice on stdin
 djinn-custodian adopt [--config PATH] --from DJINN-VAULT-DIR        # copy and reopen to the same identity
 djinn-custodian adopt [--config PATH] --data-from DJINN-DATA-ROOT [--passphrase stdin]  # carry the wallet, then remove the copies there

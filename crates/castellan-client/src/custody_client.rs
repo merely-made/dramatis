@@ -160,37 +160,6 @@ impl CustodyClient {
         expect_status(self.call(CustodyCall::Status).await?)
     }
 
-    /// The resident's secret-free quarantine cards.
-    pub async fn unassigned_imports(
-        &mut self,
-    ) -> Result<Vec<crate::quarantine::UnassignedImport>, CustodyClientError> {
-        match self.call(CustodyCall::UnassignedImports).await? {
-            CustodyAnswer::UnassignedImports { imports } => Ok(imports),
-            other => Err(mismatch("unassigned_imports", &other)),
-        }
-    }
-    pub async fn assign_import(
-        &mut self,
-        request: crate::quarantine::AssignImportRequest,
-    ) -> Result<(), CustodyClientError> {
-        expect_done(self.call(CustodyCall::AssignImport(request)).await?)
-    }
-    pub async fn quarantine(
-        &mut self,
-        profile: ProfileId,
-    ) -> Result<Vec<crate::quarantine::QuarantineCard>, CustodyClientError> {
-        match self.call(CustodyCall::Quarantine { profile }).await? {
-            CustodyAnswer::Quarantine { cards } => Ok(cards),
-            other => Err(mismatch("quarantine", &other)),
-        }
-    }
-    /// Request a decision, approved only by the resident's own native UI.
-    pub async fn review_quarantine(
-        &mut self,
-        request: crate::quarantine::ReviewRequest,
-    ) -> Result<(), CustodyClientError> {
-        expect_done(self.call(CustodyCall::ReviewQuarantine(request)).await?)
-    }
     pub async fn unlock_native(&mut self) -> Result<(), CustodyClientError> {
         expect_done(self.call(CustodyCall::UnlockNative).await?)
     }
@@ -391,8 +360,6 @@ fn answer_name(answer: &CustodyAnswer) -> &'static str {
         CustodyAnswer::Payload { .. } => "a retained payload",
         CustodyAnswer::VaultOutput { .. } => "vault output",
         CustodyAnswer::VaultEnrollment { .. } => "vault enrollment",
-        CustodyAnswer::Quarantine { .. } => "quarantine cards",
-        CustodyAnswer::UnassignedImports { .. } => "unassigned imports",
         CustodyAnswer::Status(_) => "a status",
         CustodyAnswer::Roster(_) => "a roster",
         CustodyAnswer::Done => "done",

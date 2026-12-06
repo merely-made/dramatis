@@ -13,7 +13,7 @@ installs into the owner's login.
 - unlocks the vault and locks it;
 - signs with its root or a root-derived key;
 - derives epoch keys from the wallet and seals retained payloads;
-- reviews and imports credentials;
+- holds the credential catalog until it is exported (X2);
 - answers SSH agent requests;
 - releases reviewed derived keys, each with the root's attestation.
 
@@ -45,7 +45,7 @@ Djinn and every other client go through [`custody-wire`](../custody-wire) over a
   - Every start is locked. The first unlock builds the host on the configured or remembered profile and claims the credential catalog; later unlocks reopen it. A changed identity is refused.
   - Owner configuration `max_unlocked_seconds` defaults to 604800 (one week); `null` explicitly permits indefinite unlock. Activity, reconnect and duplicate unlock do not extend the fixed deadline. Expiry locks and invalidates the generation's approvals. A calendar fence covers sleep and rejects clock rollback because [Rust Instant suspend accounting varies by platform](https://doc.rust-lang.org/std/time/struct.Instant.html). Fleet deployment and native receiving remain separately qualified. Existing Windows installations can use [the bounded update script](../../support/update-week-policy-windows.ps1) with the reviewed binary hash; it preserves grants, backs up the existing files and requires native administrator elevation.
   - Nothing mints a profile, and an OS-sealed (DPAPI) vault must be migrated first (`adopt`, below).
-- [`wallet`](src/wallet.rs) and [`credentials`](src/credentials.rs): the wallet's acts, its public records and the credential catalog's operations, moved from Djinn unchanged in effect. The epoch derivation is pinned by a test against the epoch read directly. [`wallet::adopt`](src/wallet/adopt.rs) lists the wallet's files and carries them into a data root: same relative paths, same bytes, proved to open to the same wallet before the source copies go.
+- [`wallet`](src/wallet.rs): the wallet's acts and its public records, moved from Djinn unchanged in effect. The epoch derivation is pinned by a test against the epoch read directly. [`wallet::adopt`](src/wallet/adopt.rs) lists the wallet's files and carries them into a data root: same relative paths, same bytes, proved to open to the same wallet before the source copies go.
 - [`agent`](src/agent.rs) (Unix) and [`agent_pipe`](src/agent_pipe.rs) (Windows): the SSH agent. Its socket or pipe admits only the owner (uid, or the client process's token SID), and only once the vault has opened. Per-use approvals become consent petitions.
 - [`helper`](src/helper.rs), [`platform::hello`](src/platform/hello.rs) (Windows) and [`platform::macos::consent`](src/platform/macos/consent.rs): the consent channel. `djinn-custodian consent` runs in the owner's session and puts each petition to the owner through Windows Hello, or on macOS through LocalAuthentication; see the platform rows below.
 - [`platform::macos::envelope`](src/platform/macos/envelope.rs) with Castellan's `AutoUnlockRootProvider`: the macOS data-protection Keychain envelope. The wallet's identity seed (and with it the records sealed under it) is sealed under a 32-byte root kept in a Keychain item, not a file; a missing item, entitlement or backend leaves the wallet locked and never mints a replacement.

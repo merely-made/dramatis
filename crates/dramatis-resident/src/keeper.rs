@@ -19,15 +19,14 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::custody_host::{CredentialCall, ResidentCustody};
+use crate::custody_host::ResidentCustody;
 use crate::native::{NativeIdentityAction, NativeIdentityResult};
 use crate::identity::IdentityAuthority;
 use ostiary::app_admission::AppId;
-use castellan_client::custody::CustodyCall;
+use castellan_client::custody::{CustodyAnswer, CustodyCall, CustodyRefusal};
 use ostiary::declaration::AppAuthority;
 use dramatis::view::IdentitySurfaceSnapshot;
 
-mod review;
 use crate::identity_ui::{
     NativeIdentityUi, UnavailableNativeIdentityUi, apply_native_identity_action,
 };
@@ -82,47 +81,23 @@ impl Keeper {
         &self.host
     }
 
-    /// Owner-only CXF commands: the source is read here and parsed and
-    /// committed by the custodian, which holds the credential catalog.
-    #[cfg(feature = "cxf")]
-    pub(crate) fn cxf_command(&self, command: &str, args: &[String]) -> Result<String, String> {
-        if self.host.is_locked() {
-            return Err("vault is locked".into());
+    pub(crate) fn change_passphrase_native(
+        &self,
+    ) -> dramatis::authentication::PassphraseChangeReceiptV1 {
+        crate::identity_ui::change_passphrase(self.host.as_ref(), self.ui.as_ref())
+    }
+
+    pub(crate) fn unlock_native(&self) -> Result<CustodyAnswer, CustodyRefusal> {
+        match apply_native_identity_action(
+            self.host.as_ref(),
+            self.ui.as_ref(),
+            NativeIdentityAction::UnlockVault,
+        ) {
+            NativeIdentityResult::UnlockedVault => Ok(CustodyAnswer::Done),
+            _ => Err(CustodyRefusal::Refused {
+                reason: "Unlock was cancelled or unavailable.".into(),
+            }),
         }
-        let source = args.first().ok_or("CXF command requires a source file")?;
-        let bytes = std::fs::read(source).map_err(|_| "cannot read CXF source file")?;
-        let refused = |r: castellan_client::custody::CustodyRefusal| match r {
-            castellan_client::custody::CustodyRefusal::Refused { reason } => reason,
-            other => format!("{other:?}"),
-        };
-        if command == "cxf-preview" {
-            if args.len() != 1 {
-                return Err("usage: cxf-preview <source.cxf>".into());
-            }
-            let preview = self.host.credentials(CredentialCall::CxfPreview(bytes)).map_err(refused)?;
-            return serde_json::to_string_pretty(&preview)
-                .map(|s| format!("{s}\n"))
-                .map_err(|_| "cannot encode CXF preview".into());
-        }
-        if args.len() != 3 {
-            return Err(
-                "usage: cxf-import <source.cxf> <destinations.json> <preview-sha256>".into(),
-            );
-        }
-        let choices = std::fs::read(&args[1]).map_err(|_| "cannot read destination choices")?;
-        let destinations: serde_json::Value =
-            serde_json::from_slice(&choices).map_err(|_| "invalid destination choices")?;
-        let receipt = self
-            .host
-            .credentials(CredentialCall::CxfImport {
-                source: bytes,
-                destinations,
-                preview_sha256: args[2].clone(),
-            })
-            .map_err(refused)?;
-        serde_json::to_string_pretty(&receipt)
-            .map(|s| format!("{s}\n"))
-            .map_err(|_| "cannot encode CXF receipt".into())
     }
 
     /// The wallet the host holds, beside its vault (persona document D24);

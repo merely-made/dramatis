@@ -19,7 +19,6 @@ client = ["ostiary/native", "dep:tokio", "dep:tracing"]
 ostiary.workspace = true
 personae.workspace = true
 insigne.workspace = true
-chatelaine.workspace = true
 dramatis.workspace = true
 eidetic = { workspace = true }
 serde.workspace = true

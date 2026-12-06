@@ -138,7 +138,7 @@ impl Core {
         found.ok_or(Refusal("operation-or-scope"))
     }
 
-    /// A grant without namespaces (host, wallet, payload, credentials).
+    /// A grant without namespaces (host, wallet, payload).
     pub(super) fn coarse(
         &self,
         principal: &Principal,
@@ -155,7 +155,6 @@ impl Core {
             Grant::Manage { consent }
             | Grant::Wallet { consent }
             | Grant::Payload { consent }
-            | Grant::Credentials { consent }
             | Grant::Unassociated { consent } => *consent,
             _ => Consent::None,
         };

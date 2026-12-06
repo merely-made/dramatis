@@ -21,7 +21,7 @@ use castellan::authority::{PersonaeHost, VaultCommandOutput};
 use castellan::custody::bootstrap::{self, PASSPHRASE_VAULT_FILE, Unlock};
 use castellan::custody::{AUTO_UNLOCK_ROOT_FILE, IdentityStorage, IdentityVault, UnlockMethod};
 use castellan::resident::{CastellanResident, CredentialSalts};
-use custody_wire::contract::{CredentialOperation, EpochKeyRequest, PayloadOperation, ReleasedEpochKey, Source};
+use custody_wire::contract::{EpochKeyRequest, PayloadOperation, ReleasedEpochKey, Source};
 use custody_wire::secret::Bytes;
 use custody_wire::AttestationParts;
 use dramatis::view::{CarryView, IdentitySurfaceSnapshot, VaultLockView, VaultProtectionView, VaultView};
@@ -71,9 +71,6 @@ pub struct HostCustody {
     configured: Option<ProfileId>,
     host: Option<Arc<Host>>,
     credentials: BTreeMap<ProfileId, CastellanResident>,
-    /// The profile open at the first unlock, whose store takes CXF imports,
-    /// as Djinn's start profile did.
-    credential_primary: Option<ProfileId>,
     known_profile: Option<ProfileId>,
     known_master: Option<[u8; 32]>,
     /// Old wallet directories a persona may be carried from (D25).
@@ -112,7 +109,6 @@ impl HostCustody {
             configured: profile.map(|p| ProfileId(p.to_string())),
             host: None,
             credentials: BTreeMap::new(),
-            credential_primary: None,
             known_profile: None,
             known_master: None,
             old_wallets: Vec::new(),
@@ -211,7 +207,6 @@ impl HostCustody {
         host.ensure_open_persona_record();
         if let Some(root) = &self.data_root {
             self.credentials = claim_credentials(&host, root, &profile)?;
-            self.credential_primary = Some(profile.clone());
         }
         self.known_master = Some(master);
         self.known_profile = Some(profile);
@@ -431,17 +426,8 @@ impl HostCustody {
             .map_err(|_| Refusal("profile-changed"))?
     }
 
-    /// The credential catalog's operations, as Djinn's keeper ran them.
-    pub fn credentials(&self, operation: &CredentialOperation) -> Result<serde_json::Value, String> {
-        crate::credentials::run(self, operation)
-    }
-
     pub(crate) fn credential_stores(&self) -> &BTreeMap<ProfileId, CastellanResident> {
         &self.credentials
-    }
-
-    pub(crate) fn credential_primary(&self) -> Option<&ProfileId> {
-        self.credential_primary.as_ref()
     }
 
     pub(crate) fn host(&self) -> Result<&Arc<Host>, Refusal> {

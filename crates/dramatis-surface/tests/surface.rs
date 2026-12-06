@@ -7,10 +7,8 @@
 //! The surface as a host sees it: snapshot, resolved cards, advertised actions
 //! and the requests an intent queues.
 use std::cell::RefCell;
-use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use castellan_client::quarantine::{QuarantineCard, ReviewAction, UnassignedImport};
 use chirograph::{
     AdvertisedAction, ContentHash, IntentInvocation, IntentResult, PortableCardV1,
     ProjectionSnapshot, ResourceRequest,
@@ -39,30 +37,7 @@ impl Custody for Fake {
     }
 }
 
-fn item(title: &str, byte: u8) -> chatelaine::Item {
-    chatelaine::Item {
-        id: chatelaine::ItemId::from_random([byte; 16]),
-        source_id: None,
-        title: title.into(),
-        subtitle: Some("Imported from a browser export".into()),
-        scope: None,
-        tags: vec![],
-        favorite: false,
-        created_at: None,
-        modified_at: None,
-        credentials: vec![chatelaine::Credential {
-            id: chatelaine::CredentialId::from_random([2; 16]),
-            kind: chatelaine::CredentialKind::CreditCard {
-                card_type: None,
-                expiry: None,
-                last_four: chatelaine::LastFour::parse("4242").ok(),
-            },
-        }],
-        state: chatelaine::ItemState::Quarantined,
-    }
-}
-
-fn snapshot(locked: bool, blocked: bool, imports: bool) -> Snapshot {
+fn snapshot(locked: bool) -> Snapshot {
     let entry = |id: &str, name: &str, chosen| RosterEntry {
         id: ProfileId(id.into()),
         display_name: name.into(),
@@ -82,28 +57,6 @@ fn snapshot(locked: bool, blocked: bool, imports: bool) -> Snapshot {
                 entry("family", "Family", true),
                 entry("work", "Work", false),
             ],
-        },
-        cards: if locked {
-            vec![]
-        } else {
-            vec![QuarantineCard {
-                store: ProfileId("family".into()),
-                persona: *personae::PersonaId::new().as_uuid(),
-                item: item("Imported payment card for review", 1),
-                revision: "exact-reviewed-metadata".into(),
-                accept_blocked: blocked.then(|| "This credential type is not supported.".into()),
-            }]
-        },
-        unassigned: if imports && !locked {
-            vec![UnassignedImport {
-                store: ProfileId("family".into()),
-                persona: *personae::PersonaId::new().as_uuid(),
-                titles: vec!["Older imported card".into()],
-                item_count: 1,
-                revision: "older-reviewed-metadata".into(),
-            }]
-        } else {
-            vec![]
         },
     }
 }
@@ -202,26 +155,11 @@ fn an_absent_djinn_serves_only_a_status_card_with_reconnect() {
 }
 
 #[test]
-fn the_unlocked_surface_serves_roster_quarantine_and_every_action_form() {
-    let mut host = Host::new(Some(snapshot(false, false, true)), "");
+fn the_unlocked_surface_serves_the_roster_and_every_action() {
+    let mut host = Host::new(Some(snapshot(false)), "");
     let cards = host.cards();
     let titles: Vec<_> = cards.iter().map(|(_, c, _)| c.title.as_str()).collect();
-    assert_eq!(titles.len(), 8);
-    assert_eq!(
-        [
-            titles[0], titles[1], titles[2], titles[3], titles[4], titles[6], titles[7]
-        ],
-        [
-            "Status",
-            "Vault",
-            "Authentication",
-            "Family",
-            "Work",
-            "Quarantine review",
-            "Imported payment card for review"
-        ]
-    );
-    assert!(titles[5].starts_with("1 items · "));
+    assert_eq!(titles, ["Status", "Vault", "Authentication", "Family", "Work"]);
     let (_, vault, vault_actions) = host.find("Vault");
     assert_eq!(value(&vault, "State"), "Unlocked");
     assert_eq!(intents(&vault_actions), [LOCK_INTENT]);
@@ -233,49 +171,13 @@ fn the_unlocked_surface_serves_roster_quarantine_and_every_action_form() {
     let (_, work, work_actions) = host.find("Work");
     assert_eq!(intents(&work_actions), [CHOOSE_PERSONA_INTENT]);
     assert_eq!(value(&work, "Choice"), "Available to choose.");
-    let (_, review, review_actions) = host.find("Imported payment card for review");
-    assert_eq!(value(&review, "Import store"), "family");
-    assert_eq!(value(&review, "Details"), "Imported from a browser export");
-    assert!(value(&review, "Credentials").contains("credit-card"));
-    assert!(value(&review, "Review").starts_with("Imported for review."));
-    assert_eq!(
-        intents(&review_actions),
-        [ACCEPT_ITEM_INTENT, DELETE_ITEM_INTENT]
-    );
-    let import = cards
-        .iter()
-        .find(|(_, c, _)| c.badges == ["older import"])
-        .unwrap();
-    assert_eq!(value(&import.1, "Destination"), "Family");
-    let form = import.2[0].input_form.as_ref().unwrap();
-    form.validate().unwrap();
-    assert_eq!(form.fields[0].choices.len(), 1);
-    assert_eq!(form.fields[0].choices[0].value, "family");
-}
-
-#[test]
-fn no_card_carries_a_card_number_or_a_secret_field() {
-    let mut host = Host::new(Some(snapshot(false, false, true)), "");
-    let encoded = serde_json::to_string(
-        &host
-            .cards()
-            .iter()
-            .map(|(_, c, _)| c.clone())
-            .collect::<Vec<_>>(),
-    )
-    .unwrap();
-    // The fixture's last four digits are metadata chatelaine keeps secret-free
-    // for the item, but the review card names only the credential kind.
-    assert!(!encoded.contains("4242"));
-    assert!(!encoded.contains("passphrase\":"));
 }
 
 #[test]
 fn a_locked_vault_offers_only_unlock_and_reconnect_and_no_persona_actions() {
-    let mut host = Host::new(Some(snapshot(true, false, true)), "");
+    let mut host = Host::new(Some(snapshot(true)), "");
     let cards = host.cards();
-    assert!(cards.iter().all(|(_, c, _)| c.badges != ["quarantined"]));
-    assert!(cards.iter().all(|(_, c, _)| c.badges != ["older import"]));
+    assert_eq!(cards.len(), 5);
     let (_, vault, vault_actions) = host.find("Vault");
     assert_eq!(value(&vault, "State"), "Locked");
     assert_eq!(intents(&vault_actions), [UNLOCK_INTENT]);
@@ -286,7 +188,6 @@ fn a_locked_vault_offers_only_unlock_and_reconnect_and_no_persona_actions() {
         value(&work, "Choice"),
         "Unlock the vault to choose a persona."
     );
-    assert!(value(&host.find("Quarantine review").1, "Quarantine review").contains("sealed"));
     assert_eq!(
         host.invoke("Work", CHOOSE_PERSONA_INTENT, vec![]),
         IntentResult::Rejected {
@@ -297,58 +198,20 @@ fn a_locked_vault_offers_only_unlock_and_reconnect_and_no_persona_actions() {
 }
 
 #[test]
-fn unsupported_acceptance_is_not_offered_but_delete_names_the_exact_card() {
-    let mut host = Host::new(Some(snapshot(false, true, false)), "");
-    let (_, review, actions) = host.find("Imported payment card for review");
-    assert!(review.badges.contains(&"accept blocked".to_string()));
+fn choosing_queues_exactly_one_request_and_busy_blocks_the_next() {
+    let mut host = Host::new(Some(snapshot(false)), "");
     assert_eq!(
-        value(&review, "Review"),
-        "This credential type is not supported."
-    );
-    assert_eq!(intents(&actions), [DELETE_ITEM_INTENT]);
-    let refused = host.invoke(
-        "Imported payment card for review",
-        ACCEPT_ITEM_INTENT,
-        vec![],
-    );
-    assert!(matches!(refused, IntentResult::Rejected { .. }));
-    assert!(host.sent().is_empty());
-    let accepted = host.invoke(
-        "Imported payment card for review",
-        DELETE_ITEM_INTENT,
-        vec![],
-    );
-    assert_eq!(accepted, IntentResult::Accepted);
-    match &host.sent()[..] {
-        [Request::Review(r)] => {
-            assert_eq!(r.action, ReviewAction::Delete);
-            assert_eq!(r.profile.0, "family");
-            assert_eq!(r.store.0, "family");
-            assert_eq!(r.revision, "exact-reviewed-metadata");
-        },
-        other => panic!("{other:?}"),
-    }
-}
-
-#[test]
-fn accepting_and_choosing_queue_exactly_one_request_and_busy_blocks_the_next() {
-    let mut host = Host::new(Some(snapshot(false, false, false)), "");
-    assert_eq!(
-        host.invoke(
-            "Imported payment card for review",
-            ACCEPT_ITEM_INTENT,
-            vec![]
-        ),
+        host.invoke("Work", CHOOSE_PERSONA_INTENT, vec![]),
         IntentResult::Accepted
     );
-    assert!(matches!(&host.sent()[..], [Request::Review(r)] if r.action == ReviewAction::Accept));
+    assert!(matches!(&host.sent()[..], [Request::Select(p)] if p.0 == "work"));
     // While Djinn may be at a prompt the controls keep their place and the
     // status card says it is waiting; the next intent is refused.
     let (_, status, _) = host.find("Status");
     assert!(status.badges.contains(&"busy".to_string()));
     assert_eq!(value(&status, "Request"), "Waiting for Djinn.");
     assert_eq!(
-        host.invoke("Work", CHOOSE_PERSONA_INTENT, vec![]),
+        host.invoke("Vault", LOCK_INTENT, vec![]),
         IntentResult::Rejected {
             reason: "another request is waiting for Djinn".into()
         }
@@ -357,13 +220,13 @@ fn accepting_and_choosing_queue_exactly_one_request_and_busy_blocks_the_next() {
     // The answer returns, with its notice, and actions come back.
     host.fake.replies.borrow_mut().push((
         Reply {
-            snapshot: Some(snapshot(false, false, false)),
-            notice: "Review cancelled.".into(),
+            snapshot: Some(snapshot(false)),
+            notice: "Choice noted.".into(),
         },
         true,
     ));
     let status = host.find("Status");
-    assert_eq!(value(&status.1, "Notice"), "Review cancelled.");
+    assert_eq!(value(&status.1, "Notice"), "Choice noted.");
     assert_eq!(intents(&status.2), [RECONNECT_INTENT]);
     assert_eq!(
         host.invoke("Work", CHOOSE_PERSONA_INTENT, vec![]),
@@ -374,7 +237,7 @@ fn accepting_and_choosing_queue_exactly_one_request_and_busy_blocks_the_next() {
 
 #[test]
 fn vault_lock_unlock_and_passphrase_change_are_public_requests() {
-    let mut host = Host::new(Some(snapshot(false, false, false)), "");
+    let mut host = Host::new(Some(snapshot(false)), "");
     assert_eq!(
         host.invoke("Authentication", CHANGE_PASSPHRASE_INTENT, vec![]),
         IntentResult::Accepted
@@ -385,7 +248,7 @@ fn vault_lock_unlock_and_passphrase_change_are_public_requests() {
     ));
     host.fake.replies.borrow_mut().push((
         Reply {
-            snapshot: Some(snapshot(false, false, false)),
+            snapshot: Some(snapshot(false)),
             notice: String::new(),
         },
         true,
@@ -397,7 +260,7 @@ fn vault_lock_unlock_and_passphrase_change_are_public_requests() {
     assert!(matches!(host.sent().last(), Some(Request::Lock)));
     host.fake.replies.borrow_mut().push((
         Reply {
-            snapshot: Some(snapshot(true, false, false)),
+            snapshot: Some(snapshot(true)),
             notice: String::new(),
         },
         true,
@@ -410,50 +273,13 @@ fn vault_lock_unlock_and_passphrase_change_are_public_requests() {
 }
 
 #[test]
-fn older_import_assignment_names_the_destination_and_exact_revision() {
-    let mut host = Host::new(Some(snapshot(false, false, true)), "");
-    let (_, card, actions) = host
-        .cards()
-        .into_iter()
-        .find(|(_, c, _)| c.badges == ["older import"])
-        .unwrap();
-    let action = &actions[0];
-    let title = card.title.clone();
-    // No destination: refused by the form, nothing queued.
-    let none = host.invoke(&title, ASSIGN_IMPORT_INTENT, vec![]);
-    assert!(matches!(none, IntentResult::Rejected { .. }));
-    // A destination the form does not offer is refused.
-    let mut wrong = BTreeMap::new();
-    wrong.insert(ASSIGN_DESTINATION_FIELD.to_string(), "work".to_string());
-    assert!(action.compose_payload(&wrong).is_err());
-    let forged = serde_json::to_vec(&serde_json::json!({
-        "schema": ASSIGN_IMPORT_SCHEMA, "persona": "work"
-    }))
-    .unwrap();
-    assert!(matches!(
-        host.invoke(&title, ASSIGN_IMPORT_INTENT, forged),
-        IntentResult::Rejected { .. }
-    ));
-    assert!(host.sent().is_empty());
-    let mut chosen = BTreeMap::new();
-    chosen.insert(ASSIGN_DESTINATION_FIELD.to_string(), "family".to_string());
-    let payload = action.compose_payload(&chosen).unwrap();
-    assert_eq!(
-        host.invoke(&title, ASSIGN_IMPORT_INTENT, payload),
-        IntentResult::Accepted
-    );
-    assert!(matches!(&host.sent()[..], [Request::Assign(r)]
-        if r.profile.0 == "family" && r.revision == "older-reviewed-metadata"));
-}
-
-#[test]
 fn an_intent_against_an_old_snapshot_is_stale_and_queues_nothing() {
-    let mut host = Host::new(Some(snapshot(false, false, false)), "");
+    let mut host = Host::new(Some(snapshot(false)), "");
     let old = host.read();
     let (target, _, _) = host.find("Work");
     host.fake.replies.borrow_mut().push((
         Reply {
-            snapshot: Some(snapshot(true, false, false)),
+            snapshot: Some(snapshot(true)),
             notice: String::new(),
         },
         false,
@@ -475,12 +301,12 @@ fn an_intent_against_an_old_snapshot_is_stale_and_queues_nothing() {
 
 #[test]
 fn the_status_card_keeps_its_place_whatever_the_notice_says() {
-    let mut host = Host::new(Some(snapshot(false, false, false)), "");
+    let mut host = Host::new(Some(snapshot(false)), "");
     let before = host.cards();
     assert_eq!(before[0].1.title, "Status");
     host.fake.replies.borrow_mut().push((
         Reply {
-            snapshot: Some(snapshot(false, false, false)),
+            snapshot: Some(snapshot(false)),
             notice: "Passphrase changed.".into(),
         },
         true,

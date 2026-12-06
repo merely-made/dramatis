@@ -26,7 +26,7 @@ use castellan_client::custody_payload::{
     PayloadBytes, PayloadOperation as AppPayload, PayloadRequest, PayloadResult,
 };
 use custody_wire::contract::{
-    Answer, CredentialOperation, Outcome, PayloadOperation, Purpose, Source,
+    Answer, Outcome, PayloadOperation, Purpose, Source,
 };
 use custody_wire::secret::{Bytes, Secret};
 use custody_wire::{Client, Operation};
@@ -41,7 +41,7 @@ use personae::{
 };
 
 use super::{
-    CredentialCall, LockHolder, ResidentCustody, VaultOutput, WalletPublic, refusal,
+    LockHolder, ResidentCustody, VaultOutput, WalletPublic, refusal,
 };
 use crate::custodian::InstalledCustodian;
 

@@ -8,8 +8,6 @@ repository.workspace = true
 description = "Resident identity service over authenticated custody: profile startup, public identity, scoped releases and host-injected native interactions."
 
 [features]
-default = ["cxf"]
-cxf = ["castellan?/cxf"]
 in-process-custody = ["dep:castellan", "dep:djinn-custodian", "djinn-custodian/fixture"]
 passphrase-fd = []
 
@@ -30,7 +28,6 @@ rpassword = "7"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 sporran.workspace = true
-ssh-key = { version = "0.7.0", features = ["ed25519"] }
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "time", "macros"] }
 tracing.workspace = true
 uuid.workspace = true

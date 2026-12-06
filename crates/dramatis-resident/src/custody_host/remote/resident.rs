@@ -532,31 +532,4 @@ impl ResidentCustody for RemoteHost {
             _ => return Err(unexpected()),
         })
     }
-
-    fn credentials(&self, call: CredentialCall) -> Result<serde_json::Value, CustodyRefusal> {
-        let operation = match call {
-            CredentialCall::Quarantine(profile) => {
-                CredentialOperation::Quarantine { profile: profile.0 }
-            },
-            CredentialCall::UnassignedImports => CredentialOperation::UnassignedImports {},
-            CredentialCall::AssignImport(request) => CredentialOperation::AssignImport { request },
-            CredentialCall::Review(request) => CredentialOperation::Review { request },
-            CredentialCall::CxfPreview(source) => CredentialOperation::CxfPreview {
-                source: Bytes(source),
-            },
-            CredentialCall::CxfImport {
-                source,
-                destinations,
-                preview_sha256,
-            } => CredentialOperation::CxfImport {
-                source: Bytes(source),
-                destinations,
-                preview_sha256,
-            },
-        };
-        match self.call(Operation::Credentials { operation }, PROMPTED)? {
-            Answer::Value { value } => Ok(value),
-            _ => Err(unexpected()),
-        }
-    }
 }

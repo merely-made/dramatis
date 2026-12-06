@@ -4,8 +4,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! **Dramatis as a producer.** The roster, quarantine review, vault lock and
-//! passphrase change, offered to any host as portable cards plus bounded action
+//! **Dramatis as a producer.** The roster, vault lock and passphrase change, offered to any host as portable cards plus bounded action
 //! forms, and not as a window.
 //!
 //! A host mounts a [`DramatisSurface`] the way it mounts any projection
@@ -19,9 +18,8 @@
 //!
 //! Contract only: this crate names Graphshell's published leaves from
 //! crates.io (`chirograph`, `graphshell-endpoint`, `sceno`, `scenotime`) and no
-//! toolkit, no host and no Mere crate. The card vocabulary fits quarantine
-//! review as it stands (labelled values and badges), so no contract change is
-//! carried.
+//! toolkit, no host and no Mere crate. The card vocabulary (labelled values
+//! and badges) fits as it stands, so no contract change is carried.
 //!
 //! The carrier is the host's choice. This crate is written to run in the
 //! host's process. Running it as a child over the stdio carrier waits for that

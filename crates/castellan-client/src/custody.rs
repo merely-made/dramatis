@@ -60,16 +60,8 @@ pub enum CustodyCall {
     UnlockNative,
     /// Local Dramatis authentication update; credentials are collected by Djinn.
     ChangePassphraseNative(dramatis::authentication::ChangePassphraseIntentV1),
-    /// Older imports requiring an explicit profile association.
-    UnassignedImports,
-    /// Djinn asks the owner to associate one exact older import namespace.
-    AssignImport(crate::quarantine::AssignImportRequest),
     /// Lock authority without supplying a secret.
     LockVault,
-    /// Public cards belonging to a named identity profile.
-    Quarantine { profile: ProfileId },
-    /// Request one action; Djinn obtains its own consent.
-    ReviewQuarantine(crate::quarantine::ReviewRequest),
     /// The lock, the protection and the public roots. Answered Locked or
     /// not; an application uses it to decide whether to show the identity
     /// as pending (D12).
@@ -186,11 +178,7 @@ impl CustodyCall {
             Self::Payload(_) => CustodyOperation::Payload,
             Self::UnlockNative => CustodyOperation::UnlockNative,
             Self::ChangePassphraseNative(_) => CustodyOperation::ChangePassphraseNative,
-            Self::UnassignedImports => CustodyOperation::UnassignedImports,
-            Self::AssignImport(_) => CustodyOperation::AssignImport,
             Self::LockVault => CustodyOperation::LockVault,
-            Self::Quarantine { .. } => CustodyOperation::Quarantine,
-            Self::ReviewQuarantine(_) => CustodyOperation::ReviewQuarantine,
             Self::Status => CustodyOperation::Status,
             Self::Roster => CustodyOperation::Roster,
             Self::VaultCommand { .. } => CustodyOperation::VaultCommand,
@@ -372,12 +360,6 @@ pub enum CustodyAnswer {
     },
     Payload {
         result: super::custody_payload::PayloadResult,
-    },
-    Quarantine {
-        cards: Vec<crate::quarantine::QuarantineCard>,
-    },
-    UnassignedImports {
-        imports: Vec<crate::quarantine::UnassignedImport>,
     },
     /// Public CA installation material. The terminal executes SSH after the
     /// keeper releases its mutex, allowing the resident agent to authenticate.

@@ -9,9 +9,6 @@
 //! Copied from the Dramatis application (`apps/dramatis/src/lib.rs`) so the
 //! surface can serve the same state machine without a toolkit.
 use castellan_client::custody_client::CustodyClient;
-use castellan_client::quarantine::{
-    AssignImportRequest, QuarantineCard, ReviewAction, ReviewRequest, UnassignedImport,
-};
 use dramatis::roster::Roster;
 use dramatis::view::VaultLockView;
 use ostiary::app_admission::{AppId, configured_app_endpoint};
@@ -22,8 +19,6 @@ use personae::ProfileId;
 pub enum Request {
     Refresh,
     Select(ProfileId),
-    Review(ReviewRequest),
-    Assign(AssignImportRequest),
     Unlock,
     ChangePassphrase,
     Lock,
@@ -32,8 +27,6 @@ pub enum Request {
 pub struct Snapshot {
     pub lock: VaultLockView,
     pub roster: Roster,
-    pub cards: Vec<QuarantineCard>,
-    pub unassigned: Vec<UnassignedImport>,
 }
 #[derive(Clone, Debug)]
 pub struct Reply {
@@ -76,35 +69,9 @@ impl State {
             .find(|p| p.chosen)
             .map(|p| p.id.clone())
     }
-    pub fn review(&mut self, card: &QuarantineCard, action: ReviewAction) {
-        let Some(snapshot) = &self.snapshot else {
-            return;
-        };
-        if snapshot.lock == VaultLockView::Locked {
-            return;
-        }
-        if action == ReviewAction::Accept && card.accept_blocked.is_some() {
-            return;
-        }
-        let Some(profile) = self.selected_profile() else {
-            return;
-        };
-        if !snapshot.cards.contains(card) {
-            return;
-        }
-        self.queue(Request::Review(ReviewRequest {
-            store: card.store.clone(),
-            profile,
-            persona: card.persona,
-            item: card.item.id,
-            revision: card.revision.clone(),
-            action,
-        }));
-    }
 }
 /// What Dramatis declares on every custody hello (Mere's capability door
-/// D24): the vault's lock and roster, persona choice, quarantine review and
-/// import assignment, and the native unlock and passphrase change djinn
+/// D24): the vault's lock and roster, persona choice, and the native unlock and passphrase change djinn
 /// performs. No key is released to it.
 pub fn declaration() -> AppDeclaration {
     use CustodyOperation as Op;
@@ -118,10 +85,6 @@ pub fn declaration() -> AppDeclaration {
                 Op::LockVault,
                 Op::UnlockNative,
                 Op::ChangePassphraseNative,
-                Op::Quarantine,
-                Op::ReviewQuarantine,
-                Op::UnassignedImports,
-                Op::AssignImport,
             ]
             .into(),
             ..CustodyUse::default()
@@ -152,8 +115,6 @@ pub async fn execute_at(endpoint: &str, request: Request) -> Reply {
     let outcome = match request {
         Request::Refresh => Ok(()),
         Request::Select(profile) => client.choose_profile(profile).await,
-        Request::Review(request) => client.review_quarantine(request).await,
-        Request::Assign(request) => client.assign_import(request).await,
         Request::Unlock => client.unlock_native().await,
         Request::ChangePassphrase => {
             use dramatis::authentication::PassphraseChangeReceiptV1 as R;
@@ -199,24 +160,9 @@ pub async fn execute_at(endpoint: &str, request: Request) -> Reply {
     let read = async {
         let status = client.status().await?;
         let roster = client.roster().await?;
-        let cards = if status.lock == VaultLockView::Unlocked {
-            match roster.entries.iter().find(|p| p.chosen) {
-                Some(profile) => client.quarantine(profile.id.clone()).await?,
-                None => Vec::new(),
-            }
-        } else {
-            Vec::new()
-        };
-        let unassigned = if status.lock == VaultLockView::Unlocked {
-            client.unassigned_imports().await?
-        } else {
-            vec![]
-        };
         Ok::<_, castellan_client::custody_client::CustodyClientError>(Snapshot {
             lock: status.lock,
             roster,
-            cards,
-            unassigned,
         })
     }
     .await;

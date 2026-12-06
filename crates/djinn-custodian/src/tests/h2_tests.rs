@@ -5,15 +5,15 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! The H2 operations at the core: the public model and profile intents,
-//! derived keys of either root, the wallet's epochs, retained payloads, the
-//! credential catalog, each checked against the
+//! derived keys of either root, the wallet's epochs and retained payloads,
+//! each checked against the
 //! vault or wallet opened directly and each refused without its grant.
 
 use std::path::{Path, PathBuf};
 
 use castellan::custody::bootstrap::{self, Unlock};
 use castellan::custody::{IdentityStorage, Profile};
-use custody_wire::contract::{Answer, CredentialOperation, EpochKeyRequest, Outcome, PayloadOperation, Source};
+use custody_wire::contract::{Answer, EpochKeyRequest, Outcome, PayloadOperation, Source};
 use custody_wire::secret::{Bytes, Secret};
 use custody_wire::Operation;
 use personae::{Ed25519Keypair, IdentityProvider, PersonaId, ProfileId};
@@ -223,91 +223,6 @@ fn retained_payloads_seal_and_unseal_only_for_the_open_profile() {
     assert_eq!(opened.0, clear);
     assert_eq!(code(&h.outcome(session, payload("home", master, unseal()))), "profile-changed");
     assert_eq!(code(&h.outcome(session, payload("work", [7; 32], unseal()))), "profile-changed");
-}
-
-fn import(h: &mut Harness, session: crate::core::SessionId, persona: PersonaId, profile: &str, title: &str) {
-    let source = serde_json::to_vec(&json!({"version":{"major":1,"minor":0},"exporterRpId":"example.invalid","exporterDisplayName":"Receipt","timestamp":1,"accounts":[{"id":"YQ","username":"Account","email":"test@example.invalid","collections":[],"items":[{"id":"aQ","title":title,"credentials":[{"type":"credit-card","number":{"fieldType":"concealed-string","value":"4111111111111111"}}]}]}]})).unwrap();
-    let preview = Operation::Credentials { operation: CredentialOperation::CxfPreview { source: Bytes(source.clone()) } };
-    let Answer::Value { value } = answer(h.outcome(session, preview)) else { panic!() };
-    let commit = Operation::Credentials {
-        operation: CredentialOperation::CxfImport {
-            source: Bytes(source),
-            destinations: json!({"YQ": {"persona": persona, "profile": profile}}),
-            preview_sha256: value["source_sha256"].as_str().unwrap().into(),
-        },
-    };
-    let Answer::Value { value } = answer(h.outcome(session, commit)) else { panic!() };
-    assert_eq!(value["items"], 1);
-}
-
-fn cards(h: &mut Harness, session: crate::core::SessionId, profile: &str) -> Vec<Value> {
-    let operation = Operation::Credentials { operation: CredentialOperation::Quarantine { profile: profile.into() } };
-    let Answer::Value { value } = answer(h.outcome(session, operation)) else { panic!() };
-    value.as_array().unwrap().clone()
-}
-
-fn review(card: &Value, profile: &str, action: &str) -> Operation {
-    Operation::Credentials {
-        operation: CredentialOperation::Review {
-            request: json!({"store": card["store"], "profile": profile, "persona": card["persona"], "item": card["item"]["id"], "revision": card["revision"], "action": action}),
-        },
-    }
-}
-
-#[test]
-fn the_credential_catalog_reviews_and_assigns_items_under_profile_authority() {
-    let dir = vault();
-    // An older import: a namespace no profile owns, written before the
-    // custodian first claims the work store.
-    let older = PersonaId::new();
-    {
-        let root = crate::host::credential_profile_root(&data(&dir), &ProfileId("work".into()));
-        let store = castellan::resident::CastellanResident::claim_derived(root.join("records"), root.join("freshness"), &direct(dir.path(), "work"), crate::host::CREDENTIAL_SALTS).unwrap();
-        store.otp_items(older).import_otpauth_uri("otpauth://totp/Receipt:older?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Receipt").unwrap();
-    }
-    let mut h = Harness::new(config(&dir, "deny", base(json!([{"operation": "credentials", "consent": "none"}]))));
-    let session = h.open(djinn());
-    h.unlock(session);
-    let (accepted, deleted) = (PersonaId::new(), PersonaId::new());
-    import(&mut h, session, accepted, "work", "Accepted card");
-    import(&mut h, session, deleted, "work", "Deleted card");
-    let held = cards(&mut h, session, "work");
-    assert_eq!(held.len(), 2);
-    assert!(!serde_json::to_string(&held).unwrap().contains("4111111111111111"), "cards carry no secret");
-    assert!(cards(&mut h, session, "home").is_empty());
-    let card = |persona: PersonaId| held.iter().find(|c| c["persona"] == json!(persona)).unwrap().clone();
-
-    let mut stale = card(accepted);
-    stale["revision"] = json!("old");
-    assert!(code(&h.outcome(session, review(&stale, "work", "accept"))).starts_with("credentials-refused"));
-    assert!(code(&h.outcome(session, review(&card(accepted), "home", "accept"))).starts_with("credentials-refused"));
-    assert!(matches!(answer(h.outcome(session, review(&card(accepted), "work", "accept"))), Answer::Done {} | Answer::Value { .. }));
-    assert!(matches!(answer(h.outcome(session, review(&card(deleted), "work", "delete"))), Answer::Done {} | Answer::Value { .. }));
-    assert!(code(&h.outcome(session, review(&card(accepted), "work", "accept"))).starts_with("credentials-refused"), "no replay");
-    {
-        let stores = h.core.custody().credential_stores();
-        let work = &stores[&ProfileId("work".into())];
-        let items = work.items(accepted).list().unwrap();
-        assert_eq!(items.len(), 1);
-        assert_eq!(items[0].state, chatelaine::ItemState::Vault);
-        assert!(work.items(deleted).list().unwrap().is_empty());
-    }
-
-    let operation = Operation::Credentials { operation: CredentialOperation::UnassignedImports {} };
-    let Answer::Value { value } = answer(h.outcome(session, operation)) else { panic!() };
-    let import = value[0].clone();
-    assert_eq!(import["persona"], json!(older));
-    let before = h.core.custody().credential_stores()[&ProfileId("work".into())].items(older).list().unwrap();
-    let assign = Operation::Credentials {
-        operation: CredentialOperation::AssignImport {
-            request: json!({"store": "work", "profile": "home", "persona": older, "revision": import["revision"]}),
-        },
-    };
-    answer(h.outcome(session, assign.clone()));
-    let work = &h.core.custody().credential_stores()[&ProfileId("work".into())];
-    assert_eq!(work.items(older).list().unwrap(), before, "assignment leaves the items as they were");
-    assert!(work.profile_personas(&ProfileId("home".into())).unwrap().contains(&older));
-    assert!(code(&h.outcome(session, assign)).starts_with("credentials-refused"), "assigned once");
 }
 
 #[test]

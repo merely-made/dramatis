@@ -7,7 +7,6 @@
 //! The endpoint a host mounts.
 use std::collections::BTreeMap;
 
-use castellan_client::quarantine::{AssignImportRequest, ReviewAction};
 use chirograph::{
     AdvertisedAction, BoundsRelationship, CachePolicy, CacheRetention, ContentHash,
     EndpointDescriptor, IntentInvocation, IntentResult, PresentationBinding,
@@ -222,84 +221,15 @@ impl<C: Custody> DramatisSurface<C> {
         &self,
         card: &ModelCard,
         action: &AdvertisedAction,
-        payload: &[u8],
     ) -> Result<Request, String> {
-        let snapshot = self.state.snapshot.as_ref();
         match (action.intent.0.as_str(), &card.target) {
             (RECONNECT_INTENT, Target::Status) => Ok(Request::Refresh),
             (UNLOCK_INTENT, Target::Vault) => Ok(Request::Unlock),
             (LOCK_INTENT, Target::Vault) => Ok(Request::Lock),
             (CHANGE_PASSPHRASE_INTENT, Target::Authentication) => Ok(Request::ChangePassphrase),
             (CHOOSE_PERSONA_INTENT, Target::Persona(id)) => Ok(Request::Select(id.clone())),
-            (ACCEPT_ITEM_INTENT | DELETE_ITEM_INTENT, Target::Quarantine(index)) => {
-                let entry = snapshot
-                    .and_then(|s| s.cards.get(*index))
-                    .ok_or("the quarantined item is no longer listed")?;
-                let review = if action.intent.0 == ACCEPT_ITEM_INTENT {
-                    ReviewAction::Accept
-                } else {
-                    ReviewAction::Delete
-                };
-                // `State::review` is the application's own guard: a locked
-                // vault, a blocked acceptance and a card that is not listed
-                // queue nothing.
-                let mut probe = State {
-                    snapshot: self.state.snapshot.clone(),
-                    ..State::default()
-                };
-                probe.review(entry, review);
-                probe
-                    .request
-                    .ok_or_else(|| "this review cannot be queued now".to_string())
-            },
-            (ASSIGN_IMPORT_INTENT, Target::Import(index)) => {
-                let snapshot = snapshot.ok_or("Djinn is not connected")?;
-                let import = snapshot
-                    .unassigned
-                    .get(*index)
-                    .ok_or("the older import is no longer listed")?;
-                let payload = action
-                    .compose_payload_from(payload)
-                    .map_err(|error| error.to_string())?;
-                if payload.get(ASSIGN_DESTINATION_FIELD) != Some(&snapshot.roster.chosen.0) {
-                    return Err("the destination is not the persona in use".into());
-                }
-                Ok(Request::Assign(AssignImportRequest {
-                    store: import.store.clone(),
-                    profile: snapshot.roster.chosen.clone(),
-                    persona: import.persona,
-                    revision: import.revision.clone(),
-                }))
-            },
             _ => Err("that action does not belong to this card".into()),
         }
-    }
-}
-
-/// Read a composed payload back into its field values, refusing anything the
-/// action's own form would not have composed.
-trait ComposedPayload {
-    fn compose_payload_from(&self, bytes: &[u8]) -> Result<BTreeMap<String, String>, String>;
-}
-
-impl ComposedPayload for AdvertisedAction {
-    fn compose_payload_from(&self, bytes: &[u8]) -> Result<BTreeMap<String, String>, String> {
-        let mut values: BTreeMap<String, String> = chirograph::wire::decode(bytes)
-            .map_err(|e| format!("payload was not understood: {e}"))?;
-        if values.remove("schema").as_deref() != Some(self.payload_schema.as_str()) {
-            return Err(format!(
-                "payload does not name schema {}",
-                self.payload_schema
-            ));
-        }
-        // Compose again from the values: the bytes must be exactly what the
-        // advertised form produces for them, so an unadvertised choice or an
-        // extra field fails here.
-        let recomposed = self.compose_payload(&values).map_err(|e| e.to_string())?;
-        if recomposed != bytes {
-            return Err("payload is not the one the advertised form composes".into());
-        }
-        Ok(values)
     }
 }
 
@@ -308,7 +238,7 @@ impl<C: Custody> ProjectionCatalog for DramatisSurface<C> {
         EndpointDescriptor {
             label: "Dramatis".to_string(),
             projections: vec![ProjectionOffer {
-                label: "Personae and quarantine review".to_string(),
+                label: "Personae and vault".to_string(),
                 request: self.request(),
             }],
         }
@@ -379,7 +309,7 @@ impl<C: Custody> IntentSink for DramatisSurface<C> {
                 reason: "this action takes no payload".into(),
             });
         }
-        let request = match self.request_for(card, action, &intent.payload) {
+        let request = match self.request_for(card, action) {
             Ok(request) => request,
             Err(reason) => return Ok(IntentResult::Rejected { reason }),
         };

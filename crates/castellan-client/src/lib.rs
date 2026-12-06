@@ -5,8 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! The application side of Castellan's custody route: the calls an
-//! application makes over Djinn's door, their answers, sealed payloads and
-//! quarantine review, and (with `client`) the custody and identity clients.
+//! application makes over Djinn's door, their answers, sealed payloads, and (with `client`) the custody and identity clients.
 //! The door contract is `ostiary`; Castellan itself, which holds the
 //! secrets, stays in Mere beside Djinn's resident.
 
@@ -14,8 +13,6 @@
 pub mod custody;
 #[cfg(all(any(unix, windows), not(target_arch = "wasm32")))]
 pub mod custody_payload;
-#[cfg(all(any(unix, windows), not(target_arch = "wasm32")))]
-pub mod quarantine;
 
 #[cfg(all(feature = "client", any(unix, windows), not(target_arch = "wasm32")))]
 pub mod custody_client;

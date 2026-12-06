@@ -17,15 +17,6 @@ use crate::native::{NativeIdentityAction, NativeIdentityResult, NativeIdentityFa
 /// Implementations own the selected path and passphrase. Neither appears in
 /// the browser request or response types.
 pub trait NativeIdentityUi: Send + Sync {
-    /// Resident-owned confirmation; apps cannot supply the answer.
-    fn confirm_quarantine(
-        &self,
-        _profile: &str,
-        _title: &str,
-        _action: &str,
-    ) -> Result<bool, NativeIdentityFailure> {
-        Err(NativeIdentityFailure::UiUnavailable)
-    }
     /// Ask the owner whether `app` may have what `grant` describes, the
     /// first time it connects (capability door D25). Djinn writes the text;
     /// the application supplies only its name and declaration.

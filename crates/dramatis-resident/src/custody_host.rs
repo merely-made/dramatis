@@ -8,8 +8,7 @@
 //!
 //! Every vault use in Djinn goes through [`ResidentCustody`]: public reads,
 //! lock and unlock, profile intents, root and root-derived acts, the
-//! wallet's epochs and grants, retained-payload sealing and the credential
-//! catalog. A production build has exactly one implementation,
+//! wallet's epochs and grants, and retained-payload sealing. A production build has exactly one implementation,
 //! [`remote::RemoteHost`], a client of the independently launched
 //! custodian; it links no castellan and opens no vault. The
 //! `in-process-custody` feature adds [`in_process`], Castellan's host in
@@ -68,21 +67,6 @@ pub enum VaultOutput {
         target: String,
         script: String,
         confirmation: String,
-    },
-}
-
-/// One credential-catalog request, answered with the catalog's public
-/// records as JSON (quarantine cards, older imports, CXF preview/receipt).
-pub enum CredentialCall {
-    Quarantine(ProfileId),
-    UnassignedImports,
-    AssignImport(serde_json::Value),
-    Review(serde_json::Value),
-    CxfPreview(Vec<u8>),
-    CxfImport {
-        source: Vec<u8>,
-        destinations: serde_json::Value,
-        preview_sha256: String,
     },
 }
 
@@ -205,7 +189,6 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     fn wallet_public(&self, wallet_root: &Path) -> Result<WalletPublic, CustodyRefusal>;
     /// Seal or unseal one retained payload, admitted to the open profile.
     fn payload(&self, wallet_root: &Path, persona: PersonaId, request: PayloadRequest, scope: Vec<u8>) -> Result<PayloadResult, CustodyRefusal>;
-    fn credentials(&self, call: CredentialCall) -> Result<serde_json::Value, CustodyRefusal>;
 }
 
 /// The wallet's public records, as custody discloses them: no seed, epoch or

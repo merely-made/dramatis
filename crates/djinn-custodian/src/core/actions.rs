@@ -252,10 +252,6 @@ impl Core {
                         marker,
                     })
                 }),
-            Operation::Credentials { operation } => self.vault.credentials(&operation).map_or_else(
-                |e| text("credentials-refused", e),
-                |value| success(Answer::Value { value }),
-            ),
             operation @ (Operation::DeviceCarrierKey { .. }
             | Operation::DeviceAuthorKey { .. }
             | Operation::DeviceAuthorSign { .. }) => self.perform_device(operation),

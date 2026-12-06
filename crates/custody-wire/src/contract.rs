@@ -132,8 +132,6 @@ pub enum Operation {
         content_hash: String,
         operation: PayloadOperation,
     },
-    /// The credential catalog the custodian holds.
-    Credentials { operation: CredentialOperation },
     /// A user SSH certificate for `public_key` (OpenSSH text), signed inside
     /// custody by the certificate authority of `profile` (absent: the open
     /// persona), under that persona's faces; answered as
@@ -194,23 +192,6 @@ pub struct EpochKeyRequest {
 pub enum PayloadOperation {
     Seal { bytes: Bytes },
     Unseal { bytes: Bytes, marker: serde_json::Value },
-}
-
-/// One credential-catalog operation. Requests and results are the
-/// catalog's own public records, carried as JSON.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
-pub enum CredentialOperation {
-    Quarantine { profile: String },
-    UnassignedImports {},
-    AssignImport { request: serde_json::Value },
-    Review { request: serde_json::Value },
-    CxfPreview { source: Bytes },
-    CxfImport {
-        source: Bytes,
-        destinations: serde_json::Value,
-        preview_sha256: String,
-    },
 }
 
 /// What a signature is for, checked against the bytes signed.

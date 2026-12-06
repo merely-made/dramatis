@@ -183,10 +183,6 @@ pub enum Grant {
     Payload {
         consent: Consent,
     },
-    /// The credential catalog: quarantine, older imports, review and CXF.
-    Credentials {
-        consent: Consent,
-    },
     /// Create, sign with and release unassociated keys (release log D3).
     Unassociated {
         consent: Consent,
@@ -384,7 +380,7 @@ impl Config {
                     {
                         return Err(PolicyError(format!("{}: a grant names no salts or an invalid salt rule", rule.name)));
                     },
-                    Grant::Manage { consent: Consent::None } | Grant::Wallet { consent: Consent::None } | Grant::Payload { consent: Consent::None } | Grant::Credentials { consent: Consent::None } | Grant::SshCertificate { consent: Consent::None, .. } | Grant::Attest { consent: Consent::None, .. }
+                    Grant::Manage { consent: Consent::None } | Grant::Wallet { consent: Consent::None } | Grant::Payload { consent: Consent::None } | Grant::SshCertificate { consent: Consent::None, .. } | Grant::Attest { consent: Consent::None, .. }
                         if same_user && !self.development =>
                     {
                         return Err(PolicyError(format!(
@@ -481,7 +477,6 @@ impl Principal {
                     Grant::Manage { consent } => (String::new(), "manage", String::new(), *consent),
                     Grant::Wallet { consent } => (String::new(), "wallet", String::new(), *consent),
                     Grant::Payload { consent } => (String::new(), "payload", String::new(), *consent),
-                    Grant::Credentials { consent } => (String::new(), "credentials", String::new(), *consent),
                     Grant::Unassociated { consent } => (String::new(), "unassociated", String::new(), *consent),
                     Grant::SshCertificate { profile, consent } => (profile_name(profile), "ssh-certificate", String::new(), *consent),
                 };

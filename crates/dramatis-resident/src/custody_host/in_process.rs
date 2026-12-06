@@ -8,7 +8,7 @@
 //! suites and receipt hosts built with `in-process-custody`. A production
 //! build has no such feature and links no castellan. Wallet acts run the
 //! custodian's own implementation (`djinn_custodian::wallet`), so there is
-//! one copy of each. The credential catalog is custodian-only.
+//! one copy of each.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -24,7 +24,7 @@ use castellan_client::custody_payload::{PayloadBytes, PayloadOperation as AppPay
 use dramatis::view::{IdentitySurfaceSnapshot, VaultLockView};
 use personae::{IdentityError, IdentityProvider, InMemoryProvider, PersonaId, ProfileId, RetainedKeys};
 
-use super::{CredentialCall, LockHolder, ResidentCustody, VaultOutput, WalletPublic, refusal};
+use super::{LockHolder, ResidentCustody, VaultOutput, WalletPublic, refusal};
 use crate::identity_ui::NativeIdentityUi;
 
 fn failed(error: impl std::fmt::Display) -> CustodyRefusal {
@@ -320,12 +320,6 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
                 marker: serde_json::from_value(marker).map_err(failed)?,
             },
             _ => PayloadResult::Clear { bytes: PayloadBytes(bytes) },
-        })
-    }
-
-    fn credentials(&self, _call: CredentialCall) -> Result<serde_json::Value, CustodyRefusal> {
-        Err(CustodyRefusal::Refused {
-            reason: "the credential catalog is held by the custodian".into(),
         })
     }
 }

@@ -12,8 +12,7 @@
 use crate::intents::*;
 use crate::state::{Snapshot, State};
 use chirograph::{
-    ActionFormChoiceV1, ActionFormFieldV1, ActionFormV1, AdvertisedAction, CardValueV1,
-    IntentEffect, IntentReference, PortableCardV1,
+    AdvertisedAction, CardValueV1, IntentEffect, IntentReference, PortableCardV1,
 };
 use dramatis::view::VaultLockView;
 use personae::ProfileId;
@@ -25,9 +24,6 @@ pub(crate) enum Target {
     Vault,
     Authentication,
     Persona(ProfileId),
-    Import(usize),
-    Quarantine(usize),
-    Summary,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,16 +82,9 @@ pub(crate) fn model(state: &State) -> Vec<ModelCard> {
         return cards;
     };
     let locked = snapshot.lock == VaultLockView::Locked;
-    cards.push(vault(locked));
+    cards.push(vault(snapshot, locked));
     cards.push(authentication(locked));
     cards.extend(personae(snapshot, locked));
-    if !locked {
-        cards.extend(imports(snapshot));
-    }
-    cards.push(summary(snapshot, locked));
-    if !locked {
-        cards.extend(quarantine(snapshot));
-    }
     cards
 }
 
@@ -135,16 +124,16 @@ fn status(state: &State) -> ModelCard {
     }
 }
 
-fn vault(locked: bool) -> ModelCard {
+fn vault(snapshot: &Snapshot, locked: bool) -> ModelCard {
     let (state, detail) = if locked {
         (
             "Locked",
-            "Vault locked. Unlock with Djinn to choose a persona or review imports.",
+            "Vault locked. Unlock with Djinn to choose a persona.",
         )
     } else {
         (
             "Unlocked",
-            "Vault unlocked. Djinn holds your credentials and asks for consent.",
+            "Vault unlocked. Djinn holds your keys and asks for consent.",
         )
     };
     let actions = if locked {
@@ -160,17 +149,20 @@ fn vault(locked: bool) -> ModelCard {
             LOCK_INTENT,
             LOCK_SCHEMA,
             "Lock vault",
-            "Djinn locks the vault. Quarantined items stay sealed until you unlock it.",
+            "Djinn locks the vault until you unlock it again.",
             IntentEffect::DomainTruth,
         )]
     };
+    let mut values = vec![value("State", state), value("Detail", detail)];
+    if snapshot.roster.entries.is_empty() {
+        values.push(value(
+            "Personae",
+            "No personae yet. Create one with Djinn's personae-vault tool.",
+        ));
+    }
     ModelCard {
         key: "dramatis:vault".into(),
-        card: card(
-            "Vault",
-            vec![value("State", state), value("Detail", detail)],
-            &["vault"],
-        ),
+        card: card("Vault", values, &["vault"]),
         actions,
         target: Target::Vault,
     }
@@ -238,152 +230,6 @@ fn personae(snapshot: &Snapshot, locked: bool) -> Vec<ModelCard> {
                 ),
                 actions,
                 target: Target::Persona(entry.id.clone()),
-            }
-        })
-        .collect()
-}
-
-fn imports(snapshot: &Snapshot) -> Vec<ModelCard> {
-    let chosen = snapshot.roster.chosen_entry();
-    snapshot
-        .unassigned
-        .iter()
-        .enumerate()
-        .map(|(index, import)| {
-            let destination = chosen
-                .map(|entry| entry.display_name.clone())
-                .unwrap_or_else(|| snapshot.roster.chosen.0.clone());
-            let mut values = vec![
-                value("Import store", import.store.0.clone()),
-                value("Destination", destination.clone()),
-                value(
-                    "Note",
-                    "Assignment preserves each item’s state. Quarantined items still need review.",
-                ),
-            ];
-            values.extend(
-                import
-                    .titles
-                    .iter()
-                    .take(8)
-                    .map(|t| value("Item", t.clone())),
-            );
-            let mut assign = action(
-                ASSIGN_IMPORT_INTENT,
-                ASSIGN_IMPORT_SCHEMA,
-                "Assign to this persona",
-                "Ask Djinn to assign these older imports to the persona you name.",
-                IntentEffect::DomainTruth,
-            );
-            assign.input_form = Some(ActionFormV1::new(ASSIGN_IMPORT_SCHEMA).with_field(
-                ActionFormFieldV1::choice(
-                    ASSIGN_DESTINATION_FIELD,
-                    "Destination persona",
-                    [ActionFormChoiceV1::new(
-                        snapshot.roster.chosen.0.clone(),
-                        destination,
-                    )],
-                ),
-            ));
-            ModelCard {
-                key: format!("dramatis:import:{index}"),
-                card: card(
-                    &format!("{} items · {}", import.item_count, import.persona),
-                    values,
-                    &["older import"],
-                ),
-                actions: vec![assign],
-                target: Target::Import(index),
-            }
-        })
-        .collect()
-}
-
-fn summary(snapshot: &Snapshot, locked: bool) -> ModelCard {
-    let mut values = Vec::new();
-    if snapshot.roster.entries.is_empty() {
-        values.push(value(
-            "Personae",
-            "No personae yet. Create one with Djinn's personae-vault tool.",
-        ));
-    }
-    values.push(value(
-        "Quarantine review",
-        if locked {
-            "Quarantined items stay sealed while the vault is locked.".to_string()
-        } else if snapshot.cards.is_empty() {
-            "No quarantined imports for this persona.".to_string()
-        } else {
-            format!(
-                "{} quarantined imports for this persona.",
-                snapshot.cards.len()
-            )
-        },
-    ));
-    ModelCard {
-        key: "dramatis:summary".into(),
-        card: card("Quarantine review", values, &["summary"]),
-        actions: Vec::new(),
-        target: Target::Summary,
-    }
-}
-
-fn quarantine(snapshot: &Snapshot) -> Vec<ModelCard> {
-    snapshot
-        .cards
-        .iter()
-        .enumerate()
-        .map(|(index, entry)| {
-            let mut values = vec![value("Import store", entry.store.0.clone())];
-            if let Some(subtitle) = &entry.item.subtitle {
-                values.push(value("Details", subtitle.clone()));
-            }
-            values.push(value(
-                "Credentials",
-                entry
-                    .item
-                    .credentials
-                    .iter()
-                    .filter_map(|c| c.kind.cxf_type())
-                    .collect::<Vec<_>>()
-                    .join(", "),
-            ));
-            values.push(value(
-                "Review",
-                match &entry.accept_blocked {
-                    Some(reason) => reason.clone(),
-                    None => "Imported for review. Djinn checks acceptance and asks for your consent."
-                        .to_string(),
-                },
-            ));
-            let mut badges = vec!["quarantined"];
-            let mut actions = Vec::new();
-            if entry.accept_blocked.is_some() {
-                badges.push("accept blocked");
-            }
-            {
-                if entry.accept_blocked.is_none() {
-                    actions.push(action(
-                        ACCEPT_ITEM_INTENT,
-                        ACCEPT_ITEM_SCHEMA,
-                        "Accept",
-                        "Ask Djinn to accept this item. Djinn asks for your consent naming the item.",
-                        IntentEffect::DomainTruth,
-                    ));
-                }
-                actions.push(action(
-                    DELETE_ITEM_INTENT,
-                    DELETE_ITEM_SCHEMA,
-                    "Delete",
-                    "Ask Djinn to delete this item. Djinn asks for your consent naming the item.",
-                    IntentEffect::DomainTruth,
-                ));
-            }
-            ModelCard {
-                key: format!("dramatis:quarantine:{}", entry.item.id),
-                card: card(&entry.item.title, values, &badges),
-                actions,
-                target: Target::Quarantine(index),
             }
         })
         .collect()

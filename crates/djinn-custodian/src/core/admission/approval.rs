@@ -387,21 +387,6 @@ impl Core {
                     content_hash.clone(),
                 ),
             ),
-            Operation::Credentials { operation } => {
-                let kind = match operation {
-                    custody_wire::CredentialOperation::Quarantine { .. } => "quarantine",
-                    custody_wire::CredentialOperation::UnassignedImports {} => "unassigned-imports",
-                    custody_wire::CredentialOperation::AssignImport { .. } => "assign-import",
-                    custody_wire::CredentialOperation::Review { .. } => "review",
-                    custody_wire::CredentialOperation::CxfPreview { .. } => "cxf-preview",
-                    custody_wire::CredentialOperation::CxfImport { .. } => "cxf-import",
-                };
-                self.coarse(
-                    principal,
-                    |g| matches!(g, Grant::Credentials { .. }),
-                    ("credentials", current.clone(), kind.into(), String::new()),
-                )
-            },
             Operation::Status {}
             | Operation::Lock {}
             | Operation::Unlock { .. }

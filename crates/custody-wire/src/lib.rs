@@ -29,7 +29,7 @@ pub mod transport;
 
 pub use client::{Client, ClientError, Observed};
 pub use contract::{
-    Answer, AttestationParts, ClientMessage, CredentialOperation, EpochKeyRequest, Fact,
+    Answer, AttestationParts, ClientMessage, EpochKeyRequest, Fact,
     FactCause, Limits, LockReport, Operation, Outcome, PayloadOperation, Petition, Purpose,
     ReleasedEpochKey, ReleasedKey, ServerMessage, Session, Source, Status,
 };

@@ -21,7 +21,6 @@
 //!   Knot's vault and writer keys are the first (DR-C): djinn derives them
 //!   with the same `blake3::derive_key` Knot used, so stores keep their keys.
 
-use std::path::Path;
 use std::sync::Arc;
 
 #[cfg(feature = "in-process-custody")]
@@ -193,78 +192,12 @@ pub(crate) async fn answer(
         CustodyCall::UnlockNative => tokio::task::spawn_blocking(move || keeper.unlock_native())
             .await
             .map_err(failed)?,
-        CustodyCall::UnassignedImports => {
-            #[cfg(feature = "cxf")]
-            {
-                unlocked(&keeper)?;
-                keeper
-                    .unassigned_imports()
-                    .map(|imports| CustodyAnswer::UnassignedImports { imports })
-            }
-            #[cfg(not(feature = "cxf"))]
-            {
-                Err(CustodyRefusal::NotServed)
-            }
-        },
-        CustodyCall::AssignImport(request) => {
-            #[cfg(feature = "cxf")]
-            {
-                unlocked(&keeper)?;
-                tokio::task::spawn_blocking(move || keeper.assign_import(request))
-                    .await
-                    .map_err(failed)?
-            }
-            #[cfg(not(feature = "cxf"))]
-            {
-                let _ = request;
-                Err(CustodyRefusal::NotServed)
-            }
-        },
-        CustodyCall::Quarantine { profile } => {
-            #[cfg(feature = "cxf")]
-            {
-                unlocked(&keeper)?;
-                keeper
-                    .quarantine(&profile)
-                    .map(|cards| CustodyAnswer::Quarantine { cards })
-            }
-            #[cfg(not(feature = "cxf"))]
-            {
-                let _ = profile;
-                Err(CustodyRefusal::NotServed)
-            }
-        },
-        CustodyCall::ReviewQuarantine(request) => {
-            #[cfg(feature = "cxf")]
-            {
-                unlocked(&keeper)?;
-                tokio::task::spawn_blocking(move || keeper.review_quarantine(request))
-                    .await
-                    .map_err(failed)?
-            }
-            #[cfg(not(feature = "cxf"))]
-            {
-                let _ = request;
-                Err(CustodyRefusal::NotServed)
-            }
-        },
         CustodyCall::VaultCommand {
             profile,
             command,
             args,
         } => {
             unlocked(&keeper)?;
-            #[cfg(feature = "cxf")]
-            if matches!(command.as_str(), "cxf-preview" | "cxf-import") {
-                return tokio::task::spawn_blocking(move || {
-                    keeper
-                        .cxf_command(&command, &args)
-                        .map(|text| CustodyAnswer::VaultOutput { text })
-                        .map_err(refused)
-                })
-                .await
-                .map_err(failed)?;
-            }
             // File import and SSH commands are blocking. The keeper holds its
             // vault mutex for the act, so a lock cannot interleave with it.
             tokio::task::spawn_blocking(move || {
@@ -447,11 +380,7 @@ fn call_name(call: &CustodyCall) -> &'static str {
         CustodyCall::VaultCommand { .. } => "vault_command",
         CustodyCall::UnlockNative => "unlock_native",
         CustodyCall::ChangePassphraseNative(_) => "change_passphrase_native",
-        CustodyCall::UnassignedImports => "unassigned_imports",
-        CustodyCall::AssignImport(_) => "assign_import",
         CustodyCall::LockVault => "lock_vault",
-        CustodyCall::Quarantine { .. } => "quarantine",
-        CustodyCall::ReviewQuarantine(_) => "review_quarantine",
         CustodyCall::Status => "status",
         CustodyCall::Roster => "roster",
         CustodyCall::ChooseProfile { .. } => "choose_profile",

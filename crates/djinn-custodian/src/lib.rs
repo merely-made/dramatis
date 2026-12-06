@@ -26,7 +26,6 @@
 pub mod adoption;
 pub mod consent;
 pub mod core;
-mod credentials;
 pub mod credentials_export;
 pub mod delegation;
 pub mod driver;

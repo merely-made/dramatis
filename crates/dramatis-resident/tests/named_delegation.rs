@@ -41,7 +41,7 @@ async fn named_graphshell_invitation_uses_the_checked_remote_signer() {
     )
     .unwrap();
     let remote =
-        RemoteHost::connect(InstalledCustodian::from_path(&custodian.client_file, false).unwrap())
+        RemoteHost::connect(InstalledCustodian::from_path(&custodian.client_file).unwrap())
             .unwrap();
     remote
         .unlock_with_passphrase(b"fixture-passphrase")

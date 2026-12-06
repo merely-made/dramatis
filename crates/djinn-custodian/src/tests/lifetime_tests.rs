@@ -44,14 +44,13 @@ fn activity_reconnect_and_duplicate_unlock_do_not_extend_the_week() {
 #[test]
 fn configured_duration_expires_on_tick_and_cancels_pending_approval() {
     let (dir, _) = vault();
-    let mut policy = config(dir.path(), "channel", "per-generation");
+    let mut policy = config(dir.path(), "native", "per-generation");
     policy.max_unlocked_seconds = Some(10);
     let mut h = Harness::new(policy);
-    let helper = h.open(consent_helper());
     let session = h.open(djinn());
     h.unlock_apart();
     let (id, requested) = h.request(session, release(&["mesh-author"]));
-    assert!(petition_in(&requested, helper).is_some());
+    assert!(prompt_in(&requested).is_some());
     h.now += Duration::from_secs(10);
     let expired = h.core.tick(h.now);
     assert!(h.core.status().locked);

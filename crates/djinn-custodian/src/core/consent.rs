@@ -16,14 +16,7 @@ impl Core {
         effects: &mut Effects,
     ) -> Result<(), Refusal> {
         let trusted = match decider {
-            Decider::Session(id) => {
-                self.config.consent == ConsentMode::Channel
-                    && self
-                        .sessions
-                        .get(&id)
-                        .is_some_and(|s| s.principal.consent_channel)
-            },
-            Decider::Mechanism => self.config.consent == ConsentMode::Polkit,
+            Decider::Mechanism => self.config.consent != ConsentMode::Deny,
         };
         if !trusted {
             return Err(Refusal("not-consent-channel"));

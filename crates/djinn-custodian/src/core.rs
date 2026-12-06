@@ -12,7 +12,7 @@
 //! policy, not the hello, selects its principal. Each request is checked
 //! for instance, generation, grant, profile, namespace and lock before it
 //! runs or becomes a consent petition. A petition carries a digest the
-//! custodian derived and is decided only by the trusted consent channel for
+//! custodian derived and is decided only by the custodian's own prompt for
 //! that digest, request and generation; the operation is rechecked when the
 //! decision arrives. Lock, unlock and revocation advance one monotonic
 //! generation, cancel every pending petition and broadcast a fact.
@@ -42,8 +42,8 @@ pub type SessionId = u64;
 pub struct Effects {
     /// Messages to deliver, in order.
     pub messages: Vec<(SessionId, ServerMessage)>,
-    /// Petitions for a custodian-run consent mechanism (polkit, or the
-    /// macOS host's own dialog). Decide them with [`Decider::Mechanism`].
+    /// Petitions for a custodian-run consent mechanism (polkit, Windows
+    /// Hello, or macOS LocalAuthentication, or the macOS host's own dialog). Decide them with [`Decider::Mechanism`].
     pub prompts: Vec<Prompt>,
     /// Sessions to close after delivery.
     pub close: Vec<SessionId>,
@@ -60,8 +60,6 @@ pub struct Prompt {
 /// Who is deciding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Decider {
-    /// A session; honoured only for a consent-channel principal.
-    Session(SessionId),
     /// The mechanism the custodian itself ran for a [`Prompt`].
     Mechanism,
 }
@@ -224,7 +222,6 @@ impl Core {
             principal: principal.name.clone(),
             peer: peer.clone(),
             scopes: principal.scopes(),
-            consent_channel: principal.consent_channel,
             limits: Limits {
                 max_frame_bytes: limits::MAX_FRAME_BYTES,
                 max_queued_operations: limits::MAX_QUEUED_OPERATIONS as u32,
@@ -289,30 +286,6 @@ impl Core {
                     ));
                 }
             },
-            ClientMessage::Decide {
-                request,
-                digest,
-                generation,
-                accept,
-            } => {
-                let recorded = self.decide_into(
-                    Decider::Session(session),
-                    request,
-                    &digest,
-                    generation,
-                    accept,
-                    now,
-                    &mut effects,
-                );
-                effects.messages.push((
-                    session,
-                    ServerMessage::Decided {
-                        request,
-                        recorded: recorded.is_ok(),
-                        code: recorded.err().map(|r| r.0.to_string()),
-                    },
-                ));
-            },
         }
         effects
     }
@@ -362,16 +335,7 @@ impl Core {
         };
         self.active = Some(head.digest.clone());
         match self.config.consent {
-            ConsentMode::Channel => {
-                for (id, state) in &self.sessions {
-                    if state.principal.consent_channel {
-                        effects
-                            .messages
-                            .push((*id, ServerMessage::Petition(head.summary.clone())));
-                    }
-                }
-            },
-            ConsentMode::Polkit => effects.prompts.push(Prompt {
+            ConsentMode::Native | ConsentMode::Polkit => effects.prompts.push(Prompt {
                 petition: head.summary.clone(),
                 requester: head.requester.clone(),
             }),

@@ -15,15 +15,17 @@
 //!   over Djinn's real vault, locked at every start.
 //! - [`core`]: the transport-free state machine for §5.3 to §5.6.
 //! - [`driver`]: serves the core over any `custody-wire` listener.
-//! - [`consent`]: consent mechanisms the custodian runs itself.
-//! - [`helper`]: the consent channel's client loop, run by the Windows
-//!   logon helper (`djinn-custodian consent`).
+//! - [`consent`]: consent mechanisms the custodian runs itself (polkit,
+//!   Windows Hello, macOS LocalAuthentication).
+//! - [`client_file`]: the owner's client file and the old forms refused.
+//! - [`setup`]: `djinn-custodian setup`, the owner's configuration and client file.
 //! - [`adoption`]: copying Djinn's existing vault into the passphrase vault.
 //! - [`delegation`]: the H1 signing consumer's purpose and audience check.
 //! - [`platform`]: one launcher, one peer-identity check and one confinement
 //!   recipe per OS.
 
 pub mod adoption;
+pub mod client_file;
 pub mod consent;
 pub mod core;
 pub mod delegation;
@@ -31,9 +33,9 @@ pub mod driver;
 #[cfg(feature = "fixture")]
 pub mod fixture;
 pub mod platform;
-pub mod helper;
 pub mod host;
 pub mod policy;
+pub mod setup;
 pub mod synthetic;
 pub mod wallet;
 

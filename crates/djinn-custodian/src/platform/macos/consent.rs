@@ -4,27 +4,26 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! The macOS consent channel: `djinn-custodian consent`, a launchd agent in
-//! the owner's Aqua session, signed under its own identifier
-//! (`com.merely.djinn.custodian.consent`) so the custodian's policy admits it
-//! as the consent channel by code signature, not as "some process of this
-//! user". It puts each petition to the owner through LocalAuthentication's
+//! The macOS consent mechanism: the custodian, signed as
+//! `com.merely.djinn.custodian` and running in the owner's Aqua session, puts
+//! each petition to the owner through LocalAuthentication's
 //! `deviceOwnerAuthentication` (Touch ID where enrolled, else the account
 //! password), the macOS counterpart of Windows Hello and polkit `auth_self`.
 //! A message box is not presence and is not used: only the OS's own
-//! authentication result approves. Unavailability, cancellation, timeout and
-//! every error are a refusal, like the other platforms.
+//! authentication result approves. A session with no GUI login,
+//! unavailability, cancellation, timeout and every error are a refusal, like
+//! the other platforms.
 
 use std::sync::mpsc;
 use std::time::Duration;
 
 use block2::RcBlock;
-use custody_wire::Petition;
 use objc2::runtime::Bool;
 use objc2_foundation::{NSError, NSString};
 use objc2_local_authentication::{LAContext, LAPolicy};
 
-use crate::helper::{Verifier, message};
+use crate::consent::{Mechanism, message};
+use crate::core::Prompt;
 
 /// The owner's presence, asked of the OS.
 pub struct Presence {
@@ -40,9 +39,9 @@ impl Default for Presence {
     }
 }
 
-impl Verifier for Presence {
-    fn verify(&self, petition: &Petition) -> bool {
-        authenticate(&message(petition), self.deadline)
+impl Mechanism for Presence {
+    fn present(&self, prompt: &Prompt) -> bool {
+        authenticate(&message(&prompt.petition), self.deadline)
     }
 }
 

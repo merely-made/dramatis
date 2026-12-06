@@ -47,7 +47,7 @@ async fn remote_keeper_reports_status_without_snapshot_grant() {
     )
     .unwrap();
     let remote =
-        RemoteHost::connect(InstalledCustodian::from_path(&custodian.client_file, false).unwrap())
+        RemoteHost::connect(InstalledCustodian::from_path(&custodian.client_file).unwrap())
             .unwrap();
     // A custodian holds its wallet in its own process (D24): a remote keeper
     // names none.

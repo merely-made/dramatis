@@ -58,14 +58,15 @@ pub struct Owner {
     pub windows_sid: Option<String>,
 }
 
-/// Which channel decides petitions.
+/// Which prompt decides petitions. Each is run by the custodian itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ConsentMode {
     /// Nobody: every petition is refused.
     Deny,
-    /// A session admitted as `consent_channel`.
-    Channel,
+    /// The OS's own owner check in the custodian's desktop session: Windows
+    /// Hello, or macOS LocalAuthentication. Without a desktop it refuses.
+    Native,
     /// Linux polkit with an interactive authentication of the requester's
     /// session (`auth_self`), run by the custodian itself.
     Polkit,

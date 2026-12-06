@@ -4,9 +4,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! Linux: a systemd system service under its own dynamic uid (the unit is
-//! `packaging/linux`), socket-activated from a 0600 socket owned by the
-//! desktop user, with `SO_PEERCRED` principals. Before any input the
+//! Linux: a process under the owner's account, started by Djinn (custody
+//! D11), binding its own 0600 socket under the owner's profile, with
+//! `SO_PEERCRED` principals. Before any input the
 //! process sets `no_new_privs`, turns off dumping and core files, installs
 //! Landlock (ABI 6 in protected mode: the state directory read-write, the
 //! configuration read-only, no execution, no TCP, abstract sockets and

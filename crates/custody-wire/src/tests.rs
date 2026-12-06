@@ -146,7 +146,7 @@ mod unix {
             write_message(&mut server, &ServerMessage::Opened(Session {
                 version: VERSION, instance: "instance".into(), generation: 3, locked: false,
                 principal: "djinn".into(), peer: Peer::Unix { uid: 1, gid: 1, pid: None },
-                scopes: vec![], consent_channel: false,
+                scopes: vec![],
                 limits: Limits { max_frame_bytes: limits::MAX_FRAME_BYTES, max_queued_operations: 16, noninteractive_ms: 30_000, consent_ms: 120_000 }, nonce,
             })).unwrap();
             write_message(&mut server, &ServerMessage::Fact(Fact {
@@ -185,7 +185,6 @@ mod unix {
                 principal: "djinn".into(),
                 peer: Peer::Unix { uid: 1, gid: 1, pid: None },
                 scopes: vec![],
-                consent_channel: false,
                 limits: Limits {
                     max_frame_bytes: limits::MAX_FRAME_BYTES,
                     max_queued_operations: 16,

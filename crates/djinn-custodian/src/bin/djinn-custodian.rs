@@ -4,38 +4,39 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! The custodian process. The service manager starts it with a fixed
-//! configuration path and hands it its listening socket (systemd on Linux,
-//! launchd on macOS) or it creates its named pipe (Windows SCM). It reads
-//! the configuration, holds the vault locked, applies this OS's confinement
-//! and only then accepts a connection. `--socket` binds a path itself and
-//! is refused outside development mode.
+//! The custodian process: a process under the owner's account, started by
+//! Djinn when none answers (custody D11). Its configuration, client file and
+//! state are the owner's files under `custody_wire::place::root`; `--config`
+//! names another configuration. It reads the configuration, holds the vault
+//! locked, applies this OS's confinement and only then accepts a connection
+//! on the endpoint its client file names (`--socket` binds another path on
+//! Unix). It asks the owner for consent itself: polkit, Windows Hello or
+//! macOS LocalAuthentication.
 //!
-//!   djinn-custodian --config PATH [--socket PATH]
-//!   djinn-custodian init  --config PATH      (passphrase twice on stdin)
-//!   djinn-custodian adopt --config PATH [--from VAULT-DIR] [--data-from DATA-ROOT] [--passphrase stdin]
+//!   djinn-custodian [--config PATH] [--socket PATH]
+//!   djinn-custodian setup                     (write the owner's configuration
+//!       and client file where none exists; nothing is overwritten)
+//!   djinn-custodian init  [--config PATH]      (passphrase twice on stdin)
+//!   djinn-custodian adopt [--config PATH] [--from VAULT-DIR] [--data-from DATA-ROOT] [--passphrase stdin]
 //!       --from: a passphrase vault (its passphrase on stdin) or an OS-rooted
 //!       Windows vault (the new passphrase twice, run as the owner);
 //!       --data-from: the wallet and credential catalog; raw legacy secrets
 //!       need an OS store or `--passphrase stdin` (a new padlock passphrase,
 //!       twice, after any vault passphrase)
-//!   djinn-custodian envelope-check --config PATH   (macOS: the Keychain envelope's round trip)
+//!   djinn-custodian envelope-check [--config PATH]   (macOS: the Keychain envelope's round trip)
 //!   djinn-custodian wallet-files --data-root DIR   (the wallet's files, NUL-separated)
-//!   djinn-custodian wallet-root --config PATH --action ACTION [--kid KID]
+//!   djinn-custodian wallet-root [--config PATH] --action ACTION [--kid KID]
 //!       [--with os|passphrase] [--passphrase stdin]   (the wallet's padlock:
 //!       slots, create, migrate, seal-legacy, add-passphrase, add-os,
 //!       change-passphrase, remove;
 //!       passphrases on stdin; the padlock's passphrase is not the vault's)
-//!   djinn-custodian consent --client PATH   (the logon helper that puts
-//!       petitions to the owner: Windows Hello, or on macOS LocalAuthentication;
-//!       on macOS PATH may be the installed clients directory, whose file for
-//!       this user's uid is read)
 
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use djinn_custodian::adoption::{self, VaultKind};
+use djinn_custodian::client_file::check_config;
 use djinn_custodian::consent::Mechanism;
 use djinn_custodian::core::Core;
 use djinn_custodian::driver::Service;
@@ -53,7 +54,6 @@ fn main() {
 struct Args {
     command: String,
     config: Option<PathBuf>,
-    client: Option<PathBuf>,
     socket: Option<PathBuf>,
     from: Option<PathBuf>,
     data_from: Option<PathBuf>,
@@ -64,24 +64,32 @@ struct Args {
 }
 
 impl Args {
-    fn config(&self) -> Result<&Path, String> {
-        self.config.as_deref().ok_or_else(|| "--config is required".to_string())
+    /// `--config`, else the owner's configuration under `place`.
+    fn config(&self) -> Result<PathBuf, String> {
+        match &self.config {
+            Some(path) => Ok(path.clone()),
+            None => Ok(custody_wire::place::config_file(&home()?)),
+        }
     }
+}
+
+/// The custodian's root in the owner's profile.
+fn home() -> Result<PathBuf, String> {
+    custody_wire::place::root().ok_or_else(|| "the owner's profile directory is not known; pass --config".to_string())
 }
 
 fn parse() -> Result<Args, String> {
     let mut raw = std::env::args().skip(1).peekable();
     let command = match raw.peek().map(String::as_str) {
-        Some("init") | Some("adopt") | Some("consent") | Some("validate-config") | Some("envelope-check") | Some("wallet-root") => raw.next().expect("peeked"),
+        Some("setup") | Some("init") | Some("adopt") | Some("validate-config") | Some("envelope-check") | Some("wallet-root") => raw.next().expect("peeked"),
         _ => "serve".to_string(),
     };
-    let (mut config, mut client, mut socket, mut from, mut data_from) = (None, None, None, None, None);
+    let (mut config, mut socket, mut from, mut data_from) = (None, None, None, None);
     let (mut action, mut kid, mut with, mut passphrase) = (None, None, None, None);
     while let Some(flag) = raw.next() {
         let value = raw.next().ok_or_else(|| format!("{flag} needs a value"))?;
         match flag.as_str() {
             "--config" => config = Some(PathBuf::from(value)),
-            "--client" => client = Some(PathBuf::from(value)),
             "--socket" => socket = Some(PathBuf::from(value)),
             "--from" => from = Some(PathBuf::from(value)),
             "--data-from" => data_from = Some(PathBuf::from(value)),
@@ -92,15 +100,12 @@ fn parse() -> Result<Args, String> {
             other => return Err(format!("unknown argument {other}")),
         }
     }
-    for (flag, path) in [("--config", &config), ("--client", &client)] {
-        if path.as_ref().is_some_and(|path| !path.is_absolute()) {
-            return Err(format!("{flag} must be absolute"));
-        }
+    if config.as_ref().is_some_and(|path| !path.is_absolute()) {
+        return Err("--config must be absolute".into());
     }
     Ok(Args {
         command,
         config,
-        client,
         socket,
         from,
         data_from,
@@ -116,11 +121,12 @@ fn run() -> Result<(), String> {
         return wallet_files();
     }
     let args = parse()?;
-    if args.command == "consent" {
-        return consent(args.client.as_deref().ok_or("consent needs --client")?);
+    if args.command == "setup" {
+        return djinn_custodian::setup::run(&home()?);
     }
-    let path = args.config()?;
+    let path = &args.config()?;
     let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+    check_config(path, &bytes)?;
     let config = Config::parse(&bytes).map_err(|e| e.to_string())?;
     // A macOS custodian keeps the wallet's sealing root in its Keychain
     // envelope; every command that can open the wallet installs it first.
@@ -155,16 +161,11 @@ fn envelope_check(_: &Config, _: &Path) -> Result<(), String> {
 }
 
 fn serve(config: Config, args: &Args) -> Result<(), String> {
-    #[cfg(windows)]
-    platform::windows::stderr_to_event_log()?;
     let development = config.development;
-    if args.socket.is_some() && !development {
-        return Err("--socket is for development; a protected custodian takes its listener from the service manager".into());
-    }
     let plan = Confinement {
         state: config.vault.directory.clone(),
         data_root: config.vault.data_root.clone(),
-        config: args.config()?.to_path_buf(),
+        config: args.config()?,
         required: !development,
         envelope: config.envelope.is_some(),
     };
@@ -180,24 +181,11 @@ fn serve(config: Config, args: &Args) -> Result<(), String> {
     }
     eprintln!("djinn-custodian: serving instance {} (locked)", core.instance());
     let service = Service::new(core, mechanism);
-    #[cfg(windows)]
-    {
-        let stopping = service.clone();
-        let serving = service.clone();
-        return platform::windows::run_service(
-            Box::new(move |_| {
-                if let Err(error) = serving.serve(&*listener) {
-                    eprintln!("djinn-custodian: the custody listener failed: {error}");
-                }
-            }),
-            Box::new(move || stopping.lock_now()),
-        );
-    }
-    #[cfg(not(windows))]
     service.serve(&*listener).map_err(|e| format!("serve: {e}"))
 }
 
-/// The custody listener.
+/// The custody listener: the endpoint the owner's client file names, which
+/// Djinn reads to find it.
 fn listeners(config: &Config, args: &Args) -> Result<Box<dyn custody_wire::transport::Listener>, String> {
     #[cfg(unix)]
     {
@@ -205,30 +193,21 @@ fn listeners(config: &Config, args: &Args) -> Result<Box<dyn custody_wire::trans
         // Signed principals are identified by code signature where the OS
         // can say so (macOS); elsewhere they never match.
         let signed = config.signed_identities();
-        if let Some(path) = &args.socket {
-            let custody = UnixSocketListener::bind(path).map_err(|e| format!("bind {}: {e}", path.display()))?;
-            return Ok(Box::new(custody.with_signed(signed)));
-        }
-        #[cfg(target_os = "linux")]
-        {
-            let mut named = UnixSocketListener::systemd_named().map_err(|e| e.to_string())?;
-            if let Some(index) = named.iter().position(|(name, _)| name == "custody" || name.is_empty()) {
-                let (_, custody) = named.remove(index);
-                return Ok(Box::new(UnixSocketListener::from_listener(custody)));
-            }
-        }
-        #[cfg(target_os = "macos")]
-        if let Some(custody) = platform::macos::launchd_listener("custody").map_err(|e| e.to_string())? {
-            return Ok(Box::new(UnixSocketListener::from_listener(custody).with_signed(signed)));
-        }
-        Err("no listening socket from the service manager".into())
+        let path = match &args.socket {
+            Some(path) => path.clone(),
+            None => PathBuf::from(djinn_custodian::client_file::ClientFile::read(&custody_wire::place::client_file(&home()?))?.endpoint),
+        };
+        let custody = UnixSocketListener::bind(&path).map_err(|e| format!("bind {}: {e}", path.display()))?;
+        Ok(Box::new(custody.with_signed(signed)))
     }
     #[cfg(windows)]
     {
-        let _ = args;
+        if args.socket.is_some() {
+            return Err("--socket names a Unix socket; Windows serves a named pipe".into());
+        }
         let owner = config.owner.windows_sid.as_deref().ok_or("owner.windows_sid is required on Windows")?;
         let name = format!(r"\\.\pipe\djinn-custodian-{owner}");
-        // The owner's clients identify this service by opening its process.
+        // The owner's clients identify this process by opening it.
         custody_wire::transport::admit_identification(&[owner.to_string()]).map_err(|e| format!("admit the owner: {e}"))?;
         Ok(Box::new(custody_wire::transport::NamedPipeListener::new(&name, owner)))
     }
@@ -242,7 +221,15 @@ fn mechanism(consent: ConsentMode) -> Result<Option<Arc<dyn Mechanism>>, String>
             #[cfg(not(target_os = "linux"))]
             Err("polkit consent exists only on Linux".into())
         },
-        ConsentMode::Channel | ConsentMode::Deny => Ok(None),
+        ConsentMode::Native => {
+            #[cfg(windows)]
+            return Ok(Some(Arc::new(platform::hello::Hello)));
+            #[cfg(target_os = "macos")]
+            return Ok(Some(Arc::new(platform::macos::Presence::default())));
+            #[cfg(not(any(windows, target_os = "macos")))]
+            Err("native consent exists only on Windows and macOS".into())
+        },
+        ConsentMode::Deny => Ok(None),
     }
 }
 
@@ -446,75 +433,6 @@ fn require_owner(config: &Config) -> Result<(), String> {
 #[cfg(not(windows))]
 fn require_owner(_: &Config) -> Result<(), String> {
     Err("an OS-rooted Djinn vault can be adopted only on Windows, as its owner".into())
-}
-
-/// The Windows logon helper: put each petition to the owner through
-/// Windows Hello until the process is ended.
-#[cfg(windows)]
-fn consent(client_file: &Path) -> Result<(), String> {
-    use custody_wire::Client;
-    use custody_wire::transport::NamedPipeConnector;
-    use djinn_custodian::helper::{self, ClientFile, Retry};
-    use djinn_custodian::platform::hello::Hello;
-    detach_own_console();
-    let file = ClientFile::read(client_file)?;
-    let hello = Hello::new()?;
-    let connector = NamedPipeConnector::new(&file.endpoint);
-    let stop = std::sync::atomic::AtomicBool::new(false);
-    helper::run(&|| Client::open(&connector, &file.server), &hello, &stop, Retry::default(), &|text| eprintln!("djinn-custodian consent: {text}"));
-    Ok(())
-}
-
-/// The logon task starts this console program with a console of its own,
-/// which would sit open for the whole session; one started from a shell
-/// keeps the shell's console and its messages.
-#[cfg(windows)]
-fn detach_own_console() {
-    use windows_sys::Win32::System::Console::{FreeConsole, GetConsoleProcessList};
-    let mut attached = [0u32; 2];
-    // SAFETY: a buffer of the length passed; FreeConsole takes nothing.
-    unsafe {
-        if GetConsoleProcessList(attached.as_mut_ptr(), 2) == 1 {
-            FreeConsole();
-        }
-    }
-}
-
-/// The macOS consent helper: the owner's LaunchAgent, signed as
-/// `com.merely.djinn.custodian.consent`. A directory names the installed
-/// clients directory, whose file for this uid is read; a session of another
-/// user, which has none, ends quietly and successfully.
-#[cfg(target_os = "macos")]
-fn consent(client: &Path) -> Result<(), String> {
-    use custody_wire::Client;
-    use custody_wire::transport::UnixSocketConnector;
-    use djinn_custodian::helper::{self, ClientFile, Retry};
-    use djinn_custodian::platform::macos::Presence;
-    let file = if client.is_dir() {
-        // SAFETY: getuid takes nothing and cannot fail.
-        let own = client.join(format!("{}.json", unsafe { libc::getuid() }));
-        if !own.is_file() {
-            eprintln!("djinn-custodian consent: no custodian is installed for this user");
-            return Ok(());
-        }
-        own
-    } else {
-        client.to_path_buf()
-    };
-    let file = ClientFile::read(&file)?;
-    if !djinn_custodian::platform::macos::consent::available() {
-        // Every petition would be refused; say so once, and keep serving so a later login works.
-        eprintln!("djinn-custodian consent: the OS cannot authenticate this session's owner now; petitions will be refused");
-    }
-    let connector = UnixSocketConnector::new(&file.endpoint).with_signed(file.server.signed.clone());
-    let stop = std::sync::atomic::AtomicBool::new(false);
-    helper::run(&|| Client::open(&connector, &file.server), &Presence::default(), &stop, Retry::default(), &|text| eprintln!("djinn-custodian consent: {text}"));
-    Ok(())
-}
-
-#[cfg(not(any(windows, target_os = "macos")))]
-fn consent(_: &Path) -> Result<(), String> {
-    Err("the consent helper is the Windows and macOS logon helper; this platform's consent is polkit".into())
 }
 
 fn hex(bytes: &[u8]) -> String {

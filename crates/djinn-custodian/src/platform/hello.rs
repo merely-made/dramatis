@@ -4,19 +4,19 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! Windows Hello as the consent helper's verifier. The helper runs in the
-//! owner's interactive session; each petition becomes a
-//! `UserConsentVerifier` request through the window interop (this is a
-//! desktop process, so the dialog needs an owner window). The OS collects
-//! the PIN, fingerprint or face, never this process. Unavailable Hello, a
-//! cancel, a retry limit, an error or the petition's own expiry is a refusal.
+//! Windows Hello as the custodian's own consent mechanism. The custodian
+//! runs in the owner's interactive session; each petition becomes a
+//! `UserConsentVerifier` request through the window interop (the dialog needs
+//! an owner window, made on the thread that asks). The OS collects the PIN,
+//! fingerprint or face, never this process. A custodian with no desktop (one
+//! started from an SSH logon), unavailable Hello, a cancel, a retry limit, an
+//! error or the petition's own expiry is a refusal.
 //!
 //! Like everything in `platform::windows`, this is type-checked on other
 //! hosts and qualified on a Windows machine, not asserted here.
 
 use std::time::{Duration, Instant};
 
-use custody_wire::Petition;
 use windows::Security::Credentials::UI::{UserConsentVerificationResult, UserConsentVerifier, UserConsentVerifierAvailability};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::WinRT::{IUserConsentVerifierInterop, RO_INIT_MULTITHREADED, RoInitialize};
@@ -27,14 +27,37 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{HSTRING, factory, w};
 use windows_future::{AsyncStatus, IAsyncOperation};
 
-use crate::helper::{Verifier, message};
+use crate::consent::{Mechanism, message};
+use crate::core::Prompt;
 
-/// Windows Hello behind a one-pixel owner window kept off the screen.
-pub struct Hello {
+/// Windows Hello. Each prompt makes its own owner window.
+pub struct Hello;
+
+/// A one-pixel owner window kept off the screen, for one prompt.
+struct Window {
     owner: HWND,
 }
 
-impl Hello {
+/// Whether this process's window station is the visible, interactive one.
+/// A session started over SSH has none, so a prompt there could not be seen.
+pub fn desktop_available() -> bool {
+    use windows_sys::Win32::System::StationsAndDesktops::{GetProcessWindowStation, GetUserObjectInformationW, UOI_FLAGS, USEROBJECTFLAGS};
+    const WSF_VISIBLE: u32 = 1;
+    // SAFETY: the station handle is this process's own and is not closed; the
+    // buffer is a USEROBJECTFLAGS of the size passed.
+    unsafe {
+        let station = GetProcessWindowStation();
+        if station.is_null() {
+            return false;
+        }
+        let mut flags: USEROBJECTFLAGS = std::mem::zeroed();
+        let mut needed = 0u32;
+        let read = GetUserObjectInformationW(station, UOI_FLAGS, (&raw mut flags).cast(), std::mem::size_of::<USEROBJECTFLAGS>() as u32, &mut needed);
+        read != 0 && flags.dwFlags & WSF_VISIBLE != 0
+    }
+}
+
+impl Window {
     /// Join the multithreaded apartment and create the owner window.
     pub fn new() -> Result<Self, String> {
         // SAFETY: plain initialisation of this thread, which then verifies.
@@ -94,15 +117,20 @@ impl Hello {
     }
 }
 
-impl Drop for Hello {
+impl Drop for Window {
     fn drop(&mut self) {
         // SAFETY: the window this value created.
         let _ = unsafe { DestroyWindow(self.owner) };
     }
 }
 
-impl Verifier for Hello {
-    fn verify(&self, petition: &Petition) -> bool {
-        self.ask(&message(petition), Duration::from_millis(petition.expires_in_ms)).unwrap_or(false)
+impl Mechanism for Hello {
+    fn present(&self, prompt: &Prompt) -> bool {
+        if !desktop_available() {
+            return false;
+        }
+        let petition = &prompt.petition;
+        let ask = Window::new().and_then(|owner| owner.ask(&message(petition), Duration::from_millis(petition.expires_in_ms)).map_err(|e| e.to_string()));
+        ask.unwrap_or(false)
     }
 }

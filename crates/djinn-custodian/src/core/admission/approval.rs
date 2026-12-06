@@ -426,11 +426,6 @@ impl Core {
         if self.config.consent == ConsentMode::Deny {
             return Some(Outcome::refused("consent-unavailable"));
         }
-        if self.config.consent == ConsentMode::Channel
-            && !self.sessions.values().any(|s| s.principal.consent_channel)
-        {
-            return Some(Outcome::refused("consent-unavailable"));
-        }
         if self.queue.len() >= limits::MAX_QUEUED_OPERATIONS
             || self.queue.iter().filter(|p| p.session == session).count()
                 >= MAX_PETITIONS_PER_SESSION

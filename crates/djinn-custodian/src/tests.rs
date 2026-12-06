@@ -40,14 +40,6 @@ pub(crate) fn any_root() -> personae::carry::PersonaChainRoot {
     personae::carry::PersonaChainRoot(personae::Ed25519Keypair::from_seed([seed; 32]).public_key().to_bytes())
 }
 
-fn consent_helper() -> Peer {
-    Peer::Signed {
-        team: "TEAM".into(),
-        identifier: "com.merely.djinn.consent".into(),
-        certificate_sha1: None,
-    }
-}
-
 fn admin() -> Peer {
     Peer::Unix { uid: 0, gid: 0, pid: Some(1) }
 }
@@ -57,14 +49,14 @@ fn signed_principals_refuse_a_different_certificate_from_the_same_team() {
     let directory = protected_directory();
     let mut value = serde_json::json!({
         "vault": {"directory": directory.path()}, "owner": {"unix_uid": DJINN_UID},
-        "consent": "channel", "envelope": {"access_group": "TEAM.com.merely.djinn.custodian"},
-        "principals": [{"name": "consent", "match": {"signed": {
-            "team": "TEAM", "identifier": "com.merely.djinn.consent", "certificate_sha1": "ab".repeat(20)
-        }}, "consent_channel": true, "grants": [{"operation": "status"}]}]
+        "consent": "native", "envelope": {"access_group": "TEAM.com.merely.djinn.custodian"},
+        "principals": [{"name": "djinn", "match": {"signed": {
+            "team": "TEAM", "identifier": "com.merely.djinn", "certificate_sha1": "ab".repeat(20)
+        }}, "grants": [{"operation": "status"}]}]
     });
     let config = Config::parse(&serde_json::to_vec(&value).unwrap()).unwrap();
-    let peer = |certificate_sha1| Peer::Signed { team: "TEAM".into(), identifier: "com.merely.djinn.consent".into(), certificate_sha1 };
-    assert!(config.principal(&peer(Some("AB".repeat(20)))).unwrap().consent_channel);
+    let peer = |certificate_sha1| Peer::Signed { team: "TEAM".into(), identifier: "com.merely.djinn".into(), certificate_sha1 };
+    assert_eq!(config.principal(&peer(Some("AB".repeat(20)))).unwrap().name, "djinn");
     assert!(config.principal(&peer(Some("cd".repeat(20)))).is_none());
     assert!(config.principal(&peer(None)).is_none());
     assert_eq!(config.signed_identities()[0].certificate_sha1, Some("ab".repeat(20)));
@@ -104,7 +96,7 @@ pub(crate) fn config(dir: &std::path::Path, consent: &str, release_consent: &str
                 {"operation": "release", "profile": "current", "salts": [{"exact": "mesh-author"}, {"exact": "distillery-personal-mesh"}], "consent": release_consent},
                 {"operation": "sign", "profile": "current", "purpose": {"purpose": "delegation", "audience": "mere.graphshell"}, "consent": "per-operation"}
             ]},
-            {"name": "consent", "match": {"signed": {"team": "TEAM", "identifier": "com.merely.djinn.consent"}}, "consent_channel": true}, {"name": "unlocker", "match": {"unix-uid": 1002}, "grants": [{"operation": "status"}, {"operation": "unlock"}]},
+            {"name": "unlocker", "match": {"unix-uid": 1002}, "grants": [{"operation": "status"}, {"operation": "unlock"}]},
             {"name": "admin", "match": {"unix-uid": 0}, "grants": [{"operation": "revoke", "consent": "none"}, {"operation": "status"}]}
         ]
     });
@@ -166,11 +158,8 @@ pub(crate) fn outcome_for(effects: &Effects, session: SessionId, request: u64) -
     })
 }
 
-fn petition_in(effects: &Effects, to: SessionId) -> Option<custody_wire::Petition> {
-    effects.messages.iter().find_map(|(id, message)| match message {
-        ServerMessage::Petition(petition) if *id == to => Some(petition.clone()),
-        _ => None,
-    })
+pub(crate) fn prompt_in(effects: &Effects) -> Option<custody_wire::Petition> {
+    effects.prompts.first().map(|prompt| prompt.petition.clone())
 }
 
 fn release(salts: &[&str]) -> Operation {
@@ -204,11 +193,11 @@ fn certificate(master: [u8; 32], domain: &str) -> DelegationCertificate {
 }
 
 #[test]
-fn the_policy_refuses_unattended_same_user_grants_and_a_desktop_consent_channel() {
+fn the_policy_refuses_unattended_same_user_grants() {
     let (dir, _) = vault();
     let base = |principals: serde_json::Value, development: bool| {
         serde_json::to_vec(&serde_json::json!({
-            "vault": {"directory": dir.path()}, "owner": {"unix_uid": 1000}, "consent": "channel",
+            "vault": {"directory": dir.path()}, "owner": {"unix_uid": 1000}, "consent": "native",
             "development": development, "principals": principals
         }))
         .unwrap()
@@ -217,56 +206,15 @@ fn the_policy_refuses_unattended_same_user_grants_and_a_desktop_consent_channel(
         {"operation": "release", "profile": "current", "salts": [{"exact": "mesh-author"}], "consent": "none"}]}]);
     assert!(Config::parse(&base(unattended.clone(), false)).is_err());
     assert!(Config::parse(&base(unattended, true)).is_ok(), "development mode may, and says so");
-    let desktop_consent = serde_json::json!([{"name": "consent", "match": {"unix-uid": 1000}, "consent_channel": true}]);
-    assert!(Config::parse(&base(desktop_consent, true)).is_err());
     let root_unattended = serde_json::json!([{"name": "svc", "match": {"unix-uid": 77}, "grants": [
         {"operation": "sign", "profile": "current", "purpose": {"purpose": "root"}, "consent": "per-generation"}]}]);
     assert!(Config::parse(&base(root_unattended, false)).is_err());
 }
 
 #[test]
-fn a_pinned_windows_image_can_be_the_consent_channel_but_only_with_a_status_grant() {
-    let (dir, _) = vault();
-    const SID: &str = "S-1-5-21-1-2-3-1001";
-    const IMAGE: &str = r"C:\Program Files\Merely\djinn-custodian\djinn-custodian.exe";
-    let parse = |principals: serde_json::Value| {
-        Config::parse(&serde_json::to_vec(&serde_json::json!({
-            "vault": {"directory": dir.path()}, "owner": {"windows_sid": SID}, "consent": "channel", "principals": principals
-        }))
-        .unwrap())
-    };
-    let channel = |image: &str, grants: serde_json::Value| serde_json::json!({
-        "name": "consent", "match": {"windows-image": {"sid": SID, "image": image}}, "consent_channel": true, "grants": grants
-    });
-    let djinn = serde_json::json!({"name": "djinn", "match": {"windows-sid": SID}, "grants": [
-        {"operation": "release", "profile": "current", "salts": [{"exact": "mesh-author"}], "consent": "per-generation"}]});
-    let status = serde_json::json!([{"operation": "status"}]);
-
-    assert!(parse(serde_json::json!([channel(IMAGE, status.clone()), djinn.clone()])).is_ok());
-    assert!(parse(serde_json::json!([{"name": "consent", "match": {"windows-sid": SID}, "consent_channel": true}])).is_err(), "the account alone is never the channel");
-    assert!(parse(serde_json::json!([channel(IMAGE, serde_json::json!([{"operation": "status"}, {"operation": "lock"}]))])).is_err(), "a pinned channel decides and does nothing else");
-    for relative in ["djinn-custodian.exe", "", r"..\djinn-custodian.exe"] {
-        assert!(parse(serde_json::json!([channel(relative, status.clone())])).is_err(), "{relative:?} is not an absolute image");
-    }
-
-    let config = parse(serde_json::json!([channel(IMAGE, status.clone()), djinn.clone()])).unwrap();
-    let peer = |image: Option<&str>| Peer::Windows { sid: SID.into(), pid: 7, image: image.map(Into::into) };
-    let name = |peer: &Peer| config.principal(peer).map(|p| (p.name, p.consent_channel, p.same_user));
-    assert_eq!(name(&peer(Some(IMAGE))), Some(("consent".into(), true, true)));
-    assert_eq!(name(&peer(Some(&format!(r"\\?\{}", IMAGE.to_uppercase().replace('\\', "/"))))), Some(("consent".into(), true, true)), "case, separator and the verbatim prefix do not matter");
-    assert_eq!(name(&peer(Some(r"C:\Users\mark\djinn-custodian.exe"))), Some(("djinn".into(), false, true)), "another executable of the same user is only Djinn's requester");
-    assert_eq!(name(&peer(None)), Some(("djinn".into(), false, true)), "a peer whose image could not be read is never the channel");
-    let other_user = Peer::Windows { sid: "S-1-5-21-1-2-3-1002".into(), pid: 7, image: Some(IMAGE.into()) };
-    assert_eq!(name(&other_user), None, "the pinned image of another account is nobody");
-    // Rules are matched in order, which is why the installer lists the channel first.
-    let reversed = parse(serde_json::json!([djinn, channel(IMAGE, status)])).unwrap();
-    assert_eq!(reversed.principal(&peer(Some(IMAGE))).map(|p| p.name), Some("djinn".into()));
-}
-
-#[test]
 fn the_principal_comes_from_the_os_peer_and_every_start_is_locked() {
     let (dir, _) = vault();
-    let mut h = Harness::new(config(dir.path(), "channel", "per-generation"));
+    let mut h = Harness::new(config(dir.path(), "native", "per-generation"));
     let hello = ClientMessage::Hello {
         version: custody_wire::VERSION,
         nonce: "n".into(),
@@ -293,7 +241,7 @@ fn the_principal_comes_from_the_os_peer_and_every_start_is_locked() {
 #[test]
 fn wrong_profile_and_adjacent_namespaces_are_refused() {
     let (dir, master) = vault();
-    let mut h = Harness::new(config(dir.path(), "channel", "none"));
+    let mut h = Harness::new(config(dir.path(), "native", "none"));
     let session = h.open(djinn());
     h.unlock(session);
     let other_profile = Operation::Release {
@@ -338,7 +286,7 @@ fn wrong_profile_and_adjacent_namespaces_are_refused() {
 #[test]
 fn released_keys_are_exactly_the_in_process_derivations_and_rebuild_as_retained_keys() {
     let (dir, master) = vault();
-    let mut h = Harness::new(config(dir.path(), "channel", "none"));
+    let mut h = Harness::new(config(dir.path(), "native", "none"));
     let session = h.open(djinn());
     h.unlock(session);
     let Outcome::Success { answer: Answer::Released { master_public_key, keys } } = h.outcome(session, release(&["mesh-author", "distillery-personal-mesh"])) else {
@@ -362,9 +310,8 @@ fn released_keys_are_exactly_the_in_process_derivations_and_rebuild_as_retained_
 #[test]
 fn a_delegation_is_signed_inside_custody_only_after_trusted_consent_bound_to_its_digest() {
     let (dir, master) = vault();
-    let mut h = Harness::new(config(dir.path(), "channel", "per-generation"));
+    let mut h = Harness::new(config(dir.path(), "native", "per-generation"));
     let session = h.open(djinn());
-    let helper = h.open(consent_helper());
     h.unlock(session);
     let statement = certificate(master, "mere.graphshell");
     let sign = Operation::Sign {
@@ -375,19 +322,16 @@ fn a_delegation_is_signed_inside_custody_only_after_trusted_consent_bound_to_its
     };
     let (id, effects) = h.request(session, sign);
     assert!(outcome_for(&effects, session, id).is_none(), "waits for consent");
-    let petition = petition_in(&effects, helper).expect("the consent channel is petitioned");
-    assert!(petition_in(&effects, session).is_none(), "the requester is never asked to approve itself");
+    let petition = prompt_in(&effects).expect("the consent mechanism is prompted");
     assert_eq!(petition.principal, "djinn");
     assert_eq!(petition.namespace, "delegation:mere.graphshell");
 
-    // Djinn cannot decide its own petition; bindings must match exactly.
-    let mine = h.core.handle(session, ClientMessage::Decide { request: id, digest: petition.digest.clone(), generation: petition.generation, accept: true }, h.now);
-    assert!(matches!(&mine.messages[..], [(_, ServerMessage::Decided { recorded: false, code: Some(c), .. })] if c == "not-consent-channel"));
+    // The decision's bindings must match the petition exactly.
     for (request, digest, generation) in [(id + 1, petition.digest.clone(), petition.generation), (id, "0".repeat(64), petition.generation), (id, petition.digest.clone(), petition.generation + 1)] {
-        let (recorded, _) = h.core.decide(Decider::Session(helper), request, &digest, generation, true, h.now);
+        let (recorded, _) = h.core.decide(Decider::Mechanism, request, &digest, generation, true, h.now);
         assert!(recorded.is_err());
     }
-    let (recorded, effects) = h.core.decide(Decider::Session(helper), id, &petition.digest, petition.generation, true, h.now);
+    let (recorded, effects) = h.core.decide(Decider::Mechanism, id, &petition.digest, petition.generation, true, h.now);
     recorded.unwrap();
     let Some(Outcome::Success { answer: Answer::Signature { signature, attestation: Some(attestation), .. } }) = outcome_for(&effects, session, id) else {
         panic!("no signature")
@@ -395,19 +339,18 @@ fn a_delegation_is_signed_inside_custody_only_after_trusted_consent_bound_to_its
     let signer = insigne::DerivedKeyAttestation::from_parts(attestation.master, attestation.derived, attestation.signature.0);
     let signed = SignedDelegationCertificate::from_parts(statement, signer, signature.to_vec());
     signed.check().expect("a valid delegation under the profile's scope key");
-    let (again, _) = h.core.decide(Decider::Session(helper), id, &petition.digest, petition.generation, true, h.now);
+    let (again, _) = h.core.decide(Decider::Mechanism, id, &petition.digest, petition.generation, true, h.now);
     assert!(again.is_err(), "one decision per petition");
 }
 
 #[test]
 fn per_generation_consent_lasts_until_the_next_lock() {
     let (dir, master) = vault();
-    let mut h = Harness::new(config(dir.path(), "channel", "per-generation"));
+    let mut h = Harness::new(config(dir.path(), "native", "per-generation"));
     let session = h.open(djinn());
-    let helper = h.open(consent_helper());
     h.unlock_apart();
     let (id, effects) = h.request(session, release(&["mesh-author"]));
-    let petition = petition_in(&effects, helper).unwrap();
+    let petition = prompt_in(&effects).unwrap();
     let statement = certificate(master, "mere.graphshell");
     let (separate, _) = h.request(session, Operation::Sign {
         profile: "work".into(),
@@ -417,26 +360,25 @@ fn per_generation_consent_lasts_until_the_next_lock() {
     });
     let (queued, effects) = h.request(session, release(&["distillery-personal-mesh"]));
     assert!(outcome_for(&effects, session, queued).is_none());
-    assert!(petition_in(&effects, helper).is_none());
-    let (_, effects) = h.core.decide(Decider::Session(helper), id, &petition.digest, petition.generation, true, h.now);
+    assert!(prompt_in(&effects).is_none());
+    let (_, effects) = h.core.decide(Decider::Mechanism, id, &petition.digest, petition.generation, true, h.now);
     assert!(matches!(outcome_for(&effects, session, id), Some(Outcome::Success { .. })));
     assert!(matches!(outcome_for(&effects, session, queued), Some(Outcome::Success { .. })));
     assert!(outcome_for(&effects, session, separate).is_none());
-    let separate_petition = petition_in(&effects, helper).expect("the per-operation signature still asks");
+    let separate_petition = prompt_in(&effects).expect("the per-operation signature still asks");
     assert_eq!(separate_petition.request, separate);
     assert!(matches!(h.outcome(session, release(&["distillery-personal-mesh"])), Outcome::Success { .. }), "same grant, same generation");
     assert!(matches!(h.outcome(session, Operation::Lock {}), Outcome::Success { .. }));
     h.unlock_apart();
     let (id, effects) = h.request(session, release(&["mesh-author"]));
-    assert!(outcome_for(&effects, session, id).is_none() && petition_in(&effects, helper).is_some(), "a new generation asks again");
+    assert!(outcome_for(&effects, session, id).is_none() && prompt_in(&effects).is_some(), "a new generation asks again");
 }
 
 #[test]
 fn a_lock_during_a_pending_operation_invalidates_it_and_reports_three_facts() {
     let (dir, master) = vault();
-    let mut h = Harness::new(config(dir.path(), "channel", "per-generation"));
+    let mut h = Harness::new(config(dir.path(), "native", "per-generation"));
     let session = h.open(djinn());
-    let helper = h.open(consent_helper());
     h.unlock(session);
     let statement = certificate(master, "mere.graphshell");
     let (id, effects) = h.request(session, Operation::Sign {
@@ -445,7 +387,7 @@ fn a_lock_during_a_pending_operation_invalidates_it_and_reports_three_facts() {
         salt: Bytes(delegation_signing_salt(&statement.scope)),
         message: Bytes(statement.signing_bytes()),
     });
-    let petition = petition_in(&effects, helper).unwrap();
+    let petition = prompt_in(&effects).unwrap();
     let before = h.core.generation();
     let (lock_id, effects) = h.request(session, Operation::Lock {});
     assert_eq!(code(&outcome_for(&effects, session, id).unwrap()), "invalidated");
@@ -458,15 +400,15 @@ fn a_lock_during_a_pending_operation_invalidates_it_and_reports_three_facts() {
         ServerMessage::Fact(f) => Some((*to, f.clone())),
         _ => None,
     }).collect();
-    assert!(facts.iter().any(|(to, f)| *to == helper && f.cause == FactCause::Lock && f.locked && f.generation == before + 1));
-    let (late, _) = h.core.decide(Decider::Session(helper), id, &petition.digest, petition.generation, true, h.now);
+    assert!(facts.iter().any(|(to, f)| *to == session && f.cause == FactCause::Lock && f.locked && f.generation == before + 1));
+    let (late, _) = h.core.decide(Decider::Mechanism, id, &petition.digest, petition.generation, true, h.now);
     assert!(late.is_err(), "a decision cannot revive an invalidated petition");
 }
 
 #[test]
 fn a_lock_whose_barrier_fails_is_degraded_but_memory_still_locks() {
     let (dir, _) = vault();
-    let mut h = Harness::new(config(dir.path(), "channel", "none"));
+    let mut h = Harness::new(config(dir.path(), "native", "none"));
     let session = h.open(djinn());
     h.unlock(session);
     std::fs::create_dir(dir.path().join(castellan::custody::PERSISTED_LOCK_FILE)).unwrap();
@@ -484,7 +426,7 @@ fn a_lock_whose_barrier_fails_is_degraded_but_memory_still_locks() {
 #[test]
 fn stale_instance_and_generation_are_refused() {
     let (dir, _) = vault();
-    let mut h = Harness::new(config(dir.path(), "channel", "none"));
+    let mut h = Harness::new(config(dir.path(), "native", "none"));
     let session = h.open(djinn());
     h.unlock(session);
     let old = h.core.generation();
@@ -501,7 +443,7 @@ fn stale_instance_and_generation_are_refused() {
 #[test]
 fn revocation_advances_the_generation_closes_sessions_and_refuses_readmission() {
     let (dir, _) = vault();
-    let mut h = Harness::new(config(dir.path(), "channel", "none"));
+    let mut h = Harness::new(config(dir.path(), "native", "none"));
     let session = h.open(djinn());
     let admin = h.open(admin());
     h.unlock(session);
@@ -518,26 +460,25 @@ fn revocation_advances_the_generation_closes_sessions_and_refuses_readmission() 
 #[test]
 fn petitions_expire_and_withdraw_with_their_session() {
     let (dir, _) = vault();
-    let mut h = Harness::new(config(dir.path(), "channel", "per-generation"));
+    let mut h = Harness::new(config(dir.path(), "native", "per-generation"));
     let session = h.open(djinn());
-    let helper = h.open(consent_helper());
     h.unlock_apart();
     let (id, effects) = h.request(session, release(&["mesh-author"]));
-    assert!(petition_in(&effects, helper).is_some());
+    assert!(prompt_in(&effects).is_some());
     let effects = h.core.tick(h.now + custody_wire::limits::CONSENT + Duration::from_secs(1));
     assert_eq!(code(&outcome_for(&effects, session, id).unwrap()), "consent-expired");
 
     let (_, effects) = h.request(session, release(&["mesh-author"]));
-    let petition = petition_in(&effects, helper).unwrap();
+    let petition = prompt_in(&effects).unwrap();
     h.core.close(session);
-    let (recorded, _) = h.core.decide(Decider::Session(helper), petition.request, &petition.digest, petition.generation, true, h.now);
+    let (recorded, _) = h.core.decide(Decider::Mechanism, petition.request, &petition.digest, petition.generation, true, h.now);
     assert!(recorded.is_err(), "a withdrawn petition cannot be approved");
 }
 
 #[test]
-fn without_a_consent_channel_petitions_are_refused_and_connections_are_bounded() {
+fn without_a_consent_mechanism_petitions_are_refused_and_connections_are_bounded() {
     let (dir, _) = vault();
-    let mut h = Harness::new(config(dir.path(), "channel", "per-generation"));
+    let mut h = Harness::new(config(dir.path(), "deny", "per-generation"));
     let session = h.open(djinn());
     h.unlock_apart();
     assert_eq!(code(&h.outcome(session, release(&["mesh-author"]))), "consent-unavailable");

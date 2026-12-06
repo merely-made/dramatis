@@ -72,7 +72,7 @@ fn custodian(
     assert_eq!(owner.persona_id(), persona);
     castellan::custody::wallet::ensure_wallet_state(&served.wallet, owner, "fixture").unwrap();
     let remote =
-        RemoteHost::connect(InstalledCustodian::from_path(&served.client_file, false).unwrap())
+        RemoteHost::connect(InstalledCustodian::from_path(&served.client_file).unwrap())
             .unwrap();
     if unlock {
         remote

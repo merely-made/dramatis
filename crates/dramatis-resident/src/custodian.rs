@@ -4,16 +4,15 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! Djinn as a client of the independently launched custodian (custody
-//! isolation plan, §5.6 and H1).
+//! Djinn as a client of the custodian, a process under the owner's own
+//! account (custody D11).
 //!
-//! The custodian is found through an installed client file that the desktop
-//! user cannot write: on Unix it and its directory must be root-owned and
-//! not group- or world-writable, so a same-user process cannot point Djinn
-//! at an impostor. The file names the endpoint and the OS identity the
-//! custodian must present; the client checks that identity before its
-//! hello. Every answer is typed. A lost or refusing custodian is reported
-//! as such and never replaced by an in-process key: identity stays pending.
+//! The custodian is found through the client file in the owner's profile
+//! (`custody_wire::place`). The file names the endpoint and the OS identity
+//! the custodian must present, which is the owner's own account; the client
+//! checks that identity before its hello. Every answer is typed. A lost or
+//! refusing custodian is reported as such and never replaced by an
+//! in-process key: identity stays pending.
 //!
 //! [`crate::custody_host::remote::RemoteHost`] is the client built on it;
 //! every vault use in Djinn goes through that host (H2).
@@ -35,28 +34,17 @@ pub struct InstalledCustodian {
 
 static FIXTURE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
-/// Where the installed client file lives for this user.
+/// Where the client file lives for this user: in their own profile.
 pub fn installed_path() -> PathBuf {
-    #[cfg(target_os = "linux")]
-    return PathBuf::from(format!("/etc/djinn-custodian/clients/{}.json", custody_wire::peer::effective_uid()));
-    #[cfg(target_os = "macos")]
-    return PathBuf::from(format!(
-        "/Library/Application Support/Merely/djinn-custodian/clients/{}.json",
-        custody_wire::peer::effective_uid()
-    ));
-    #[cfg(windows)]
-    return PathBuf::from(r"C:\ProgramData\djinn-custodian\client.json");
-    #[allow(unreachable_code)]
-    PathBuf::new()
+    custody_wire::place::root().map(|root| custody_wire::place::client_file(&root)).unwrap_or_default()
 }
 
 impl InstalledCustodian {
-    /// The installed client file, if this device has a custodian. A file
-    /// the desktop user could have written is refused, not ignored. A
-    /// harness build may name its own fixture file instead (`--custodian`).
+    /// The client file, if this user has a custodian. A harness build may
+    /// name its own fixture file instead (`--custodian`).
     pub fn load() -> Result<Option<Self>, String> {
         if let Some(fixture) = FIXTURE.get() {
-            return Self::from_path(fixture, false).map(Some);
+            return Self::from_path(fixture).map(Some);
         }
         // A harness build reaches only the custodian it was handed, never
         // the device's own.
@@ -64,10 +52,10 @@ impl InstalledCustodian {
             return Ok(None);
         }
         let path = installed_path();
-        if !path.exists() {
+        if !path.is_file() {
             return Ok(None);
         }
-        Self::from_path(&path, true).map(Some)
+        Self::from_path(&path).map(Some)
     }
 
     /// Use a fixture client file in place of the installed one. Only builds
@@ -77,29 +65,12 @@ impl InstalledCustodian {
         let _ = FIXTURE.set(path);
     }
 
-    /// Read a client file. `protected` requires root ownership on Unix.
-    pub fn from_path(path: &Path, protected: bool) -> Result<Self, String> {
-        #[cfg(unix)]
-        if protected {
-            use std::os::unix::fs::MetadataExt;
-            for checked in [Some(path), path.parent()].into_iter().flatten() {
-                let meta = std::fs::metadata(checked).map_err(|e| format!("{}: {e}", checked.display()))?;
-                if meta.uid() != 0 || meta.mode() & 0o022 != 0 {
-                    return Err(format!(
-                        "{} must be root-owned and not group- or world-writable",
-                        checked.display()
-                    ));
-                }
-            }
-        }
-        let _ = protected;
+    /// Read a client file. A form an earlier build wrote is refused by name.
+    pub fn from_path(path: &Path) -> Result<Self, String> {
         let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         if value.get("agent").is_some() {
-            return Err(format!(
-                "{} is in an old form this build does not read (it names an SSH agent endpoint); it is left as it is",
-                path.display()
-            ));
+            return Err(custody_wire::place::old_form(path, "it names an SSH agent endpoint"));
         }
         serde_json::from_value(value).map_err(|e| format!("{}: {e}", path.display()))
     }

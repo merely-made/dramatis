@@ -1,13 +1,8 @@
 # Djinn custodian
 
-Status: H2 implemented. The custodian holds Castellan's resident host, the wallet, the credential catalog and the SSH agent, and a production Djinn reaches all of them through it: Djinn links no castellan, opens no vault and opens no wallet file. An existing wallet and catalog move into the custodian's state directory with `adopt --data-from`. The H1 and H2 tests pass on macOS. Linux and Windows builds type-check; their qualification steps below are still to run on those hosts. Everything Windows-specific (the consent helper, the OS-vault adoption and the agent pipe) is type-checked only: the Windows steps below, on o-pc, are its qualification. Production enablement waits on those runs and on the gaps in the [plan](../../design_docs/2026-10-28_custody_plan.md).
+Status: H2 implemented, and since D14 H1 the custodian runs under the owner's account with no service manager. A production Djinn reaches the custodian and nothing else: Djinn links no castellan, opens no vault and opens no wallet file. An existing wallet moves into the custodian's state directory with `adopt --data-from`. The Linux and Windows builds type-check and run their library tests; the qualification steps below are still to run on those hosts. The in-process Windows Hello prompt and the OS-vault adoption are type-checked only. Production enablement waits on those runs and on the gaps in the [plan](../../design_docs/2026-10-28_custody_plan.md).
 
-**2026-12-04.** The custodian is to run under the owner's account, started by Djinn on demand (custody
-plan, D11), and Dramatis has no update system or account of its own: established tools used as
-intended (D13). The push route and the Linux and Windows installers are deleted. The Rust here
-still has the separate-account shape on Linux and Windows (systemd sockets, an SCM service, a
-client file the owner cannot write); the owner-account custodian (H0) is not built. macOS already
-installs into the owner's login.
+**2026-12-05 (custody D11, D20; D14 H1).** The custodian is a process under the owner's account, started by Djinn on demand and detached, so it outlives the resident. It binds its own endpoint, named by the owner's client file, under the owner's profile (`custody_wire::place`): nothing is registered with a service manager and nothing needs elevation. The Windows service and event-log code, the Linux systemd socket activation, the macOS launchd listener and the consent helper are gone. The custodian asks the owner itself (polkit, Windows Hello or macOS LocalAuthentication) and refuses a root signature where it has no desktop. Dramatis has no update system or account of its own: established tools used as intended (D13).
 
 `djinn-custodian` is the independently launched process that opens Djinn's Castellan vault (custody isolation plan, §5). Only this process does the following:
 - unlocks the vault and locks it;
@@ -25,7 +20,7 @@ Djinn and every other client go through [`custody-wire`](../custody-wire) over a
   - the peer principal comes from the OS connection: `SO_PEERCRED`, `getpeereid`, the macOS audit-token code signature, or the named-pipe token SID; a hello carries only a version and a nonce;
   - a session opens with the server instance, lock generation, granted scopes and limits;
   - each operation is typed and names its request id and expected generation;
-  - consent decisions are accepted only from the trusted channel, for one digest, request and generation;
+  - consent decisions are made by the custodian's own prompt, for one digest, request and generation;
   - outcomes are typed, and a lost connection is `Unknown`;
   - lock and revocation are monotonic facts.
 
@@ -37,8 +32,7 @@ Djinn and every other client go through [`custody-wire`](../custody-wire) over a
   - retained payloads;
   - the credential catalog.
 - [`policy`](src/policy.rs): installed, deny-by-default, per-principal grants for profile, operation, namespace and consent.
-  - A principal matched only by the desktop user's uid or SID cannot sign or release unattended, or act as the consent channel, outside declared development mode.
-    The one exception is Windows' `windows-image` matcher, which pins the consent helper to the installed executable and allows it a status grant only.
+  - A principal matched only by the desktop user's uid or SID cannot sign or release unattended outside declared development mode.
   - The `djinn-door` rule names exactly the open profile's two door keys, so every other `mere.graphshell` delegation key stays sign-only.
   - Djinn's installed grants are one template, [`packaging/djinn-grants.json.in`](packaging/djinn-grants.json.in), with the consent filled in per OS.
 - [`host`](src/host.rs): Djinn's real passphrase vault behind Castellan's `PersonaeHost`.
@@ -47,7 +41,8 @@ Djinn and every other client go through [`custody-wire`](../custody-wire) over a
   - Nothing mints a profile, and an OS-sealed (DPAPI) vault must be migrated first (`adopt`, below).
 - [`wallet`](src/wallet.rs): the wallet's acts and its public records, moved from Djinn unchanged in effect. The epoch derivation is pinned by a test against the epoch read directly. [`wallet::adopt`](src/wallet/adopt.rs) lists the wallet's files and carries them into a data root: same relative paths, same bytes, proved to open to the same wallet before the source copies go.
 - [`agent`](src/agent.rs) (Unix) and [`agent_pipe`](src/agent_pipe.rs) (Windows): the SSH agent. Its socket or pipe admits only the owner (uid, or the client process's token SID), and only once the vault has opened. Per-use approvals become consent petitions.
-- [`helper`](src/helper.rs), [`platform::hello`](src/platform/hello.rs) (Windows) and [`platform::macos::consent`](src/platform/macos/consent.rs): the consent channel. `djinn-custodian consent` runs in the owner's session and puts each petition to the owner through Windows Hello, or on macOS through LocalAuthentication; see the platform rows below.
+- [`consent`](src/consent.rs), [`platform::hello`](src/platform/hello.rs) (Windows) and [`platform::macos::consent`](src/platform/macos/consent.rs): the prompts the custodian runs in its own session, as polkit `auth_self` on Linux, Windows Hello and macOS LocalAuthentication (`"consent": "native"`). A custodian with no desktop refuses.
+- [`client_file`](src/client_file.rs) and [`setup`](src/setup.rs): the owner's client file and configuration, and `djinn-custodian setup`, which writes them under `custody_wire::place`. A file in an old form (a service install's) is refused by name and left as it is.
 - [`platform::macos::envelope`](src/platform/macos/envelope.rs) with Castellan's `AutoUnlockRootProvider`: the macOS data-protection Keychain envelope. The wallet's identity seed (and with it the records sealed under it) is sealed under a 32-byte root kept in a Keychain item, not a file; a missing item, entitlement or backend leaves the wallet locked and never mints a replacement.
 - [`adoption`](src/adoption.rs): copies the profiles of Djinn's OS-rooted Windows vault into the custodian's passphrase vault.
 - [`core`](src/core.rs): the state machine without I/O, driven by [`driver`](src/driver.rs) over any listener. Lock, unlock and revocation each advance one generation, cancel pending petitions and broadcast a fact. A lock reports separately whether memory locked, the drain finished and the barrier persisted.
@@ -60,15 +55,17 @@ The `synthetic` module is the 2026-10-22 core behind the signed macOS receiving 
 ## Running
 
 ```sh
-djinn-custodian --config /etc/djinn-custodian/USER.json            # listeners from systemd/launchd
-djinn-custodian init  --config PATH                                 # new vault; passphrase twice on stdin
-djinn-custodian adopt --config PATH --from DJINN-VAULT-DIR          # copy and reopen to the same identity
-djinn-custodian adopt --config PATH --data-from DJINN-DATA-ROOT [--passphrase stdin]  # carry the wallet and catalog, then remove the copies there
-djinn-custodian wallet-files --data-root DIR                        # the wallet's and catalog's files, NUL-separated
-djinn-custodian envelope-check --config PATH                        # macOS: the Keychain envelope's round trip
-djinn-custodian consent --client PATH                               # Windows and macOS: the consent helper
-djinn-custodian wallet-root --config PATH --action ACTION           # the wallet's padlock (below)
+djinn-custodian [--config PATH]                                     # serve the endpoint the client file names
+djinn-custodian setup                                               # write the owner's configuration and client file (Linux, Windows)
+djinn-custodian init  [--config PATH]                               # new vault; passphrase twice on stdin
+djinn-custodian adopt [--config PATH] --from DJINN-VAULT-DIR        # copy and reopen to the same identity
+djinn-custodian adopt [--config PATH] --data-from DJINN-DATA-ROOT [--passphrase stdin]  # carry the wallet, then remove the copies there
+djinn-custodian wallet-files --data-root DIR                        # the wallet's files, NUL-separated
+djinn-custodian envelope-check [--config PATH]                      # macOS: the Keychain envelope's round trip
+djinn-custodian wallet-root [--config PATH] --action ACTION         # the wallet's padlock (below)
 ```
+
+Without `--config` the owner's configuration is read from `custody_wire::place::config_file`. The root is `%LOCALAPPDATA%/Merely/djinn-custodian` on Windows, `~/Library/Application Support/Merely/djinn-custodian` on macOS and `$XDG_STATE_HOME/djinn-custodian` (else `~/.local/state/djinn-custodian`) on Linux; `DJINN_CUSTODIAN_HOME` names another root.
 
 ### The wallet's padlock
 
@@ -89,30 +86,29 @@ djinn-custodian wallet-root --config PATH --action remove --kid KID
 - **macOS.** The same, with the KEK of the OS slot held as an item of the custodian's Keychain envelope; run in the owner's login session from the installed bundle, as for `envelope-check`.
 - **Adopting a wallet with raw legacy secrets** (a seed Djinn kept as 32 raw bytes, from before custody D5): `adopt --data-from` seals them on the way, under the OS store or the envelope where there is one. Where there is none (Linux), it needs `--passphrase stdin`: a new padlock passphrase, typed twice, after any vault passphrase. It makes the custodian's padlock with that passphrase slot, seals each raw secret and reads it back, and only then removes Djinn's copies. Without the flag it refuses before copying anything. The wallet is never left adopted but unusable; a run killed part-way is finished or started again by running it again.
 - **Raw secrets already in the custodian** (an adoption by an older custodian, or a wallet copied by hand): `wallet-root --action create`, then `--action seal-legacy --with passphrase` (or `--with os` where there is an OS store).
-- **Linux.** No OS slot is wired: the custodian runs as a system service with no session bus. `--action create` makes a passphrase-only padlock, which `wallet-root` actions open. The serving custodian has no wire operation yet to unlock the wallet with a passphrase (a custody-wire change, not built), so on Linux the served wallet stays locked, as it did before the padlock.
+- **Linux.** No OS slot is wired. `--action create` makes a passphrase-only padlock, which `wallet-root` actions open. The serving custodian has no wire operation yet to unlock the wallet with a passphrase (a custody-wire change, not built), so on Linux the served wallet stays locked, as it did before the padlock.
 - The padlock's passphrase is the padlock's, not the vault's: `init` and `adopt` set the vault's, and nothing tries one against the other. Step two of custody D9 joins them.
 - Removing a slot is not revocation: a copy of the padlock file taken before still opens with it.
 
-`adopt` takes either kind of Djinn vault. A passphrase vault (`vault.json`) is copied as it is and keeps its passphrase on stdin. A Windows OS-rooted vault (`auto-unlock-root.json`, no `vault.json`) can be opened only by its owner's own logon, so `adopt` runs as the owner from an elevated prompt with the service stopped, refuses when the current user's SID is not `owner.windows_sid`, reads a new passphrase twice from stdin and writes every profile into a new passphrase vault, with the roster choice. It then proves the copy opens to the same profile and master public key. If Djinn left its persisted lock, unlock Djinn once first.
+`adopt` takes either kind of Djinn vault. A passphrase vault (`vault.json`) is copied as it is and keeps its passphrase on stdin. A Windows OS-rooted vault (`auto-unlock-root.json`, no `vault.json`) can be opened only by its owner's own logon, so `adopt` runs as the owner, with the custodian stopped, refuses when the current user's SID is not `owner.windows_sid`, reads a new passphrase twice from stdin and writes every profile into a new passphrase vault, with the roster choice. It then proves the copy opens to the same profile and master public key. If Djinn left its persisted lock, unlock Djinn once first.
 
-`--socket PATH` binds the custody socket directly, plus `vault.agent_endpoint` when configured. It is refused outside development mode. Installer: [macOS](install-macos.sh). The Linux and Windows installers, which made a separate account, are deleted (custody D13). Djinn finds an installed custodian through a client file the desktop user cannot write (`djinn::custodian::installed_path`); the file also names the agent socket for Djinn's status. A Djinn harness build (`passphrase-fd`) never reads the installed file. It reaches only a custodian named with `--custodian FILE`.
+`--socket PATH` binds a Unix socket other than the client file's endpoint. Installer: [macOS](install-macos.sh), run as the owner. The Linux and Windows installers, which made a separate account, are deleted (custody D13); on those hosts `djinn-custodian setup` writes the owner's files. Djinn finds the custodian through the client file in the owner's profile (`dramatis_resident::custodian::installed_path`); it names the endpoint and the owner's own account as the server the client expects. A Djinn harness build (`passphrase-fd`) never reads that file. It reaches only a custodian named with `--custodian FILE`.
+
+A start with no native box and no terminal to unlock with waits with identity pending: the resident gets the locked host. The owner unlocks with Djinn's own unlock command, which speaks `Operation::Unlock` to the custodian and so is the same principal as the resident. The custodian has no unlock command of its own.
 
 ## Platform recipes and qualification
 
-The Linux and Windows rows describe the separate-account launch the code still has. It is
-withdrawn (custody D11) and its installers are deleted, so their recipes are removed; what was
-qualified under them is in the custody and fleet rollout plans. The macOS recipe stands, less
-its updater steps.
+The custodian is the owner's own process on every OS. Its qualification on Linux and Windows is still to run on those hosts.
 
 | OS | Launch and identity | Confinement before input | Verified here | Still to run on that host |
 | --- | --- | --- | --- | --- |
-| Linux | systemd system service `djinn-custodian@USER` under account `djinn-custodian-USER`. It is socket-activated: pid 1 owns the 0600 sockets `custody` and `agent` (`djinn-custodian-agent@USER.socket`), so clients expect uid 0. State lives in `/var/lib/djinn-custodian/USER`. | `no_new_privs`, not dumpable, `RLIMIT_CORE` 0, Landlock and a seccomp allowlist. Landlock ABI 6 is required in protected mode: state read-write, config read-only, no exec, no TCP, abstract sockets and signals scoped. polkit `auth_self` consent runs from a helper forked before confinement. The agent's runtime starts after confinement. | `x86_64-unknown-linux-gnu` type-check of the crate and its tests (`ring`'s C under a stub compiler; nothing linked) | Linux steps 1–8 below |
-| macOS | launchd agent adopting its launchd sockets `custody` and `agent`, from a signed bundle (`djinn-custodian.app`). Both ends of the custody socket identify each other by team and identifier through the socket's audit token. Consent is a second launchd agent, the same program signed as `com.merely.djinn.custodian.consent`, admitted as the channel by that signature. | Deny-attach and no core files. Protected mode refuses to run without a valid hardened-runtime signature lacking `get-task-allow`, and without the data-protection Keychain envelope (the wallet's sealing root is a Keychain item under the bundle's access group, opened only from the root-owned installation). | Process, socket and H2 tests; the unsigned negative control for signed peers; the signed-helper channel over real sockets with signature-shaped peers; the envelope's seal, refusal and downgrade controls with an in-memory root provider | Signed install and receiving run (macOS steps); the native Keychain item and LocalAuthentication prompt on a signed host |
-| Windows | SCM service under `NT SERVICE\djinn-custodian` on pipe `\\.\pipe\djinn-custodian-<owner SID>`. The pipe's protected DACL admits only the owner, and the client requires the service SID as the pipe server. The SSH agent has its own pipe, `\\.\pipe\djinn-custodian-<owner SID>-agent` (or `vault.agent_endpoint`), with the same DACL; a connection is admitted only from the owner's token and once the vault has opened. Consent comes from a helper (`djinn-custodian consent`) that the installer registers to run as the owner at logon. The policy matches it by the installed executable's path (`windows-image`) and lets it decide petitions and nothing else. It asks the owner through Windows Hello, and any unavailability, cancel or error is a refusal. | Extension points, dynamic code, and remote or low-label image loads disabled (the service only; the helper is not confined) | `x86_64-pc-windows-gnu` type-check of the crate and its tests (as for Linux). The policy, helper loop, reconnect and adoption copy run on macOS against Windows-shaped peers. | Windows steps below (o-pc) |
+| Linux | A process of the owner, started by Djinn. It binds its own 0600 socket under `$XDG_STATE_HOME/djinn-custodian`, and clients expect the owner's uid. | `no_new_privs`, not dumpable, `RLIMIT_CORE` 0, Landlock and a seccomp allowlist. Landlock ABI 6 is required in protected mode: state read-write, config read-only, no exec, no TCP, abstract sockets and signals scoped. polkit `auth_self` consent runs from a helper forked before confinement; with no polkit agent in the session it refuses. | `x86_64-unknown-linux-gnu` type-check of the crate and its tests | Linux steps (confinement, polkit prompt, a start from an SSH login) |
+| macOS | A process of the owner, started by Djinn from the signed bundle (`djinn-custodian.app`), or at login by an optional user LaunchAgent. It binds its own 0600 socket under `~/Library/Application Support/Merely/djinn-custodian`. Both ends of the custody socket identify each other by team and identifier through the socket's audit token. | Deny-attach and no core files. Protected mode refuses to run without a valid hardened-runtime signature lacking `get-task-allow`, and without the data-protection Keychain envelope (the wallet's sealing root is a Keychain item under the bundle's access group). Consent is the custodian's own LocalAuthentication prompt. | Process, socket and H2 tests; the unsigned negative control for signed peers; the envelope's seal, refusal and downgrade controls with an in-memory root provider | Signed install and receiving run (macOS steps); the native Keychain item and LocalAuthentication prompt on a signed host |
+| Windows | A process of the owner, started by Djinn, serving the pipe named `djinn-custodian-<owner SID>` under the pipe namespace. The pipe's protected DACL admits only the owner, and the client requires the owner's SID as the pipe server. Consent is the custodian's own Windows Hello prompt, made in the owner's desktop session; with no visible window station (a start from an SSH logon) it refuses. | Extension points, dynamic code, and remote or low-label image loads disabled. Whether Windows Hello's prompt runs under those policies is for the Windows run to show. | `x86_64-pc-windows-gnu` type-check of the crate and its tests. The policy and adoption copy run on macOS against Windows-shaped peers. | Windows steps below (o-pc) |
 
 **macOS** (install into the vault owner's existing login):
-1. Obtain the signed release from the publisher. To produce a release, the publisher runs `build-macos.sh IDENTITY TEAM PROFILE OUT-DIR` on its signing host. The script builds `djinn-custodian.app` with identifier `com.merely.djinn.custodian`, hardened runtime, the `TEAM.com.merely.djinn.custodian` Keychain access group and a matching Developer ID profile. It also builds the consent helper as `com.merely.djinn.custodian.consent` without entitlements. The publisher signs Djinn as `com.merely.djinn`.
-2. From the vault owner's login, run `sudo ./install-macos.sh USER SIGNED-APP SIGNED-HELPER TEAM DJINN_TEAM SERVER_CERT_SHA1 DJINN_CERT_SHA1`, with `USER` set to that login. The installer verifies the signatures, hardened runtime, entitlement and absence of `get-task-allow`. It installs root-owned files, the consent channel, Djinn's grants and the two launchd agents. It leaves vault data in place.
+1. Obtain the signed release from the publisher. To produce a release, the publisher runs `build-macos.sh IDENTITY TEAM PROFILE OUT-DIR` on its signing host. The script builds `djinn-custodian.app` with identifier `com.merely.djinn.custodian`, hardened runtime, the `TEAM.com.merely.djinn.custodian` Keychain access group and a matching Developer ID profile. The publisher signs Djinn as `com.merely.djinn`.
+2. From the vault owner's login, run `./install-macos.sh SIGNED-APP TEAM DJINN_TEAM SERVER_CERT_SHA1 DJINN_CERT_SHA1`, with no `sudo`. The installer verifies the signatures, hardened runtime, entitlement and absence of `get-task-allow`. It writes the bundle, the owner's configuration and client file, Djinn's grants and an optional user LaunchAgent (not loaded) under the owner's `~/Library`. It leaves existing files and vault data in place.
 
 The custodian's signed principals and the client file's server expectation carry
 `certificate_sha1` alongside the team and identifier. The native transport observes
@@ -130,17 +126,17 @@ applications through provisioned access groups. A developer team's ability to
 issue another profile for that group is not removed by a socket certificate
 pin. Treat profile issuance as a separate signing authority when assessing H1.
 
-When migrating an existing installation, replace the custodian, consent helper,
-resident, client file and custodian policy together. Older clients reject the
-new field, and the new protected custodian rejects an unpinned policy. Preserve
-the vault and credential data, and retain a rollback of the prior cohort and
-policies until native consent and SSH identity continuity pass.
+An installation made by an earlier build (root-owned files under `/Library`, a
+second consent agent, a client file with an `agent` field, a configuration with
+`"consent": "channel"`) is not read: this build refuses each by name and leaves
+it as it is. Run the installer for the new shape and `adopt` the vault, and keep
+the prior installation until native consent passes.
 
-3. In USER's own login session first run `djinn-custodian envelope-check --config ...` from the installed bundle: it stores, reads back and removes a throwaway Keychain item under the custodian's group, so a missing provisioning profile or entitlement shows here and not at the first wallet. Then run the printed `init` or `adopt --from VAULT-DIR --data-from DJINN-DATA-ROOT`. The custodian opens the Keychain only from the root-owned installation, so the binary run from anywhere else, or with another configuration, never touches the item. Adopting a legacy wallet seals its raw identity seed under the envelope before Djinn's copy is removed.
+3. In USER's own login session first run `djinn-custodian envelope-check --config ...` from the installed bundle: it stores, reads back and removes a throwaway Keychain item under the custodian's group, so a missing provisioning profile or entitlement shows here and not at the first wallet. Then run the printed `init` or `adopt --from VAULT-DIR --data-from DJINN-DATA-ROOT`. The Keychain item is opened only by the signed bundle with its access group, so the binary run from anywhere else never touches the item. Adopting a legacy wallet seals its raw identity seed under the envelope before Djinn's copy is removed.
 4. Check there that a production `djinn` reaches the custodian, that other principals are denied, that a killed custodian leaves the identity pending, and that `djinn` does not link castellan (the removed Linux recipe's steps 3, 4, 6 and 7, in history). An unsigned or differently signed peer must be refused at both ends. Also check, as USER: the unsigned or ad hoc copy of the binary gets no Keychain item (`OSStatus -34018` or `-25300`), `security find-generic-password` finds no item under the custodian's group, and the identity seed file is no longer 32 raw bytes.
-5. Consent: after an unlock, use a grant. The system's own authentication dialog (Touch ID or the account password) must name the principal and the operation. Approving once per generation must succeed; cancel and a timeout must refuse; with `djinn-custodian-consent` stopped, a petition must wait and then refuse, and the agent must come back after logout and login. A copy of the helper signed with another identifier must not be admitted as the channel.
+5. Consent: after an unlock, use a grant. The system's own authentication dialog (Touch ID or the account password) must name the principal and the operation. Approving once per generation must succeed; cancel and a timeout must refuse; a custodian started with no GUI login must refuse.
 
-The consent channel is LocalAuthentication's `deviceOwnerAuthentication`, the macOS counterpart of polkit's `auth_self` and Windows Hello: the OS validates presence and a message box is never consent. The helper is a code-signed principal, not "some process of the user": another process of the owner can run the installed helper but cannot answer for it. What it shares with Windows is the same-user posture of its dialog host, which the receiving run must record.
+The consent prompt is LocalAuthentication's `deviceOwnerAuthentication`, the macOS counterpart of polkit's `auth_self` and Windows Hello: the OS validates presence and a message box is never consent. It runs in the custodian's own process, so no other process of the owner stands between the dialog and the decision.
 
 ## Negative controls and H2 tests (CI, no GUI)
 
@@ -151,7 +147,7 @@ The controls are in these files:
 
 They cover:
 - a wrong profile, an adjacent namespace, a mislabelled audience and an arbitrary-bytes signing oracle, each refused;
-- forged approval fields, self-approval and petitions with the wrong digest, request or generation, each refused;
+- a decision with the wrong digest, request or generation is refused, and one petition takes one decision;
 - a lock during a pending petition invalidates it, and a barrier failure degrades the lock without unlocking;
 - a stale instance or generation is refused, and revocation closes sessions and refuses readmission;
 - the handshake deadline, connection budgets and consent expiry;
@@ -160,18 +156,12 @@ They cover:
 - an adopted wallet is byte for byte the original: the seed's public key, the epoch derivations (public-only, bound and unbound), the persona index and the roster are identical across a cold reopen, the custodian's files are `0600` in `0700` directories, and nothing of the wallet or catalog stays in Djinn's root, though Djinn's own files do;
 - an adoption that cannot proceed changes nothing: no wallet, an occupied custodian root, an overlap, a symlink, a copy that cannot be made, and a source file that changed after it was carried;
 - the wallet's public records are disclosed over the wire while locked and only to a `snapshot` grant, with no seed or secret file in the answer, and a custodian process serves them from an adopted wallet;
-- a protected custodian refuses a self-bound socket;
+- the custodian with no flags binds the endpoint the owner's client file names, `setup` writes the owner's files once and keeps them, and a service-era configuration is refused by name;
 - Djinn never falls back to a vault of its own when the custodian is locked or gone;
 - each H2 operation answers from the vault or wallet opened directly, and is refused without its grant or while locked;
 - the epoch derivation is the one Djinn made;
 - the door rule releases exactly the open profile's door keys, and Djinn's own door function agrees with it;
-- per-use SSH signing is petitioned to the consent channel, and a denial reaches the waiting client at once;
-- a `windows-image` consent channel is validated (absolute path, status grant only, never the account alone) and matched ahead of the account's own rule, and another image of the same user is an ordinary requester ([`src/tests.rs`](src/tests.rs));
-- the Windows helper, over real sockets with Windows-shaped peers ([`src/helper/tests.rs`](src/helper/tests.rs)):
-  - it is petitioned for each release, and neither the requester nor another image of the same user can decide it;
-  - an approval releases, a refusal is final, and consent lasts a generation;
-  - a session not admitted as the channel is not served, and a lost custodian ends the loop;
-  - it connects again until admitted and reports a failure streak once;
+- a start with no box and no terminal returns the locked host inside the non-interactive limit, and an unlock from another process opens it ([`dramatis-resident/tests/locked_start.rs`](../dramatis-resident/tests/locked_start.rs));
 - a sealed-record vault round-trips into a passphrase vault with its slots and roster choice, and an existing vault is never replaced ([`src/adoption.rs`](src/adoption.rs));
 - Djinn's lock holders forget their keys on a custodian lock and re-derive through it on unlock;
 - quarantine review and CXF import go through the custodian's catalog behind Djinn's native consent.

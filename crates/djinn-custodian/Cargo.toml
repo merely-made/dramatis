@@ -47,13 +47,11 @@ libc = "0.2"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Security",
-    "Win32_System_Console",
-    "Win32_System_EventLog",
     "Win32_System_Pipes",
-    "Win32_System_Services",
+    "Win32_System_StationsAndDesktops",
     "Win32_System_Threading",
 ] }
-# The consent helper's Windows Hello prompt (`src/platform/hello.rs`).
+# The custodian's own Windows Hello prompt (`src/platform/hello.rs`).
 windows = { version = "0.62", features = [
     "Security_Credentials_UI",
     "Win32_Foundation",
@@ -63,7 +61,7 @@ windows = { version = "0.62", features = [
 windows-future = "0.3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-# The signed custodian's native pieces: the consent helper's presence check
+# The signed custodian's native pieces: its presence check
 # (LocalAuthentication) and the data-protection Keychain envelope.
 block2 = "0.6"
 objc2 = "0.6"

@@ -4,19 +4,17 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! macOS: a launchd-managed agent (`packaging/macos`) whose socket launchd
-//! creates at 0600 and hands over by name, with `getpeereid` principals.
-//! The process refuses debugger attachment and core files before input.
-//! Protected mode also requires the running code to be validly signed with
-//! the hardened runtime and without `get-task-allow`, which is what keeps
-//! another same-user process out of its memory, and with the data-protection
-//! Keychain envelope ([`envelope`]). Consent is the signed helper's
-//! LocalAuthentication prompt ([`consent`]), the same channel contract as
-//! Windows Hello. `testing/macos-castellan-custodian-h1` keeps the synthetic
-//! fixture's earlier evidence.
-
-use std::os::fd::FromRawFd;
-use std::os::unix::net::UnixListener;
+//! macOS: a process under the owner's account, started by Djinn from the
+//! signed bundle (custody D11), binding its own 0600 socket under the owner's
+//! profile. Both ends of the custody socket identify each other by team and
+//! identifier through the socket's audit token. The process refuses debugger
+//! attachment and core files before input. Protected mode also requires the
+//! running code to be validly signed with the hardened runtime and without
+//! `get-task-allow`, which is what keeps another same-user process out of its
+//! memory, and with the data-protection Keychain envelope ([`envelope`]).
+//! Consent is its own LocalAuthentication prompt ([`consent`]), as Windows
+//! Hello and polkit are on the other platforms. `testing/macos-castellan-custodian-h1`
+//! keeps the synthetic fixture's earlier evidence.
 
 use super::{Applied, Confinement};
 
@@ -28,7 +26,6 @@ pub use consent::Presence;
 unsafe extern "C" {
     fn ptrace(request: libc::c_int, pid: libc::pid_t, addr: *mut libc::c_char, data: libc::c_int) -> libc::c_int;
     fn csops(pid: libc::pid_t, ops: libc::c_uint, useraddr: *mut libc::c_void, usersize: libc::size_t) -> libc::c_int;
-    fn launch_activate_socket(name: *const libc::c_char, fds: *mut *mut libc::c_int, count: *mut libc::size_t) -> libc::c_int;
 }
 
 const PT_DENY_ATTACH: libc::c_int = 31;
@@ -70,30 +67,4 @@ pub fn confine(plan: &Confinement) -> Result<Applied, String> {
         applied.notes.push("no Keychain envelope; development only".into());
     }
     Ok(applied)
-}
-
-/// The listener launchd created for the plist's `Sockets` entry `name`.
-pub fn launchd_listener(name: &str) -> std::io::Result<Option<UnixListener>> {
-    let name = std::ffi::CString::new(name).map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
-    let mut fds: *mut libc::c_int = std::ptr::null_mut();
-    let mut count: libc::size_t = 0;
-    // SAFETY: valid out-pointers; the array is freed below.
-    let rc = unsafe { launch_activate_socket(name.as_ptr(), &mut fds, &mut count) };
-    if rc == libc::ENOENT || rc == libc::ESRCH {
-        return Ok(None);
-    }
-    if rc != 0 {
-        return Err(std::io::Error::from_raw_os_error(rc));
-    }
-    // SAFETY: launchd returned `count` descriptors in a malloc'd array.
-    let listener = unsafe {
-        let all = std::slice::from_raw_parts(fds, count);
-        let first = all.first().copied();
-        for extra in all.iter().skip(1) {
-            libc::close(*extra);
-        }
-        libc::free(fds.cast());
-        first.map(|fd| UnixListener::from_raw_fd(fd))
-    };
-    Ok(listener)
 }

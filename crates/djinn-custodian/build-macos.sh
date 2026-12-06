@@ -21,18 +21,15 @@
 # TEAM-ID.com.merely.djinn.custodian that authorizes the keychain-access-groups
 # entitlement (created in the Apple developer portal). OUT-DIR must not exist.
 # Produces OUT-DIR/djinn-custodian.app (the custodian, with its entitlement and
-# profile) and OUT-DIR/djinn-custodian-consent (the same program signed as the
-# consent channel, no entitlements), both hardened-runtime and timestamped,
-# and OUT-DIR/revision.txt naming the source it was built from. Set
-# DJINN_BUNDLE_VERSION to set the signed bundle's release version. Set
-# DJINN_CUSTODIAN_ONLY=1 for an update that replaces just the custodian bundle.
+# profile), hardened-runtime and timestamped, and OUT-DIR/revision.txt naming
+# the source it was built from. The custodian asks the owner itself, so there
+# is no separate consent program. Set DJINN_BUNDLE_VERSION to set the signed
+# bundle's release version.
 set -eu
 
 { [ $# -eq 4 ] || [ $# -eq 5 ]; } || { echo 'usage: build-macos.sh IDENTITY TEAM-ID PROVISIONING-PROFILE OUT-DIR [PREBUILT-BINARY]' >&2; exit 2; }
 identity=$1 team=$2 profile=$3 out=$4 prebuilt=${5:-}
 version=${DJINN_BUNDLE_VERSION:-0.0.1}
-bundle_only=${DJINN_CUSTODIAN_ONLY:-0}
-case "$bundle_only" in 0|1) ;; *) echo 'DJINN_CUSTODIAN_ONLY must be 0 or 1.' >&2; exit 2;; esac
 case "$team" in *[!A-Za-z0-9]*|'') echo 'Refusing unexpected characters in the team.' >&2; exit 2;; esac
 printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo 'Expected a numeric bundle release version.' >&2; exit 2; }
 [ -f "$profile" ] || { echo "$profile is not a file." >&2; exit 2; }
@@ -101,11 +98,6 @@ EOT
 # Hardened runtime, no get-task-allow (it is in no entitlement above), a secure timestamp.
 codesign --force --sign "$identity" --options runtime --timestamp --identifier com.merely.djinn.custodian \
     --entitlements "$out/custodian.entitlements" "$out/djinn-custodian.app"
-if [ "$bundle_only" = 0 ]; then
-    cp "$binary" "$out/djinn-custodian-consent"
-    codesign --force --sign "$identity" --options runtime --timestamp --identifier com.merely.djinn.custodian.consent "$out/djinn-custodian-consent"
-    codesign --verify --strict --verbose=2 "$out/djinn-custodian-consent"
-fi
 rm "$out/custodian.entitlements"
 codesign --verify --strict --deep --verbose=2 "$out/djinn-custodian.app"
 {
@@ -116,6 +108,5 @@ codesign --verify --strict --deep --verbose=2 "$out/djinn-custodian.app"
         (cd "$repo" && git status --porcelain --untracked-files=no | grep -q .) && echo 'dramatis tree: dirty' || echo 'dramatis tree: clean'
     fi
     shasum -a 256 "$binary" "$out/djinn-custodian.app/Contents/MacOS/djinn-custodian"
-    if [ "$bundle_only" = 0 ]; then shasum -a 256 "$out/djinn-custodian-consent"; fi
 } > "$out/revision.txt"
 cat "$out/revision.txt"

@@ -5,8 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! The transport trait the contract runs over, and its two OS transports:
-//! a Unix-domain socket (0600, or a systemd-activated socket owned by the
-//! desktop user at 0600) and a Windows named pipe whose DACL admits only
+//! a Unix-domain socket (0600, owned by the vault owner) and a Windows named pipe whose DACL admits only
 //! the vault owner and whose peers are checked by token SID. Each accepted
 //! or connected stream carries its OS-established [`Peer`]. Blocking I/O
 //! with a watchdog that shuts the stream down replaces read timeouts, so
@@ -45,7 +44,7 @@ pub use unix::{UnixSocketConnector, UnixSocketListener};
 
 #[cfg(unix)]
 mod unix {
-    use std::os::fd::{AsRawFd, FromRawFd};
+    use std::os::fd::AsRawFd;
     use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::{Path, PathBuf};
@@ -124,65 +123,6 @@ mod unix {
             self
         }
 
-        /// The socket systemd passed (`LISTEN_PID`/`LISTEN_FDS`, fd 3), if
-        /// this process was socket-activated. The unit owns its path and
-        /// mode; the custodian does not need to reach the path at all.
-        pub fn from_systemd() -> std::io::Result<Option<Self>> {
-            let pid_matches = std::env::var("LISTEN_PID")
-                .ok()
-                .and_then(|pid| pid.parse::<u32>().ok())
-                == Some(std::process::id());
-            let one_fd = std::env::var("LISTEN_FDS").ok().as_deref() == Some("1");
-            if !pid_matches || !one_fd {
-                return Ok(None);
-            }
-            const SD_LISTEN_FDS_START: i32 = 3;
-            let mut kind: libc::c_int = 0;
-            let mut accepting: libc::c_int = 0;
-            let mut len = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
-            // SAFETY: valid out-pointers of the stated sizes on an fd systemd
-            // promised to this pid.
-            let ok = unsafe {
-                libc::getsockopt(SD_LISTEN_FDS_START, libc::SOL_SOCKET, libc::SO_TYPE, (&mut kind as *mut libc::c_int).cast(), &mut len) == 0
-                    && libc::getsockopt(SD_LISTEN_FDS_START, libc::SOL_SOCKET, libc::SO_ACCEPTCONN, (&mut accepting as *mut libc::c_int).cast(), &mut len) == 0
-                    && libc::fcntl(SD_LISTEN_FDS_START, libc::F_SETFD, libc::FD_CLOEXEC) == 0
-            };
-            if !ok || kind != libc::SOCK_STREAM || accepting == 0 {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::InvalidInput,
-                    "the activated descriptor is not a listening stream socket",
-                ));
-            }
-            // SAFETY: systemd transferred ownership of fd 3 to this process.
-            let listener = unsafe { UnixListener::from_raw_fd(SD_LISTEN_FDS_START) };
-            Ok(Some(Self {
-                listener,
-                path: None,
-                signed: Vec::new(),
-            }))
-        }
-
-        /// Every socket systemd passed, by `FileDescriptorName` (`LISTEN_FDNAMES`),
-        /// for a unit that listens on more than one.
-        pub fn systemd_named() -> std::io::Result<Vec<(String, UnixListener)>> {
-            let pid_matches = std::env::var("LISTEN_PID").ok().and_then(|pid| pid.parse::<u32>().ok()) == Some(std::process::id());
-            let count = std::env::var("LISTEN_FDS").ok().and_then(|n| n.parse::<i32>().ok()).unwrap_or(0);
-            if !pid_matches || !(1..=8).contains(&count) {
-                return Ok(Vec::new());
-            }
-            let names: Vec<String> = std::env::var("LISTEN_FDNAMES").unwrap_or_default().split(':').map(str::to_string).collect();
-            let mut listeners = Vec::new();
-            for index in 0..count {
-                let fd = 3 + index;
-                // SAFETY: systemd transferred these descriptors to this pid.
-                unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
-                // SAFETY: as above; each descriptor is taken exactly once.
-                let listener = unsafe { UnixListener::from_raw_fd(fd) };
-                listeners.push((names.get(index as usize).cloned().unwrap_or_default(), listener));
-            }
-            Ok(listeners)
-        }
-
         /// Wrap an already-bound listener (tests).
         pub fn from_listener(listener: UnixListener) -> Self {
             Self {
@@ -254,26 +194,6 @@ mod unix {
         fn connect(&self) -> std::io::Result<Connection> {
             let stream = UnixStream::connect(&self.path)?;
             let peer = identify(stream.as_raw_fd(), &self.signed)?;
-            #[cfg(target_os = "macos")]
-            let peer = {
-                use std::time::{Duration, Instant};
-
-                // A socket inherited from launchd can still report launchd's
-                // identity until the service accepts this connection. Wait for
-                // the expected signature before the client sends its hello.
-                let mut peer = peer;
-                if !self.signed.is_empty() && matches!(peer, crate::peer::Peer::Unix { uid: 0, .. }) {
-                    let deadline = Instant::now() + crate::limits::HANDSHAKE;
-                    while Instant::now() < deadline {
-                        std::thread::sleep(Duration::from_millis(5));
-                        if let Some(signed) = crate::peer::signed_peer(stream.as_raw_fd(), &self.signed) {
-                            peer = signed;
-                            break;
-                        }
-                    }
-                }
-                peer
-            };
             Ok(Connection {
                 stream: Box::new(stream),
                 peer,

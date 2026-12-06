@@ -27,13 +27,6 @@ pub enum ClientMessage {
         generation: u64,
         operation: Operation,
     },
-    /// A consent decision. Honoured only from the trusted consent channel.
-    Decide {
-        request: u64,
-        digest: String,
-        generation: u64,
-        accept: bool,
-    },
 }
 
 /// The operations a principal may be granted. Profile scope is requested
@@ -221,14 +214,6 @@ pub enum ServerMessage {
     },
     /// A monotonic lock, unlock, revocation or restart fact.
     Fact(Fact),
-    /// A consent petition, sent only to the trusted consent channel.
-    Petition(Petition),
-    /// Whether a consent decision was recorded.
-    Decided {
-        request: u64,
-        recorded: bool,
-        code: Option<String>,
-    },
 }
 
 /// An admitted session.
@@ -244,7 +229,6 @@ pub struct Session {
     pub principal: String,
     pub peer: crate::peer::Peer,
     pub scopes: Vec<Scope>,
-    pub consent_channel: bool,
     pub limits: Limits,
     /// The hello's nonce, echoed.
     pub nonce: String,

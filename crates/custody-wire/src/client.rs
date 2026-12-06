@@ -13,14 +13,14 @@
 //! replaced by anything local: the client stays dead until its owner opens
 //! a new one, which must pass current admission.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::contract::{ClientMessage, Fact, Operation, Outcome, Petition, ServerMessage, Session};
+use crate::contract::{ClientMessage, Fact, Operation, Outcome, ServerMessage, Session};
 use crate::frame::{read_message, write_message};
 use crate::peer::{Peer, ServerExpectation};
 use crate::transport::{Connection, Connector, Duplex};
@@ -65,8 +65,6 @@ struct Shared {
     writer: Mutex<Box<dyn Duplex>>,
     control: Box<dyn Duplex>,
     pending: Mutex<HashMap<u64, mpsc::Sender<Outcome>>>,
-    decided: Mutex<HashMap<u64, mpsc::Sender<bool>>>,
-    petitions: Mutex<VecDeque<Petition>>,
     observed: Mutex<Observed>,
     changed: Condvar,
     next: AtomicU64,
@@ -117,8 +115,6 @@ impl Client {
             writer: Mutex::new(stream),
             control,
             pending: Mutex::new(HashMap::new()),
-            decided: Mutex::new(HashMap::new()),
-            petitions: Mutex::new(VecDeque::new()),
             observed: Mutex::new(Observed {
                 alive: true,
                 instance: session.instance.clone(),
@@ -209,49 +205,6 @@ impl Client {
         observed.clone()
     }
 
-    /// The next consent petition, for a session admitted as the trusted
-    /// consent channel.
-    pub fn next_petition(&self, timeout: Duration) -> Option<Petition> {
-        let deadline = Instant::now() + timeout;
-        let mut queue = lock(&self.shared.petitions);
-        loop {
-            if let Some(petition) = queue.pop_front() {
-                return Some(petition);
-            }
-            let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() || !lock(&self.shared.observed).alive {
-                return None;
-            }
-            queue = self
-                .shared
-                .changed
-                .wait_timeout(queue, left)
-                .unwrap_or_else(|e| e.into_inner())
-                .0;
-        }
-    }
-
-    /// Answer one petition. `Ok(true)` when the custodian recorded it.
-    pub fn decide(&self, petition: &Petition, accept: bool) -> Result<bool, ClientError> {
-        self.decide_raw(petition.request, &petition.digest, petition.generation, accept)
-    }
-
-    /// Send a decision with arbitrary bindings (negative controls).
-    pub fn decide_raw(&self, request: u64, digest: &str, generation: u64, accept: bool) -> Result<bool, ClientError> {
-        let (send, receive) = mpsc::channel();
-        lock(&self.shared.decided).insert(request, send);
-        let message = ClientMessage::Decide {
-            request,
-            digest: digest.into(),
-            generation,
-            accept,
-        };
-        write_message(&mut **lock(&self.shared.writer), &message).map_err(|e| ClientError::Protocol(e.to_string()))?;
-        receive
-            .recv_timeout(crate::limits::NONINTERACTIVE)
-            .map_err(|_| ClientError::Protocol("no decision receipt".into()))
-    }
-
     /// Write raw bytes as one frame body (negative controls).
     pub fn send_raw(&self, body: &[u8]) -> std::io::Result<()> {
         let mut writer = lock(&self.shared.writer);
@@ -297,15 +250,6 @@ fn read_loop(shared: &Shared, stream: &mut dyn Duplex) {
                 drop(observed);
                 shared.changed.notify_all();
             },
-            ServerMessage::Petition(petition) => {
-                lock(&shared.petitions).push_back(petition);
-                shared.changed.notify_all();
-            },
-            ServerMessage::Decided { request, recorded, .. } => {
-                if let Some(waiter) = lock(&shared.decided).remove(&request) {
-                    let _ = waiter.send(recorded);
-                }
-            },
             ServerMessage::Opened(_) | ServerMessage::Refused { .. } => break,
         }
     }
@@ -313,7 +257,6 @@ fn read_loop(shared: &Shared, stream: &mut dyn Duplex) {
     for (_, waiter) in lock(&shared.pending).drain() {
         let _ = waiter.send(Outcome::unknown("custodian-lost"));
     }
-    lock(&shared.decided).clear();
     shared.changed.notify_all();
 }
 

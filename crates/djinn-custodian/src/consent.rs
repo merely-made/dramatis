@@ -8,8 +8,10 @@
 //! answer these: on Linux the custodian asks polkit to authenticate the
 //! requesting process's session user (`auth_self`, never cached), and
 //! polkit's authentication agent, not a socket client, collects the
-//! password. The macOS host answers through its own native dialog via the
-//! C ABI instead. Cancellation, a missing agent, a timeout or any failure
+//! password. On Windows the mechanism is Windows Hello and on macOS
+//! LocalAuthentication, each asked in the custodian's own desktop session
+//! ([`crate::platform`]); the macOS host may instead answer through its own
+//! native dialog via the C ABI. Cancellation, a missing agent, a timeout or any failure
 //! to run the mechanism is a refusal.
 
 use crate::core::Prompt;
@@ -18,6 +20,23 @@ use crate::core::Prompt;
 pub trait Mechanism: Send + Sync {
     /// Block until the owner decides; `false` unless they approved.
     fn present(&self, prompt: &Prompt) -> bool;
+}
+
+/// What the owner is asked, in the words the operating system's dialog shows.
+/// A long namespace is cut: the dialog is small and the digest identifies it.
+pub fn message(petition: &custody_wire::Petition) -> String {
+    let mut text = format!("Djinn custodian: allow {} to {}", petition.principal, petition.operation);
+    for (label, value) in [("profile", &petition.profile), ("namespace", &petition.namespace)] {
+        if !value.is_empty() {
+            let shown: String = value.chars().take(48).collect();
+            let cut = if shown.len() < value.len() { "…" } else { "" };
+            text.push_str(&format!(" ({label} {shown}{cut})"));
+        }
+    }
+    if !petition.payload_digest.is_empty() {
+        text.push_str(&format!(" [{}]", petition.payload_digest.chars().take(12).collect::<String>()));
+    }
+    text
 }
 
 /// polkit's `pkcheck`, at a fixed installed path, for one action.

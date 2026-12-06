@@ -22,10 +22,8 @@ pub use peer_facts::{current_user_sid, pipe_client_peer, process_image, service_
 #[cfg(windows)]
 pub use crate::transport::windows::{PipeSecurity, owner_pipe_sddl};
 
-/// What a client accepts as the custodian: the installed service identity.
-/// On Linux a socket-activated listener reports systemd (uid 0) as its
-/// creator, so root is listed beside the service uid there. On macOS a
-/// same-user agent is identified by its code signature, since its uid is
+/// What a client accepts as the custodian: the owner's own account, or on
+/// macOS the program's code signature, since a same-user process's uid is
 /// everyone's in that session.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

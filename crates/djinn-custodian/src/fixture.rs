@@ -247,7 +247,7 @@ mod transport_tests {
             consent: "deny",
             mechanism: None,
         }).unwrap();
-        let file = crate::helper::ClientFile::read(&fixture.client_file).unwrap();
+        let file = crate::client_file::ClientFile::read(&fixture.client_file).unwrap();
         let wrong = ServerExpectation { unix_uids: vec![u32::MAX], windows_sids: vec!["S-1-5-18".into()], ..ServerExpectation::default() };
         assert!(Client::open(&*connector(&file.endpoint), &wrong).is_err(), "only the owner's own server is admitted");
         let client = Client::open(&*connector(&file.endpoint), &file.server).unwrap();

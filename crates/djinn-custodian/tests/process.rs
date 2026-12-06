@@ -5,8 +5,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! The custodian as its own process: the built binary, a real vault, a
-//! socket and the custody-wire client, with no GUI. Development mode binds
-//! its own socket; confinement applies what the host supports.
+//! socket and the custody-wire client, with no GUI. Confinement applies what
+//! the host supports.
 
 #![cfg(unix)]
 
@@ -361,15 +361,62 @@ fn an_adopted_wallet_is_disclosed_over_the_wire_while_the_custodian_is_locked() 
     assert!(!text.contains(&seed.iter().map(|b| format!("{b:02x}")).collect::<String>()), "no seed in the disclosure");
 }
 
+/// The custodian with no flags: configuration and client file found under
+/// the owner's profile root, the endpoint bound as the client file names it.
 #[test]
-fn a_protected_custodian_refuses_to_bind_its_own_socket() {
-    let fixture = fixture(false);
+fn the_custodian_binds_the_endpoint_its_client_file_names() {
+    let fixture = fixture(true);
     init(&fixture);
-    let output = Command::new(binary())
-        .args(["--config", fixture.config.to_str().unwrap(), "--socket", fixture.socket.to_str().unwrap()])
-        .output()
+    let client_file = fixture.root.join("client.json");
+    std::fs::write(&client_file, serde_json::to_vec(&serde_json::json!({
+        "endpoint": fixture.socket, "server": {"unix_uids": [uid()]}
+    })).unwrap()).unwrap();
+    let child = Command::new(binary())
+        .env_clear()
+        .env(custody_wire::place::HOME_ENV, &fixture.root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
         .unwrap();
+    let _running = Running(child);
+    let deadline = Instant::now() + WAIT;
+    while std::os::unix::net::UnixStream::connect(&fixture.socket).is_err() {
+        assert!(Instant::now() < deadline, "the custodian never listened");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let client = client(&fixture);
+    assert!(client.observed().locked, "every start is locked");
+}
+
+#[test]
+fn setup_writes_the_owners_files_once_and_leaves_them() {
+    if cfg!(target_os = "macos") {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let setup = || Command::new(binary()).arg("setup").env_clear().env(custody_wire::place::HOME_ENV, dir.path()).output().unwrap();
+    let first = setup();
+    assert!(first.status.success(), "{}", String::from_utf8_lossy(&first.stderr));
+    let config = custody_wire::place::config_file(dir.path());
+    let client = custody_wire::place::client_file(dir.path());
+    assert!(config.is_file() && client.is_file());
+    std::fs::write(&config, b"the owner's edit").unwrap();
+    let second = setup();
+    assert!(second.status.success());
+    assert_eq!(std::fs::read(&config).unwrap(), b"the owner's edit");
+    assert!(String::from_utf8_lossy(&second.stdout).contains("kept"));
+}
+
+#[test]
+fn a_service_era_configuration_is_refused_by_name_and_left_as_it_is() {
+    let fixture = fixture(true);
+    let mut json: serde_json::Value = serde_json::from_slice(&std::fs::read(&fixture.config).unwrap()).unwrap();
+    json["consent"] = "channel".into();
+    let old = serde_json::to_vec(&json).unwrap();
+    std::fs::write(&fixture.config, &old).unwrap();
+    let output = Command::new(binary()).args(["--config", fixture.config.to_str().unwrap()]).output().unwrap();
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("service manager"));
-    assert!(!fixture.socket.exists());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("is in an old form this build does not read"));
+    assert_eq!(std::fs::read(&fixture.config).unwrap(), old);
 }

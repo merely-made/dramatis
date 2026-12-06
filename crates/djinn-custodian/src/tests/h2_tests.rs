@@ -19,7 +19,7 @@ use custody_wire::Operation;
 use personae::{Ed25519Keypair, IdentityProvider, PersonaId, ProfileId};
 use serde_json::{Value, json};
 
-use super::{DJINN_UID, Harness, PASSPHRASE, code, consent_helper, djinn, petition_in};
+use super::{DJINN_UID, Harness, PASSPHRASE, code, djinn, prompt_in};
 use crate::core::Decider;
 use crate::policy::Config;
 
@@ -54,8 +54,7 @@ pub(super) fn config(dir: &tempfile::TempDir, consent: &str, grants: Value) -> C
         "vault": {"directory": dir.path().join("vault"), "profile": "work", "data_root": data(dir)},
         "owner": {"unix_uid": DJINN_UID}, "consent": consent, "development": true,
         "principals": [
-            {"name": "djinn", "match": {"unix-uid": DJINN_UID}, "grants": grants},
-            {"name": "consent", "match": {"signed": {"team": "TEAM", "identifier": "com.merely.djinn.consent"}}, "consent_channel": true}
+            {"name": "djinn", "match": {"unix-uid": DJINN_UID}, "grants": grants}
         ]
     });
     Config::parse(&serde_json::to_vec(&json).unwrap()).unwrap()
@@ -352,18 +351,17 @@ fn profile_change_invalidates_pending_consent_without_invalidating_unrelated_int
         {"operation": "manage", "consent": "none"},
         {"operation": "release", "profile": "current", "salts": [{"exact": "mesh-author"}], "consent": "per-operation"}
     ]));
-    let mut h = Harness::new(config(&dir, "channel", grants));
+    let mut h = Harness::new(config(&dir, "native", grants));
     let session = h.open(djinn());
-    let helper = h.open(consent_helper());
     h.unlock(session);
     let generation = h.core.generation();
     let created = intent(dramatis::intents::PROFILE_CREATE_INTENT, json!({"id": "studio", "display_name": "Studio"}));
     assert!(matches!(answer(h.outcome(session, created)), Answer::Done {}));
     assert_eq!(h.core.generation(), generation);
     let (pending_id, effects) = h.request(session, super::release(&["mesh-author"]));
-    let petition = petition_in(&effects, helper).unwrap();
+    let petition = prompt_in(&effects).unwrap();
     let switched = intent(dramatis::intents::PROFILE_SWITCH_INTENT, json!({"profile": "home"}));
     let (_, effects) = h.request(session, switched);
     assert_eq!(code(&super::outcome_for(&effects, session, pending_id).unwrap()), "invalidated");
-    assert!(h.core.decide(Decider::Session(helper), pending_id, &petition.digest, petition.generation, true, h.now).0.is_err());
+    assert!(h.core.decide(Decider::Mechanism, pending_id, &petition.digest, petition.generation, true, h.now).0.is_err());
 }

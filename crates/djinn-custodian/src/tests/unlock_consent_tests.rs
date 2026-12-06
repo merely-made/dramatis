@@ -23,7 +23,7 @@ fn policy(dir: &std::path::Path) -> Config {
             "salts": [{"exact": "mesh-author"}], "consent": consent})
     };
     let json = serde_json::json!({
-        "vault": {"directory": dir}, "owner": {"unix_uid": DJINN_UID}, "consent": "channel",
+        "vault": {"directory": dir}, "owner": {"unix_uid": DJINN_UID}, "consent": "native",
         "principals": [
             {"name": "djinn", "match": {"unix-uid": DJINN_UID}, "grants": [
                 {"operation": "status"}, {"operation": "lock"}, {"operation": "unlock"},
@@ -32,9 +32,7 @@ fn policy(dir: &std::path::Path) -> Config {
             ]},
             {"name": "tool", "match": {"unix-uid": TOOL_UID}, "grants": [
                 {"operation": "status"}, release("per-generation")
-            ]},
-            {"name": "consent", "match": {"signed": {"team": "TEAM", "identifier": "com.merely.djinn.consent"}},
-             "consent_channel": true, "grants": [{"operation": "status"}]}
+            ]}
         ]
     });
     Config::parse(&serde_json::to_vec(&json).unwrap()).unwrap()
@@ -53,7 +51,6 @@ fn root() -> Operation {
 fn the_unlocking_principal_releases_without_a_petition_and_each_unlock_consents_afresh() {
     let (dir, _) = vault();
     let mut h = Harness::new(policy(dir.path()));
-    let helper = h.open(consent_helper());
     let session = h.open(djinn());
     let tool = h.open(Peer::Unix { uid: TOOL_UID, gid: TOOL_UID, pid: Some(77) });
     h.unlock(session);
@@ -61,20 +58,20 @@ fn the_unlocking_principal_releases_without_a_petition_and_each_unlock_consents_
 
     let (id, effects) = h.request(session, release(&["mesh-author"]));
     assert!(matches!(outcome_for(&effects, session, id), Some(Outcome::Success { .. })), "no petition after unlock");
-    assert!(petition_in(&effects, helper).is_none());
+    assert!(prompt_in(&effects).is_none());
 
     // Another principal did not unlock, so it still petitions.
     let (id, effects) = h.request(tool, release(&["mesh-author"]));
     assert!(outcome_for(&effects, tool, id).is_none());
-    assert_eq!(petition_in(&effects, helper).expect("petitioned").principal, "tool");
+    assert_eq!(prompt_in(&effects).expect("petitioned").principal, "tool");
     // Petitions are heard one at a time; settle this one so the next is heard.
-    let (denied, _) = h.core.decide(Decider::Session(helper), id, &petition_in(&effects, helper).unwrap().digest, h.core.generation(), false, h.now);
+    let (denied, _) = h.core.decide(Decider::Mechanism, id, &prompt_in(&effects).unwrap().digest, h.core.generation(), false, h.now);
     denied.unwrap();
 
     // Root signing stays per-operation.
     let (id, effects) = h.request(session, root());
     assert!(outcome_for(&effects, session, id).is_none());
-    assert_eq!(petition_in(&effects, helper).expect("petitioned").operation, "sign");
+    assert_eq!(prompt_in(&effects).expect("petitioned").operation, "sign");
 
     // A lock drops the consent; the next unlock is a new generation and records it afresh.
     assert!(matches!(h.outcome(session, Operation::Lock {}), Outcome::Success { .. }));
@@ -83,19 +80,18 @@ fn the_unlocking_principal_releases_without_a_petition_and_each_unlock_consents_
     assert!(h.core.generation() > first);
     let (id, effects) = h.request(session, release(&["mesh-author"]));
     assert!(matches!(outcome_for(&effects, session, id), Some(Outcome::Success { .. })));
-    assert!(petition_in(&effects, helper).is_none());
+    assert!(prompt_in(&effects).is_none());
 }
 
 #[test]
 fn a_repeated_unlock_while_unlocked_records_nothing() {
     let (dir, _) = vault();
     let mut h = Harness::new(policy(dir.path()));
-    let helper = h.open(consent_helper());
     let session = h.open(djinn());
     let tool = h.open(Peer::Unix { uid: TOOL_UID, gid: TOOL_UID, pid: Some(77) });
     h.unlock(session);
     h.unlock(session);
     let (id, effects) = h.request(tool, release(&["mesh-author"]));
     assert!(outcome_for(&effects, tool, id).is_none());
-    assert!(petition_in(&effects, helper).is_some());
+    assert!(prompt_in(&effects).is_some());
 }

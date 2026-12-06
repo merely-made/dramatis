@@ -6,15 +6,13 @@
 
 //! The installed custody policy (§5.3): which OS principals exist, what
 //! each may ask for, under which profile and namespace, and whether the
-//! custodian's own consent channel must approve. It is read once from the
-//! service's root-owned configuration, never from a client. Grants are
+//! custodian's own consent mechanism must approve. It is read once from the
+//! owner's configuration file, never from a client. Grants are
 //! deny-by-default and per principal; there is no global releasable-salt
 //! list. A principal matched only by the desktop user's uid or SID is an
 //! ordinary same-user requester: loading refuses an unattended signing or
 //! release grant for it unless the configuration declares development mode,
-//! which every status then reports. The one same-user consent channel is
-//! Windows' pinned helper image ([`Matcher::WindowsImage`]), which may hold a
-//! status grant and nothing else.
+//! which every status then reports.
 
 use custody_wire::Peer;
 use serde::Deserialize;
@@ -81,9 +79,6 @@ pub struct PrincipalRule {
     pub matcher: Matcher,
     #[serde(default)]
     pub grants: Vec<Grant>,
-    /// This principal is the trusted consent channel.
-    #[serde(default)]
-    pub consent_channel: bool,
 }
 
 /// The OS fact a principal is matched on.
@@ -92,16 +87,6 @@ pub struct PrincipalRule {
 pub enum Matcher {
     UnixUid(u32),
     WindowsSid(String),
-    /// A process of `sid` whose main executable is `image`: the installed
-    /// consent helper on Windows (`djinn-custodian consent`, run in the
-    /// owner's session), where the installer leaves the executable writable
-    /// only by administrators. Another process of the same user can still
-    /// attach to it or start it under its own environment, so this is the
-    /// same-user posture of a polkit authentication agent, not an OS-held
-    /// identity; the plan records it as such. As the consent channel it may
-    /// hold a status grant only, and it must be listed before the account's
-    /// own rule, since the first matching rule wins.
-    WindowsImage { sid: String, image: String },
     Signed {
         team: String,
         identifier: String,
@@ -115,7 +100,6 @@ impl Matcher {
         match (self, peer) {
             (Self::UnixUid(want), Peer::Unix { uid, .. }) => want == uid,
             (Self::WindowsSid(want), Peer::Windows { sid, .. }) => want == sid,
-            (Self::WindowsImage { sid: want, image: pinned }, Peer::Windows { sid, image: Some(image), .. }) => want == sid && same_image(pinned, image),
             (
                 Self::Signed { team, identifier, certificate_sha1 },
                 Peer::Signed {
@@ -129,13 +113,6 @@ impl Matcher {
             _ => false,
         }
     }
-}
-
-/// Whether two Win32 paths name the same file, as the filesystem would:
-/// case-insensitively, either separator, with or without the `\\?\` prefix.
-fn same_image(pinned: &str, image: &str) -> bool {
-    let normal = |path: &str| path.trim_start_matches(r"\\?\").replace('/', "\\").to_lowercase();
-    !pinned.is_empty() && normal(pinned) == normal(image)
 }
 
 /// One granted operation.
@@ -281,7 +258,6 @@ pub enum PurposeRule {
 pub struct Principal {
     pub name: String,
     pub grants: Vec<Grant>,
-    pub consent_channel: bool,
     /// Matched only by the owner's desktop account.
     pub same_user: bool,
 }
@@ -308,7 +284,7 @@ impl Config {
     fn same_user(&self, matcher: &Matcher) -> bool {
         match matcher {
             Matcher::UnixUid(uid) => self.owner.unix_uid == Some(*uid),
-            Matcher::WindowsSid(sid) | Matcher::WindowsImage { sid, .. } => self.owner.windows_sid.as_deref() == Some(sid),
+            Matcher::WindowsSid(sid) => self.owner.windows_sid.as_deref() == Some(sid),
             Matcher::Signed { .. } => false,
         }
     }
@@ -331,28 +307,6 @@ impl Config {
             }
             signed::validate(rule, self.envelope.is_some() && !self.development)?;
             let same_user = self.same_user(&rule.matcher);
-            let pinned = match &rule.matcher {
-                Matcher::WindowsImage { image, .. } => {
-                    let absolute = image.get(1..2) == Some(":") || image.starts_with('\\');
-                    if !absolute {
-                        return Err(PolicyError(format!("{}: the pinned image must be an absolute Win32 path", rule.name)));
-                    }
-                    true
-                },
-                _ => false,
-            };
-            if rule.consent_channel && same_user && !pinned {
-                return Err(PolicyError(format!(
-                    "{}: the desktop account cannot be the trusted consent channel; any of its processes would match",
-                    rule.name
-                )));
-            }
-            if rule.consent_channel && same_user && rule.grants.iter().any(|grant| !matches!(grant, Grant::Status)) {
-                return Err(PolicyError(format!(
-                    "{}: a consent channel pinned to the desktop account's executable may hold only a status grant",
-                    rule.name
-                )));
-            }
             for grant in &rule.grants {
                 match grant {
                     Grant::Sign {
@@ -424,7 +378,6 @@ impl Config {
             .map(|rule| Principal {
                 name: rule.name.clone(),
                 grants: rule.grants.clone(),
-                consent_channel: rule.consent_channel,
                 same_user: self.same_user(&rule.matcher),
             })
     }

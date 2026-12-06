@@ -720,8 +720,9 @@ cannot be replaced without becoming another persona (D1), and a lease key can. P
   has a caller outside tests.
 - Consent for that grant (2026-12-05): asked whether lease signing is approved once per unlock,
   as the domain-writer signing grant is, or on every use, Mark: **"Once per unlock is fine"**.
-  Not taken: approval per use, which would prompt on each lease renewal. The grant row itself is
-  not on `main`; it is to land with custody D20's code.
+  Not taken: approval per use, which would prompt on each lease renewal. The grant row landed on
+  `main` in `8deae00`, in the template's current-profile derived signing row
+  (`crates/djinn-custodian/packaging/djinn-grants.json.in`).
 
 Links: area custody · refines persona document D21 (what the master signs) · plans P4 · summary Leases are signed in custody by a key derived from the profile master; the persona document is to list it.
 

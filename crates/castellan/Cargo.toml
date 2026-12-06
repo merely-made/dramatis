@@ -86,7 +86,7 @@ icu_normalizer = { version = "2", default-features = false, features = ["compile
 serde_json = { workspace = true, features = ["raw_value"] }
 tracing.workspace = true
 # ── keeper ────────────────────────────────────────────────────────────────
-ssh-key = { version = "0.7.0-rc.12", features = ["ed25519", "encryption"], optional = true }
+ssh-key = { version = "0.7.0", features = ["ed25519"], optional = true }
 thiserror = { version = "2", optional = true }
 tokio = { version = "1", features = ["sync"], optional = true }
 
@@ -108,7 +108,7 @@ windows = { version = "0.62", optional = true, features = [
 eidetic.workspace = true
 hex = "0.4"
 rand_core = "0.10"
-ssh-key = { version = "0.7.0-rc.12", features = ["ed25519"] }
+ssh-key = { version = "0.7.0", features = ["ed25519"] }
 # The CXF tests build a PKCS#8 SSH key to prove the import refuses it.
 ed25519-dalek = { version = "3", features = ["alloc", "pkcs8"] }
 gaz = { workspace = true, features = ["muniment"] }

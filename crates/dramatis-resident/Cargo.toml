@@ -30,7 +30,7 @@ rpassword = "7"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 sporran.workspace = true
-ssh-key = { version = "0.7.0-rc.12", features = ["ed25519", "encryption"] }
+ssh-key = { version = "0.7.0", features = ["ed25519"] }
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "time", "macros"] }
 tracing.workspace = true
 uuid.workspace = true

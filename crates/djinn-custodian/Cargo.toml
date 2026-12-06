@@ -29,7 +29,7 @@ custody-wire.workspace = true
 dramatis.workspace = true
 eidetic.workspace = true
 sporran.workspace = true
-ssh-key = { version = "0.7.0-rc.12", features = ["ed25519", "encryption"] }
+ssh-key = { version = "0.7.0", features = ["ed25519"] }
 uuid.workspace = true
 insigne = { workspace = true, features = ["verify"] }
 notochord.workspace = true

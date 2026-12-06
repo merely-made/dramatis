@@ -653,6 +653,52 @@ cards.
 
 Links: area custody · refines custody D14, custody D15, custody D16, custody D18, persona document D26 (after the export the data root holds no catalog), persona document D33 · contradicts custody D4, custody D12 (the `remote-approval.redb` migration) · plans H0 · summary The custodian outlives the resident and Djinn unlocks it over SSH; the custodian mints each operator machine's certificate; principals are told apart at Djinn's door for now; slots, remote approval, the signing chain and our agent go; unlock is consent per generation.
 
+### custody D21. D14 in code: answers after the step plan (2026-12-05 to 2026-12-06)
+
+The lanes and the persona-document session's reviews raised these; Mark answered each as a card.
+- Locked restart: **"Rewrite to lock via Djinn"**. Graphshell's `locked_restart` test locks
+  through Djinn's own lock command; the testkit's `ssh_client` helpers and the guard's own-agent
+  exception go. Terminal lock: **"Add `djinn --lock`"** (intent `djinn.resident/lock-v1` on the
+  resident control route, beside `--unlock`); `ssh-add -x` was the only terminal lock and left
+  with the agent.
+- `ssh-key`: **"Fresh resolve after A"**. Once `ssh-agent-lib` left a repository's graph, its
+  untracked lock resolved fresh onto `ssh-key` 0.7.0 and `ssh-encoding` 0.4.x.
+- Host certificates: **"Setting, default 365 days"** (`mint-host --days N`), the setting kept in
+  **"the CA's state slot"** beside the KRL ledger (`ca --host-days N`), not on `FacePolicy`.
+  Certificate minting takes **"Optional profile, like Sign"**.
+- Export: **"Tag it, then delete"**; base32 through **"data-encoding"**, the passphrase read
+  with `rpassword`. The pushed tag `save-credential-export` (b94b7f9) predates those fixes, so
+  **"New tag at 73fdacb"**: `save-credential-export-fixed` is the build the export runs from.
+- A retired grant: **"Refuse, with a named message"**. An installed policy granting
+  `"operation": "credentials"` fails to parse, naming the retired operation and saying to
+  reinstall the policy from the template.
+- The in-process consent mode is named **"prompt"** (`"consent": "prompt"`), and the custody
+  wire's version goes to 2 (**"Bump it"**): the helper's `Decide`, `Petition` and `Decided`
+  left the contract.
+- Linux prompts: **"Restore .policy, opt-in sudo"**. The polkit action
+  `com.merely.djinn.custody.petition` is declared by a file Mark installs once per host with one
+  `sudo install` line, written under the service-era name `com.merely.djinn.custody.policy` so it
+  overwrites the old file. `setup` asks polkit (`pkaction`) whether the action is declared and
+  writes `"polkit"` or `"deny"`; rerunning it after the install **"flips deny to polkit"** in an
+  existing config and touches nothing else. On hosts still running the service-era custodian
+  the swap waits: **"With each host's move"**, after that host's old service is stopped, since
+  the old file's owner annotation is what lets the old custodian check another uid's subject.
+  *Measured (T-PC, S-PC, polkit 127):* a check on the caller's own uid needs no annotation, so
+  the old file serves both custodians until then.
+- A late unlock under another profile: **"Stay pending, report it"**, carried as **"Field on the
+  vault view"**. When a resident started locked is unlocked later and the custodian holds a
+  different profile than `--profile` asked for, identity stays pending and `VaultView` carries
+  `profile_mismatch {held, wanted}`; the lock reads as the custodian reports it.
+- The client file: **"Record it, keep the model"**. With the root-owned install gone, the client
+  file is the owner's own and `DJINN_CUSTODIAN_HOME` can move it. On Linux and Windows the
+  resident accepts any server running as the owner, so a program in the owner's login can stand
+  in for the custodian and receive the vault passphrase the resident sends on unlock; macOS
+  checks the server's code signature. This adds to D11's "what this gives up": the passphrase,
+  which outlasts a lock and opens the files at rest, is within reach of the owner's other
+  programs, as under ssh-agent and pinentry.
+
+Links: area custody · refines custody D11, custody D20 · plans H0 · summary Answers found while building D14: Djinn locks and unlocks from the terminal, host certificates default to 365 days in the CA's slot, the export runs from save-credential-export-fixed, the consent mode is named prompt with wire version 2, Linux prompts need a polkit file installed once, a late unlock under another profile stays pending, and the owner's other programs can reach the passphrase on Linux and Windows.
+
 ## Phases
 
 ### H0. The custodian under the owner's account (custody D11 to D13)
@@ -674,7 +720,7 @@ so today only macOS has an install path. A first cut of the owner-account custod
   wallet, and Signalman's station opens on COM7 (D20 drops the
   `remote-approval.redb` condition); Linux and macOS pass the same on a fleet host each; the docs say so.
 - Needs: the assessment above; Eidetic (muniment); Graphshell's resident (it starts the custodian).
-- Rulings: custody D9, D11, D12, D13, D14, D16, D20
+- Rulings: custody D9, D11, D12, D13, D14, D16, D20, D21
 - Docs that still describe the separate account: Constraints "Defaults", H1, the fleet rollout
   plan's recipes. The custodian README marks its own.
 
@@ -1156,3 +1202,9 @@ SS8 parked the plan.
   updater enrolment, fleet sign, send and operator scripts), the Windows policy-update and restore
   scripts, and the Linux and Windows installers with the system units. Nothing was built or run for
   it; no fleet machine was changed. H0 is unbuilt.
+- 2026-12-06: D14 in Dramatis (custody D20, D21): the ssh agent, vault SSH slots, the signing-approval
+  chain and remote approval are gone; the custodian mints user and host certificates; unlock is consent
+  per generation; the credential catalog, its exporter (kept at tag save-credential-export-fixed) and
+  chatelaine are gone; the custodian runs without a service manager under owner-profile paths with an
+  in-process prompt; a resident started locked waits for Djinn's unlock. Synthetic tests only; no fleet
+  machine changed. Graphshell's Djinn launcher, terminal unlock and certificate file are not built yet.

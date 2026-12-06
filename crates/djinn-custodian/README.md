@@ -112,7 +112,7 @@ The custodian is the owner's own process on every OS. Its qualification on Linux
 
 | OS | Launch and identity | Confinement before input | Verified here | Still to run on that host |
 | --- | --- | --- | --- | --- |
-| Linux | A process of the owner, started by Djinn. It binds its own 0600 socket under `$XDG_STATE_HOME/djinn-custodian`, and clients expect the owner's uid. | `no_new_privs`, not dumpable, `RLIMIT_CORE` 0, Landlock and a seccomp allowlist. Landlock ABI 6 is required in protected mode: state read-write, config read-only, no exec, no TCP, abstract sockets and signals scoped. polkit `auth_self` consent runs from a helper forked before confinement; with no polkit agent in the session it refuses. | `x86_64-unknown-linux-gnu` type-check of the crate and its tests | Linux steps (confinement, polkit prompt, a start from an SSH login) |
+| Linux | A process of the owner, started by Djinn. It binds its own 0600 socket under `$XDG_STATE_HOME/djinn-custodian`, and clients expect the owner's uid. | `no_new_privs`, not dumpable, `RLIMIT_CORE` 0, and Landlock through the `landlock` crate, applied while the process has one thread. Landlock ABI 6 is required in protected mode and the run refuses unless it is fully enforced: state read-write, config read-only, no exec, no TCP, abstract sockets and signals scoped, and pathname socket lookups denied where the kernel has ABI 9. There is no syscall filter. polkit `auth_self` consent runs from a helper forked before confinement; with no polkit agent in the session it refuses. | `x86_64-unknown-linux-gnu` type-check of the crate and its tests | Linux steps (confinement, polkit prompt, a start from an SSH login) |
 | macOS | A process of the owner, started by Djinn from the signed bundle (`djinn-custodian.app`), or at login by an optional user LaunchAgent. It binds its own 0600 socket under `~/Library/Application Support/Merely/djinn-custodian`. Both ends of the custody socket identify each other by team and identifier through the socket's audit token. | Deny-attach and no core files. Protected mode refuses to run without a valid hardened-runtime signature lacking `get-task-allow`, and without the data-protection Keychain envelope (the wallet's sealing root is a Keychain item under the bundle's access group). Consent is the custodian's own LocalAuthentication prompt. | Process, socket and H2 tests; the unsigned negative control for signed peers; the envelope's seal, refusal and downgrade controls with an in-memory root provider | Signed install and receiving run (macOS steps); the native Keychain item and LocalAuthentication prompt on a signed host |
 | Windows | A process of the owner, started by Djinn, serving the pipe named `djinn-custodian-<owner SID>` under the pipe namespace. The pipe's protected DACL admits only the owner, and the client requires the owner's SID as the pipe server. Consent is the custodian's own Windows Hello prompt, made in the owner's desktop session; with no visible window station (a start from an SSH logon) it refuses. | Extension points, dynamic code, and remote or low-label image loads disabled. Whether Windows Hello's prompt runs under those policies is for the Windows run to show. | `x86_64-pc-windows-gnu` type-check of the crate and its tests. The policy and adoption copy run on macOS against Windows-shaped peers. | Windows steps below (o-pc) |
 
@@ -176,13 +176,5 @@ They cover:
 - Djinn's lock holders forget their keys on a custodian lock and re-derive through it on unlock;
 - quarantine review and CXF import go through the custodian's catalog behind Djinn's native consent.
 
-On Linux the agent uses already-permitted `fcntl` to enable nonblocking I/O,
-keeping arbitrary `ioctl` requests outside the seccomp allowlist. The opt-in
-native gate `cargo test -p djinn-custodian --test linux_agent_confinement -- --ignored`
-checks the agent worker under required Landlock and seccomp, using a synthetic
-vault in a child process. Library-only gates do not qualify that startup path.
-The native gate also opens a synthetic vault with a separate credential data
-root. Omitting that root reproduces `vault-storage`; granting exactly the
-configured root permits unlock while unrelated files and config writes stay
-denied. Linux confines the vault and optional data root separately, without
+Landlock confinement needs a Linux host, so it is checked there (the Linux steps above): a protected start refuses unless Landlock is fully enforced, and unrelated files and config writes stay denied. Linux confines the vault and optional data root separately, without
 granting their common parent.

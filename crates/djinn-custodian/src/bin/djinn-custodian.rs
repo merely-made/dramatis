@@ -174,7 +174,7 @@ fn serve(config: Config, args: &Args) -> Result<(), String> {
     let core = Core::start(config.clone()).map_err(|r| format!("start: {r}"))?;
     let listener = listeners(&config, args)?;
     let mechanism = mechanism(consent)?;
-    // Every thread starts after confinement: Landlock and seccomp bind the
+    // Every thread starts after confinement: Landlock binds the
     // calling thread and its descendants only.
     let applied = platform::confine(&plan)?;
     for note in &applied.notes {

@@ -236,6 +236,16 @@ impl Core {
                     (name, String::new(), key, digest(bytes)),
                 )
             },
+            Operation::MintSshCertificate { public_key, principals, valid_for_secs } => self.coarse(
+                principal,
+                |g| matches!(g, Grant::SshCertificate { .. }),
+                (
+                    "ssh-certificate",
+                    current.clone(),
+                    format!("{}s for {}", valid_for_secs, principals.join(",")).chars().take(160).collect(),
+                    digest(public_key.as_bytes()),
+                ),
+            ),
             Operation::Snapshot {} => self.coarse(
                 principal,
                 |g| matches!(g, Grant::Snapshot),

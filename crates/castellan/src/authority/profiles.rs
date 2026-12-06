@@ -307,6 +307,39 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         }
     }
 
+    /// Mint a user certificate for `public_key` with `profile`'s persona CA.
+    /// The CA key is derived and used inside this call; only the certificate
+    /// leaves (custody D20). Limits: twelve hours, the face's principals.
+    #[cfg(feature = "ssh-ca")]
+    pub fn mint_ssh_certificate(
+        &self,
+        profile: &ProfileId,
+        public_key: &str,
+        principals: &[String],
+        valid_for_secs: u64,
+    ) -> Result<String, crate::custody::ssh_mint::MintRefusal> {
+        use crate::custody::ssh_mint::{MintRefusal, mint_for_request};
+        let vault = self.vault.lock().unwrap();
+        if vault.is_locked() {
+            return Err(MintRefusal::Locked);
+        }
+        let profile = vault
+            .storage()
+            .load_profile(profile)
+            .map_err(|e| MintRefusal::Other(e.to_string()))?;
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis() as u64);
+        mint_for_request(
+            &profile,
+            public_key,
+            principals,
+            valid_for_secs,
+            &personae::enroll::local_host_name(),
+            now_ms,
+        )
+    }
+
     /// A provider for persona `id` without switching to it, for an
     /// application that speaks as a persona of its own (D13). Refused while
     /// Locked; it lives only as long as the caller's act.

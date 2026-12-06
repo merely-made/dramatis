@@ -141,6 +141,15 @@ pub enum Operation {
     },
     /// The credential catalog the custodian holds.
     Credentials { operation: CredentialOperation },
+    /// A user SSH certificate for `public_key` (OpenSSH text), signed inside
+    /// custody by the open persona's certificate authority; answered as
+    /// [`Answer::SshCertificate`]. At most twelve hours, principals the
+    /// persona's face carries; the authority's key never leaves.
+    MintSshCertificate {
+        public_key: String,
+        principals: Vec<String>,
+        valid_for_secs: u64,
+    },
     /// This machine's carrier key for wallet `persona` under `label`, made
     /// from its own device seed; answered as [`Answer::Seed`]. A
     /// `device_label` mints the device identity when there is none.
@@ -408,6 +417,10 @@ pub enum Answer {
     },
     EpochKeys {
         keys: Vec<ReleasedEpochKey>,
+    },
+    /// An OpenSSH user certificate, in text form.
+    SshCertificate {
+        certificate: String,
     },
     Payload {
         bytes: Bytes,

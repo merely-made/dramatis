@@ -194,6 +194,11 @@ pub enum Grant {
     Unassociated {
         consent: Consent,
     },
+    /// Mint user SSH certificates with the open persona's authority key,
+    /// which is derived inside the custodian and never released.
+    SshCertificate {
+        consent: Consent,
+    },
 }
 
 /// Which root a release or attestation grant draws from.
@@ -381,7 +386,7 @@ impl Config {
                     {
                         return Err(PolicyError(format!("{}: a grant names no salts or an invalid salt rule", rule.name)));
                     },
-                    Grant::Manage { consent: Consent::None } | Grant::Wallet { consent: Consent::None } | Grant::Payload { consent: Consent::None } | Grant::Credentials { consent: Consent::None } | Grant::Attest { consent: Consent::None, .. }
+                    Grant::Manage { consent: Consent::None } | Grant::Wallet { consent: Consent::None } | Grant::Payload { consent: Consent::None } | Grant::Credentials { consent: Consent::None } | Grant::SshCertificate { consent: Consent::None } | Grant::Attest { consent: Consent::None, .. }
                         if same_user && !self.development =>
                     {
                         return Err(PolicyError(format!(
@@ -480,6 +485,7 @@ impl Principal {
                     Grant::Payload { consent } => (String::new(), "payload", String::new(), *consent),
                     Grant::Credentials { consent } => (String::new(), "credentials", String::new(), *consent),
                     Grant::Unassociated { consent } => (String::new(), "unassociated", String::new(), *consent),
+                    Grant::SshCertificate { consent } => (String::new(), "ssh-certificate", String::new(), *consent),
                 };
                 custody_wire::contract::Scope {
                     profile,

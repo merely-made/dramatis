@@ -16,10 +16,11 @@ use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::custody::vault::Profile;
+use crate::custody::ssh_mint::{self, MintInput};
 use crate::custody::{ssh_face, ssh_krl, ssh_slot};
 use insigne::delegation::{DelegationRevocation, SignedDelegationRevocation};
 use personae::enroll::{self, device_id_for_host};
-use personae::ssh_ca::{SshCertAuthority, UserCertRequest};
+use personae::ssh_ca::SshCertAuthority;
 use personae::ssh_face::FacePolicy;
 use personae::{IdentityProvider, InMemoryProvider};
 use ssh_key::public::PublicKey;
@@ -76,9 +77,20 @@ pub(crate) fn cmd_mint(
     profile: &Profile,
     rest: &[String],
 ) -> Result<(), String> {
-    let slot_key = rest
-        .first()
-        .ok_or("mint needs a slot, e.g. `mint ssh:SHA256:d3tQ --host q-pc.local`")?;
+    // The subject is a public-key file (`--key FILE.pub`) or a vault slot.
+    let subject = match flag(rest, "--key") {
+        Some(path) => {
+            let text = std::fs::read_to_string(&path).map_err(|err| format!("read {path}: {err}"))?;
+            PublicKey::from_openssh(text.trim())
+                .map_err(|err| format!("{path} is not an OpenSSH public key: {err}"))?
+        },
+        None => {
+            let slot_key = rest.first().filter(|arg| !arg.starts_with("--")).ok_or(
+                "mint needs a public key file or a slot, e.g. `mint --key id.pub` or `mint ssh:SHA256:d3tQ`",
+            )?;
+            PublicKey::from(&resolve_ssh_key(profile, slot_key)?)
+        },
+    };
     // The device is this machine unless told otherwise: a grant is held by
     // the machine carrying the credential, which is what makes revoking a
     // lost machine meaningful. See ssh_ca::self_grant.
@@ -90,42 +102,17 @@ pub(crate) fn cmd_mint(
         .unwrap_or(12);
     let valid_for_ms = hours.checked_mul(3_600_000).ok_or("--hours is too large")?;
 
-    let private = resolve_ssh_key(profile, slot_key)?;
-
     let policy = ssh_face::effective_policy(profile).map_err(str_err)?;
-    if !policy.principals.contains(&principal) {
-        return Err(format!(
-            "face {:?} may not name principal {principal:?} (it carries: {})",
-            profile.id.0,
-            policy.principals.join(", ")
-        ));
-    }
-    let force_command = restricted_flag(rest, "--force-command", &policy.force_command)?;
-    let source_address = restricted_flag(rest, "--source-address", &policy.source_address)?;
-    let ledger = ssh_krl::load_ledger(profile).map_err(str_err)?;
-    let provider = InMemoryProvider::from_seed(profile.master.to_seed());
-    let grant = personae::ssh_ca::self_grant(
-        &provider,
-        device_id_for_host(&device_name),
-        &policy.action_refs(),
+    let input = MintInput {
+        subject: &subject,
+        principals: std::slice::from_ref(&principal),
         valid_for_ms,
-        now_ms(),
-    )
-    .map_err(|err| format!("issue the ssh grant: {err}"))?;
-    let ca = authority(profile)?;
-    let cert = ca
-        .mint_user_cert(
-            &UserCertRequest {
-                grant: &grant,
-                subject: &PublicKey::from(&private),
-                principals: vec![principal.clone()],
-                force_command,
-                source_address,
-                ledger: &ledger,
-            },
-            now_ms(),
-        )
-        .map_err(str_err)?;
+        device_name: &device_name,
+        force_command: restricted_flag(rest, "--force-command", &policy.force_command)?,
+        source_address: restricted_flag(rest, "--source-address", &policy.source_address)?,
+    };
+    let now = now_ms();
+    let cert = ssh_mint::mint_user_certificate(profile, &policy, &input, now)?;
 
     let encoded = cert.to_openssh().map_err(|err| format!("{err}"))?;
     match flag(rest, "--out") {
@@ -140,7 +127,7 @@ pub(crate) fn cmd_mint(
     writeln!(
         output,
         "minted for {principal}, held by {device_name}, valid {lifetime_seconds}s, grant {}",
-        &personae::ssh_ca::key_id_for(&grant.certificate.id())[..16]
+        &cert.key_id()[..16]
     )
     .map_err(|error| error.to_string())?;
     Ok(())

@@ -202,7 +202,8 @@ impl Core {
             | Grant::Wallet { consent }
             | Grant::Payload { consent }
             | Grant::Credentials { consent }
-            | Grant::Unassociated { consent } => *consent,
+            | Grant::Unassociated { consent }
+            | Grant::SshCertificate { consent } => *consent,
             _ => Consent::None,
         };
         Ok((index, consent, summary))

@@ -381,6 +381,14 @@ impl HostCustody {
     }
 
     /// Store an OpenSSH private key the owner picked on their own surface.
+    /// A user certificate for `public_key` from the open persona's authority,
+    /// minted here; the authority key never crosses (custody D20).
+    pub fn mint_ssh_certificate(&self, public_key: &str, principals: &[String], valid_for_secs: u64) -> Result<String, &'static str> {
+        let host = self.unlocked().map_err(|r| r.0)?;
+        host.mint_ssh_certificate(&host.current_profile_id(), public_key, principals, valid_for_secs)
+            .map_err(|refusal| refusal.code())
+    }
+
     pub fn import_ssh_key(&self, key: &[u8], passphrase: Option<&[u8]>, options: &[u8]) -> Result<serde_json::Value, String> {
         let host = self.unlocked().map_err(|r| r.0.to_string())?;
         let options: dramatis::intents::ImportSshKeyNativeIntentV1 = serde_json::from_slice(options).map_err(|_| "invalid import options")?;

@@ -362,3 +362,29 @@ fn load_reports_locked_storage_and_preserves_missing_profile_guidance() {
     let storage = crate::custody::InMemoryStorage::new();
     assert!(load(&storage, &id).err().unwrap().contains("new-profile"));
 }
+
+#[test]
+fn mint_certifies_a_public_key_file_and_refuses_a_stranger_principal() {
+    let (storage, id) = mint_fixture(&personae::ssh_face::FacePolicy::work("t"));
+    let dir = tempfile::tempdir().unwrap();
+    let private = ssh_key::PrivateKey::from(ssh_key::private::Ed25519Keypair::from_seed(&[9; 32]));
+    let subject = ssh_key::PublicKey::from(&private);
+    let path = dir.path().join("laptop.pub");
+    std::fs::write(&path, format!("{}\n", subject.to_openssh().unwrap())).unwrap();
+    let key = path.to_str().unwrap();
+    let mut out = Vec::new();
+    let args: Vec<String> = ["--key", key, "--principal", "t", "--hours", "2"].map(String::from).into();
+    execute(&storage, &id, "InMemory", "mint", &args, &mut out).unwrap();
+    let text = String::from_utf8(out).unwrap();
+    let cert = ssh_key::Certificate::from_openssh(text.lines().next().unwrap()).unwrap();
+    assert_eq!(cert.public_key(), subject.key_data());
+    assert_eq!(cert.valid_principals(), ["t".to_string()]);
+    let ca = super::certs::authority(&load(&storage, &id).unwrap()).unwrap();
+    cert.validate([&ca.fingerprint()]).expect("signed by the profile's authority");
+    let mut out = Vec::new();
+    let args: Vec<String> = ["--key", key, "--principal", "root"].map(String::from).into();
+    let error = execute(&storage, &id, "InMemory", "mint", &args, &mut out).err().unwrap();
+    assert!(error.contains("may not name principal"), "{error}");
+    let args: Vec<String> = ["--key", "/no/such/file.pub"].map(String::from).into();
+    assert!(execute(&storage, &id, "InMemory", "mint", &args, &mut Vec::new()).is_err());
+}

@@ -25,16 +25,21 @@ cxf = ["keeper", "dep:credential-exchange-format", "dep:ed25519-dalek", "dep:p25
 # `personae-vault` is a graphshell custody client; its command implementation
 # runs inside djinn through `keeper`, against the already-open vault.
 agent = [
-  "personae/ssh",
+  "ssh-ca",
   "dep:ring",
   "dep:rsa",
   "dep:rand_core",
   "dep:signature",
   "dep:ssh-agent-lib",
-  "dep:ssh-key",
   "dep:thiserror",
   "dep:tokio",
   "dep:tracing-subscriber",
+]
+# The persona certificate authority's custody half: face policies, the
+# revocation ledger, SSH key slots and certificate minting. No agent.
+ssh-ca = [
+  "personae/ssh",
+  "dep:ssh-key",
   "ssh-key/p256",
   "ssh-key/p384",
   "ssh-key/p521",
@@ -51,6 +56,7 @@ wallet = ["dep:sporran", "dep:eidetic"]
 # resident PersonaeHost authority. The cards went back to graphshell in DR-C.
 keeper = [
   "agent",
+  "ssh-ca",
   "wallet",
 ]
 # An in-memory OS-KEK store (`custody::os_kek::MemoryOsKek`) for tests and

@@ -157,6 +157,13 @@ impl Core {
                         success(Answer::Seed { public_key, seed: Secret::copy_from(&*seed) })
                     }),
             },
+            Operation::MintSshCertificate { public_key, principals, valid_for_secs } => self
+                .vault
+                .mint_ssh_certificate(&public_key, &principals, valid_for_secs)
+                .map_or_else(
+                    |code| Outcome::refused(code),
+                    |certificate| success(Answer::SshCertificate { certificate }),
+                ),
             Operation::Snapshot {} => self.vault.snapshot().map_or_else(refuse, |snapshot| {
                 success(Answer::Snapshot {
                     snapshot: Box::new(snapshot),

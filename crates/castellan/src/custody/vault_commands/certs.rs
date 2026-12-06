@@ -41,14 +41,41 @@ fn now_ms() -> u64 {
         .unwrap_or_default()
 }
 
+/// Show the authority, or set its host-certificate days with `--host-days N`.
 pub(crate) fn cmd_ca(
     output: &mut dyn Write,
-    profile: &Profile,
+    storage: &dyn crate::custody::IdentityStorage,
+    id: &personae::vault::ProfileId,
     rest: &[String],
 ) -> Result<(), String> {
+    let mut profile = storage
+        .load_profile(id)
+        .map_err(|err| format!("load profile: {err}"))?;
+    if let Some(value) = flag(rest, "--host-days") {
+        let days = value
+            .parse::<u64>()
+            .map_err(|_| "--host-days wants a positive number")?;
+        let mut ledger = ssh_krl::load_ledger(&profile).map_err(str_err)?;
+        if !ledger.set_host_cert_days(days) {
+            return Err("--host-days wants a positive number".into());
+        }
+        ssh_krl::store_ledger(&mut profile, &ledger).map_err(str_err)?;
+        storage
+            .save_profile(&profile)
+            .map_err(|err| format!("save profile: {err}"))?;
+        writeln!(output, "host certificates now default to {days} days")
+            .map_err(|error| error.to_string())?;
+    }
+    let profile = &profile;
     let ca = authority(profile)?;
     let patterns = flag(rest, "--patterns").unwrap_or_else(|| "*".to_string());
     writeln!(output, "fingerprint: {}", ca.fingerprint()).map_err(|error| error.to_string())?;
+    writeln!(
+        output,
+        "host certs: {} days",
+        ssh_krl::load_ledger(profile).map_err(str_err)?.host_cert_days()
+    )
+    .map_err(|error| error.to_string())?;
     writeln!(output, "\n# TrustedUserCAKeys / cert-authority key")
         .map_err(|error| error.to_string())?;
     writeln!(
@@ -72,8 +99,8 @@ pub(crate) fn cmd_ca(
 }
 
 /// Certify a host's public key: `mint-host --key FILE.pub --host NAME[,NAME]
-/// [--days N] [--out PATH]`. Without `--days`, the face's `host_cert_days`
-/// setting applies (default 365).
+/// [--days N] [--out PATH]`. Without `--days`, the CA's host-days setting
+/// applies (default 365).
 pub(crate) fn cmd_mint_host(
     output: &mut dyn Write,
     profile: &Profile,
@@ -90,7 +117,7 @@ pub(crate) fn cmd_mint_host(
         .collect();
     let days = match flag(rest, "--days") {
         Some(value) => value.parse::<u64>().map_err(|_| "--days wants a number")?,
-        None => ssh_face::effective_policy(profile).map_err(str_err)?.host_cert_days(),
+        None => ssh_krl::load_ledger(profile).map_err(str_err)?.host_cert_days(),
     };
     let cert = ssh_mint::mint_host_certificate(profile, &subject, &hosts, days, now_ms())?;
     let encoded = cert.to_openssh().map_err(str_err)?;
@@ -379,29 +406,12 @@ pub(crate) fn cmd_face(
                 ));
             },
         };
-        let policy = FacePolicy {
-            host_cert_days: ssh_face::load_policy(&profile).map_err(str_err)?.and_then(|old| old.host_cert_days),
-            ..policy
-        };
         ssh_face::store_policy(&mut profile, &policy).map_err(str_err)?;
         storage
             .save_profile(&profile)
             .map_err(|err| format!("save profile: {err}"))?;
         writeln!(output, "face {:?} is now a {shape} face", id.0)
             .map_err(|error| error.to_string())?;
-    }
-
-    if let Some(value) = flag(rest, "--host-days") {
-        let days = value.parse::<u64>().ok().filter(|days| *days > 0).ok_or("--host-days wants a positive number")?;
-        let policy = FacePolicy {
-            host_cert_days: Some(days),
-            ..ssh_face::effective_policy(&profile).map_err(str_err)?
-        };
-        ssh_face::store_policy(&mut profile, &policy).map_err(str_err)?;
-        storage
-            .save_profile(&profile)
-            .map_err(|err| format!("save profile: {err}"))?;
-        writeln!(output, "host certificates now default to {days} days").map_err(|error| error.to_string())?;
     }
 
     let policy = ssh_face::effective_policy(&profile).map_err(str_err)?;
@@ -421,7 +431,6 @@ pub(crate) fn cmd_face(
         .map_err(|error| error.to_string())?;
     writeln!(output, "  actions:    {}", policy.action_refs().join(", "))
         .map_err(|error| error.to_string())?;
-    writeln!(output, "  host certs: {} days", policy.host_cert_days()).map_err(|error| error.to_string())?;
     if let Some(command) = &policy.force_command {
         writeln!(output, "  forced:     {command}").map_err(|error| error.to_string())?;
     }

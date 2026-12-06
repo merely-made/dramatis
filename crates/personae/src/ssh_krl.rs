@@ -60,7 +60,14 @@ pub struct RevokedDevice {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RevocationLedger {
     devices: BTreeMap<u64, RevokedDevice>,
+    /// Days a host certificate lives when the command names none; absent,
+    /// [`DEFAULT_HOST_CERT_DAYS`]. One per persona CA, set with `ca --host-days`.
+    #[serde(default)]
+    host_cert_days: Option<u64>,
 }
+
+/// The host-certificate lifetime when the persona sets none.
+pub const DEFAULT_HOST_CERT_DAYS: u64 = 365;
 
 impl RevocationLedger {
     /// An empty ledger.
@@ -88,6 +95,20 @@ impl RevocationLedger {
             entry.grants.push(statement.certificate);
         }
         entry.at_ms = entry.at_ms.min(statement.at_ms);
+        true
+    }
+
+    /// Days a host certificate lives by default for this CA.
+    pub fn host_cert_days(&self) -> u64 {
+        self.host_cert_days.unwrap_or(DEFAULT_HOST_CERT_DAYS)
+    }
+
+    /// Set the default host-certificate days; zero is refused.
+    pub fn set_host_cert_days(&mut self, days: u64) -> bool {
+        if days == 0 {
+            return false;
+        }
+        self.host_cert_days = Some(days);
         true
     }
 
@@ -206,6 +227,17 @@ mod tests {
         );
         // The second grant was never named, and is closed anyway.
         assert!(ledger.is_revoked(device_serial(&second.certificate.scope.resource)));
+    }
+
+    #[test]
+    fn host_days_default_set_and_old_state_parses() {
+        let mut ledger = RevocationLedger::new();
+        assert_eq!(ledger.host_cert_days(), DEFAULT_HOST_CERT_DAYS);
+        assert!(!ledger.set_host_cert_days(0));
+        assert!(ledger.set_host_cert_days(90));
+        assert_eq!(ledger.host_cert_days(), 90);
+        let old: RevocationLedger = serde_json::from_str(r#"{"devices":{}}"#).unwrap();
+        assert_eq!(old.host_cert_days(), DEFAULT_HOST_CERT_DAYS);
     }
 
     #[test]

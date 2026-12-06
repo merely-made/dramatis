@@ -282,12 +282,12 @@ fn mint_host_takes_its_days_from_the_setting_with_365_as_the_default() {
     assert_eq!(days_of(&text), 365);
     let text = run("mint-host", &["--key", key, "--host", "box.local", "--days", "30"]).ok().unwrap();
     assert_eq!(days_of(&text), 30);
-    run("face", &["--host-days", "90"]).ok().unwrap();
-    assert!(run("face", &[]).ok().unwrap().contains("host certs: 90 days"));
+    run("ca", &["--host-days", "90"]).ok().unwrap();
+    assert!(run("ca", &[]).ok().unwrap().contains("host certs: 90 days"));
     let text = run("mint-host", &["--key", key, "--host", "box.local"]).ok().unwrap();
     assert_eq!(days_of(&text), 90);
     run("face", &["research", "--principal", "t"]).ok().unwrap();
-    assert!(run("face", &[]).ok().unwrap().contains("host certs: 90 days"), "a new shape keeps the setting");
-    assert!(run("face", &["--host-days", "0"]).is_err());
+    assert!(run("ca", &[]).ok().unwrap().contains("host certs: 90 days"), "a new shape keeps the setting");
+    assert!(run("ca", &["--host-days", "0"]).is_err());
     assert!(run("mint-host", &["--host", "box.local"]).is_err());
 }

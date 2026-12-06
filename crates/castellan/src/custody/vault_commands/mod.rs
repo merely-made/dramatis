@@ -41,7 +41,7 @@ pub(crate) fn execute(
         "new-profile" => cmd_new_profile(out, storage, rest),
         "list" => cmd_list(out, storage, profile, description),
         "show" => cmd_show(out, storage, profile, rest),
-        "ca" => cmd_ca(out, &load(storage, profile)?, rest),
+        "ca" => cmd_ca(out, storage, profile, rest),
         "mint" => cmd_mint(out, &load(storage, profile)?, rest),
         "mint-host" => cmd_mint_host(out, &load(storage, profile)?, rest),
         "enroll-host" => cmd_enroll_host(out, &load(storage, profile)?, rest),

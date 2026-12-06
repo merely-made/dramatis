@@ -53,21 +53,9 @@ pub struct FacePolicy {
     pub force_command: Option<String>,
     /// Addresses its certificates work from, in OpenSSH's CIDR list form.
     pub source_address: Option<String>,
-    /// Days a host certificate lives when the command names none; absent,
-    /// [`DEFAULT_HOST_CERT_DAYS`]. Owner-set with `face --host-days`.
-    #[serde(default)]
-    pub host_cert_days: Option<u64>,
 }
 
-/// The host-certificate lifetime when the persona sets none.
-pub const DEFAULT_HOST_CERT_DAYS: u64 = 365;
-
 impl FacePolicy {
-    /// Days a host certificate lives by default for this persona.
-    pub fn host_cert_days(&self) -> u64 {
-        self.host_cert_days.unwrap_or(DEFAULT_HOST_CERT_DAYS)
-    }
-
     /// The full-reach face: login, terminal, and both forwardings.
     pub fn work(principal: impl Into<String>) -> Self {
         Self {
@@ -83,7 +71,6 @@ impl FacePolicy {
             .collect(),
             force_command: None,
             source_address: None,
-            host_cert_days: None,
         }
     }
 
@@ -101,7 +88,6 @@ impl FacePolicy {
                 .collect(),
             force_command: None,
             source_address: None,
-            host_cert_days: None,
         }
     }
 
@@ -112,7 +98,6 @@ impl FacePolicy {
             actions: [ACTION_SSH_LOGIN.to_string()].into_iter().collect(),
             force_command: Some(command.into()),
             source_address: None,
-            host_cert_days: None,
         }
     }
 

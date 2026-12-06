@@ -13,7 +13,6 @@
 //! plan, ruling D24), which re-exports them and keeps the loader that fills
 //! [`CarryView`] from pandect.
 
-use personae::signing::{PendingSigningRequest, SigningRecord};
 use serde::{Deserialize, Serialize};
 
 /// Storage protection selected for the resident vault.
@@ -31,23 +30,11 @@ pub enum VaultLockView {
     Unlocked,
 }
 
-/// Whether Graphshell has taken ownership of an SSH agent endpoint.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum AgentListenerView {
-    /// H4 must retain the standalone agent while the replacement is unproved.
-    StandaloneRetained,
-    /// A nonstandard receipt endpoint is active, without changing user config.
-    ReceiptEndpoint { endpoint: String },
-    /// The standard endpoint is active after cutover proof.
-    StandardEndpoint { endpoint: String },
-}
-
 /// Vault state safe to disclose to Graphshell clients.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VaultView {
     pub protection: VaultProtectionView,
     pub lock: VaultLockView,
-    pub agent: AgentListenerView,
 }
 
 /// One public profile summary.
@@ -115,8 +102,6 @@ pub struct IdentitySurfaceSnapshot {
     pub profiles: Vec<ProfileView>,
     pub ssh_keys: Vec<SshKeyView>,
     pub carry: CarryView,
-    pub pending_signing: Vec<PendingSigningRequest>,
-    pub signing_history: Vec<SigningRecord>,
 }
 
 impl IdentitySurfaceSnapshot {

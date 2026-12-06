@@ -11,8 +11,6 @@ keywords = ["identity", "persona", "contacts", "trust", "credentials"]
 categories = ["data-structures"]
 
 [dependencies]
-# The signing records the snapshot shows (ruling D25 builds them without
-# personae's `agent`).
 personae.workspace = true
 gaz.workspace = true
 serde.workspace = true

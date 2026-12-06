@@ -24,9 +24,6 @@
 //!   recipe per OS.
 
 pub mod adoption;
-pub mod agent;
-#[cfg(windows)]
-pub mod agent_pipe;
 pub mod consent;
 pub mod core;
 mod credentials;

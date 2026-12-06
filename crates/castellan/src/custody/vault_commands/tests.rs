@@ -204,27 +204,6 @@ fn add_ssh_leaves_a_held_key_untouched() {
     }
 }
 
-/// Ruling 60 (55, 56): the same door and reasons as `ssh-add` and import.
-#[test]
-fn add_ssh_refuses_unsignable_keys_with_the_reason() {
-    let (storage, id) = empty_vault();
-    for name in [
-        "rsa1024",
-        "rsa2560",
-        "rsa8192",
-        "rsa2048e3",
-        "dsa",
-        "ecdsa521",
-    ] {
-        let reason = add_ssh_key(&storage, &id, &fixture(name), UnlockTier::Session).unwrap_err();
-        let gate = crate::custody::ssh_sign::check_signable(fixture(name).key_data())
-            .unwrap_err()
-            .to_string();
-        assert_eq!(reason, format!("refused: {gate}"), "{name}");
-    }
-    assert!(load(&storage, &id).unwrap().slots.is_empty());
-}
-
 fn mint_fixture(
     policy: &personae::ssh_face::FacePolicy,
 ) -> (crate::custody::InMemoryStorage, ProfileId) {

@@ -22,15 +22,6 @@ const MAX_SSH_PRIVATE_KEY_BYTES: u64 = 1024 * 1024;
 /// Implementations own the selected path and passphrase. Neither appears in
 /// the browser request or response types.
 pub trait NativeIdentityUi: Send + Sync {
-    /// Confirm facts obtained from the authority, never text or an answer
-    /// supplied by the requesting app. Absence of a native UI refuses.
-    fn confirm_signing(
-        &self,
-        _pending: &personae::signing::PendingSigningRequest,
-        _decision: personae::signing::SigningDecision,
-    ) -> Result<bool, NativeIdentityFailure> {
-        Err(NativeIdentityFailure::UiUnavailable)
-    }
     /// Resident-owned confirmation; apps cannot supply the answer.
     fn confirm_quarantine(
         &self,

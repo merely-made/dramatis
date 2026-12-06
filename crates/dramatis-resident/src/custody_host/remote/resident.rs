@@ -36,8 +36,8 @@ impl ResidentCustody for RemoteHost {
         &self,
         wallet_root: Option<&Path>,
     ) -> Result<ResidentStatus, CustodyRefusal> {
-        // Status contains these facts at one generation. Snapshot also carries
-        // the owner's entire SSH signing history and can exceed a wire frame.
+        // Status contains these facts at one generation. Snapshot is
+        // a larger read and can exceed a wire frame.
         let status = self.read_status(Duration::from_secs(2))?;
         let custody_epoch = Some(epoch(&status)?);
         let (lock, persona_public_key, wallet_public_key) = if status.locked {

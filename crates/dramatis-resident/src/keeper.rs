@@ -29,8 +29,6 @@ use dramatis::view::IdentitySurfaceSnapshot;
 use personae::{IdentityError, RetainedKeys};
 
 mod review;
-#[cfg(feature = "in-process-custody")]
-pub(crate) mod signing;
 use crate::identity_ui::{
     NativeIdentityUi, UnavailableNativeIdentityUi, apply_native_identity_action,
 };
@@ -149,10 +147,6 @@ impl IdentityAuthority for Keeper {
     }
 
     fn apply_intent(&self, intent: &str, payload: &[u8]) -> Result<(), String> {
-        use dramatis::intents::{SIGNING_APPROVE_IDLE_INTENT, SIGNING_APPROVE_ONCE_INTENT, SIGNING_DENY_INTENT};
-        if matches!(intent, SIGNING_APPROVE_IDLE_INTENT | SIGNING_APPROVE_ONCE_INTENT | SIGNING_DENY_INTENT) {
-            return self.host.confirm_signing(self.ui.as_ref(), intent, payload);
-        }
         self.host.apply_intent(intent, payload)
     }
 }

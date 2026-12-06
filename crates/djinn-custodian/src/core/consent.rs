@@ -62,10 +62,8 @@ impl Core {
         self.active = None;
         let mut granted = None;
         let outcome = if !accept {
-            self.withdraw(&pending);
             Outcome::refused("consent-denied")
         } else if now >= pending.deadline || !self.pending_authorized(&pending) {
-            self.withdraw(&pending);
             Outcome::refused("invalidated")
         } else {
             if local_cache && pending.consent == Consent::PerGeneration {
@@ -105,8 +103,7 @@ impl Core {
             };
             let pending = self.queue.remove(position).expect("position is in range");
             let outcome = if now >= pending.deadline || !self.pending_authorized(&pending) {
-                self.withdraw(&pending);
-                Outcome::refused("invalidated")
+                    Outcome::refused("invalidated")
             } else {
                 self.execute(pending.deferred, effects)
             };
@@ -118,7 +115,7 @@ impl Core {
         if self.vault.is_locked() || self.revoked.contains(&pending.principal) {
             return false;
         }
-        if pending.session != NO_SESSION && !self.sessions.contains_key(&pending.session) {
+        if !self.sessions.contains_key(&pending.session) {
             return false;
         }
         let Some(principal) = self
@@ -138,15 +135,6 @@ impl Core {
             Deferred::Revoke { .. } => self
                 .granted(&principal, |grant| matches!(grant, Grant::Revoke { .. }))
                 .is_ok_and(|(index, _)| index == pending.grant),
-            Deferred::Signing(id) => {
-                principal.same_user
-                    && self.sessions.values().any(|s| s.peer == pending.requester)
-                    && self
-                        .vault
-                        .pending_signing()
-                        .iter()
-                        .any(|p| p.request.request_id == *id)
-            },
         }
     }
 }

@@ -150,9 +150,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
                 replaced_existing: true,
             });
         }
-        // Ruling 56: only keys the agent can sign are taken in.
-        crate::custody::ssh_sign::check_signable(private.key_data())
-            .map_err(|refused| IdentityIntentError::UnsignableKey(refused.to_string()))?;
         let slot = ssh_slot::slot_for(&private, tier)?;
         let comment = private.comment().to_string();
         if &destination == vault.profile_id() {
@@ -229,65 +226,5 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
             return Ok(None);
         };
         epoch_sealer_for_persona(data_root, persona)
-    }
-
-    /// Capture authoritative request facts before displaying a native dialog.
-    pub fn begin_native_signing(
-        &self,
-        request_id: Uuid,
-    ) -> Result<NativeSigningContext, IdentityIntentError> {
-        let vault = self.vault.lock().unwrap();
-        if vault.is_locked() {
-            return Err(IdentityIntentError::Locked);
-        }
-        let pending = self
-            .approval
-            .pending()
-            .into_iter()
-            .find(|p| p.request.request_id == request_id)
-            .ok_or(DecisionError::NotPending)?;
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(u64::MAX);
-        if pending.request.profile != vault.current_profile()?.id.0 || pending.expires_at_ms <= now
-        {
-            return Err(IdentityIntentError::StaleSigningConfirmation);
-        }
-        Ok(NativeSigningContext {
-            pending,
-            generation: self.lock.generation.load(Ordering::SeqCst),
-        })
-    }
-
-    /// Called only after the resident-owned UI confirms the captured facts.
-    /// Lock/profile transitions and expiry invalidate the confirmation.
-    pub fn complete_native_signing(
-        &self,
-        context: NativeSigningContext,
-        decision: SigningDecision,
-    ) -> Result<(), IdentityIntentError> {
-        let vault = self.vault.lock().unwrap();
-        if vault.is_locked() {
-            return Err(IdentityIntentError::Locked);
-        }
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(u64::MAX);
-        if self.lock.generation.load(Ordering::SeqCst) != context.generation
-            || context.pending.expires_at_ms <= now
-            || vault.current_profile()?.id.0 != context.pending.request.profile
-            || !self
-                .approval
-                .pending()
-                .iter()
-                .any(|p| p == &context.pending)
-        {
-            return Err(IdentityIntentError::StaleSigningConfirmation);
-        }
-        self.approval
-            .decide(context.pending.request.request_id, decision)?;
-        Ok(())
     }
 }

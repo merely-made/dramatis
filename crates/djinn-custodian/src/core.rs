@@ -76,12 +76,7 @@ enum Deferred {
     Revoke {
         principal: String,
     },
-    /// A per-use SSH signing request waiting in Castellan's broker.
-    Signing(uuid::Uuid),
 }
-
-/// The session id internal petitions carry: no client waits on them.
-const NO_SESSION: SessionId = 0;
 
 /// What a consent petition shows: operation, profile, namespace and the
 /// digest of the bytes or salts involved.
@@ -114,7 +109,6 @@ pub struct Core {
     consented: HashSet<(String, usize, u64)>,
     queue: VecDeque<Pending>,
     active: Option<String>,
-    signing: HashSet<uuid::Uuid>,
     unlock_deadline: Option<UnlockDeadline>,
 }
 
@@ -144,7 +138,6 @@ impl Core {
             consented: HashSet::new(),
             queue: VecDeque::new(),
             active: None,
-            signing: HashSet::new(),
             unlock_deadline: None,
         })
     }
@@ -180,7 +173,7 @@ impl Core {
         }
     }
 
-    /// The vault, for the SSH agent and the signing-consent bridge.
+    /// The vault.
     pub fn custody(&self) -> &HostCustody {
         &self.vault
     }
@@ -387,26 +380,16 @@ impl Core {
         }
     }
 
-    /// Answer the session that asked; a signing petition has none.
+    /// Answer the session that asked.
     fn settle(&self, session: SessionId, request: u64, outcome: Outcome, effects: &mut Effects) {
-        if session != NO_SESSION {
-            effects.messages.push((
-                session,
-                ServerMessage::Outcome {
-                    request,
-                    generation: self.generation,
-                    outcome,
-                },
-            ));
-        }
-    }
-
-    /// A petition that will not run: an SSH request is denied in the broker
-    /// at once rather than left to Castellan's own timeout.
-    fn withdraw(&self, pending: &Pending) {
-        if let Deferred::Signing(request) = pending.deferred {
-            let _ = self.vault.decide_signing(request, false);
-        }
+        effects.messages.push((
+            session,
+            ServerMessage::Outcome {
+                request,
+                generation: self.generation,
+                outcome,
+            },
+        ));
     }
 
     fn cancel(&mut self, which: impl Fn(&Pending) -> bool, effects: &mut Effects) {
@@ -416,7 +399,6 @@ impl Core {
                 if self.active.as_deref() == Some(pending.digest.as_str()) {
                     self.active = None;
                 }
-                self.withdraw(&pending);
                 self.settle(
                     pending.session,
                     pending.request,
@@ -447,7 +429,6 @@ impl Core {
                 if self.active.as_deref() == Some(pending.digest.as_str()) {
                     self.active = None;
                 }
-                self.withdraw(&pending);
                 self.settle(
                     pending.session,
                     pending.request,

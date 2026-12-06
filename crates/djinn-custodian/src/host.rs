@@ -263,13 +263,10 @@ impl HostCustody {
                 vault: VaultView {
                     protection: VaultProtectionView::Passphrase,
                     lock: VaultLockView::Locked,
-                    agent: dramatis::view::AgentListenerView::StandaloneRetained,
                 },
                 profiles: Vec::new(),
                 ssh_keys: Vec::new(),
                 carry: CarryView::default(),
-                pending_signing: Vec::new(),
-                signing_history: Vec::new(),
             }),
         }
     }
@@ -351,13 +348,9 @@ impl HostCustody {
         provider.attest_derived_key(salt).map(|a| parts(&a)).map_err(identity)
     }
 
-    /// One identity intent. Signing decisions belong to the custodian's own
-    /// consent channel and are refused here (C04).
+    /// One identity intent.
     pub fn intent(&mut self, intent: &str, payload: &[u8]) -> Result<(), String> {
-        use dramatis::intents::{SIGNING_APPROVE_IDLE_INTENT, SIGNING_APPROVE_ONCE_INTENT, SIGNING_DENY_INTENT, VAULT_LOCK_INTENT};
-        if matches!(intent, SIGNING_APPROVE_IDLE_INTENT | SIGNING_APPROVE_ONCE_INTENT | SIGNING_DENY_INTENT) {
-            return Err("signing decisions are made only on the custodian's consent channel".into());
-        }
+        use dramatis::intents::VAULT_LOCK_INTENT;
         // A lock advances the generation and reports its barrier; only the
         // lock operation does that.
         if intent == VAULT_LOCK_INTENT {
@@ -466,29 +459,6 @@ impl HostCustody {
 
     pub(crate) fn host(&self) -> Result<&Arc<Host>, Refusal> {
         self.unlocked()
-    }
-
-    /// Pending SSH signing requests for the consent channel.
-    pub fn pending_signing(&self) -> Vec<personae::signing::PendingSigningRequest> {
-        match &self.host {
-            Some(host) => host.snapshot().map(|s| s.pending_signing).unwrap_or_default(),
-            None => Vec::new(),
-        }
-    }
-
-    /// Resolve one pending SSH request after the consent channel decided.
-    pub fn decide_signing(&self, request: uuid::Uuid, accept: bool) -> Result<(), Refusal> {
-        let host = self.host.as_ref().ok_or(Refusal("locked"))?;
-        match accept {
-            true => host.approve_once(request),
-            false => host.deny(request),
-        }
-        .map_err(|_| Refusal("signing-request-not-pending"))
-    }
-
-    /// A fresh SSH agent session over the custodian's vault.
-    pub fn agent_session(&self) -> Option<castellan::custody::agent::VaultAgent<Box<dyn IdentityStorage>>> {
-        self.host.as_ref().map(|host| host.agent_session())
     }
 }
 

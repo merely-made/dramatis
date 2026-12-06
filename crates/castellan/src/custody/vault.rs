@@ -446,8 +446,7 @@ impl<S: IdentityStorage> IdentityVault<S> {
     ///
     /// This is the vault-level switching the [`ProfileId`] docs promise. It is
     /// deliberately **not** a restart: everything reading this vault — every
-    /// consumer of a shared `Arc<Mutex<IdentityVault>>`, including a
-    /// [`crate::custody::agent::VaultAgent`] serving SSH keys — speaks as the new
+    /// consumer of a shared `Arc<Mutex<IdentityVault>>` — speaks as the new
     /// persona from its next operation, with no process anywhere told to die.
     ///
     /// Loads before replacing, so a profile that will not load leaves the

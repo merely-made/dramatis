@@ -70,9 +70,6 @@ pub struct VaultConfig {
     /// beside the vault (persona document D25). Each is only read.
     #[serde(default)]
     pub old_wallets: Vec<std::path::PathBuf>,
-    /// Where the custodian serves the SSH agent, when it is served.
-    #[serde(default)]
-    pub agent_endpoint: Option<String>,
 }
 
 /// One principal, matched on an OS fact.

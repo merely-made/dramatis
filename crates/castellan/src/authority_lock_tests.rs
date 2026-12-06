@@ -13,9 +13,8 @@ use std::path::Path;
 
 use crate::custody::{Profile, SealedProfileStorage};
 use personae::{Ed25519Keypair, PersonaId, ProfileId};
-use ssh_agent_lib::agent::Session;
-use ssh_agent_lib::proto::SignRequest;
 use tempfile::tempdir;
+use uuid::Uuid;
 
 use super::*;
 use crate::items::ItemStoreError;
@@ -40,10 +39,6 @@ struct Locked {
 }
 
 fn lockable(dir: &Path) -> Locked {
-    lockable_with_timeout(dir, Duration::from_secs(2))
-}
-
-fn lockable_with_timeout(dir: &Path, decision_timeout: Duration) -> Locked {
     let storage = SealedProfileStorage::open_with_key(dir.join("vault"), ROOT);
     storage.enroll_passphrase(PASSPHRASE).unwrap();
     let mut key = PrivateKey::random(
@@ -69,11 +64,10 @@ fn lockable_with_timeout(dir: &Path, decision_timeout: Duration) -> Locked {
             Ed25519Keypair::from_seed([0x2c; 32]),
         ))
         .unwrap();
-    let host = PersonaeHost::with_decision_timeout(
+    let host = PersonaeHost::new(
         IdentityVault::open(storage, &ProfileId("research".into())).unwrap(),
         None,
         VaultProtectionView::OsProtected,
-        decision_timeout,
     );
     let resident =
         CastellanResident::claim_derived(dir.join("records"), dir.join("freshness"), &host, SALTS)
@@ -287,52 +281,6 @@ fn failure_to_clear_the_restart_barrier_relocks_every_holder() {
     );
 }
 
-#[tokio::test]
-async fn native_signing_confirmation_does_not_survive_a_complete_lock_unlock_interval() {
-    use personae::signing::{SigningPolicy, SigningRequest};
-    let dir = tempdir().unwrap();
-    // This tests generation invalidation, not a two-second approval deadline.
-    // Real passphrase KDF work may take longer under a parallel full suite.
-    let fixture = lockable_with_timeout(dir.path(), Duration::from_secs(120));
-    let broker = fixture.host.approval.clone();
-    let request = SigningRequest::new(
-        "research",
-        "public-fixture-key",
-        "ssh.sign",
-        b"synthetic",
-        "test",
-    );
-    let id = request.request_id;
-    let waiting =
-        tokio::spawn(async move { broker.authorize(request, SigningPolicy::PerUse).await });
-    while fixture.host.approval.pending().is_empty() {
-        tokio::task::yield_now().await;
-    }
-    let old = fixture.host.begin_native_signing(id).unwrap();
-    fixture.host.lock_vault().unwrap();
-    unlock(&fixture.host);
-    assert!(matches!(
-        fixture.host.complete_native_signing(
-            old,
-            SigningDecision::Approve {
-                remember: RememberApproval::Once
-            }
-        ),
-        Err(IdentityIntentError::StaleSigningConfirmation)
-    ));
-    let fresh = fixture.host.begin_native_signing(id).unwrap();
-    fixture
-        .host
-        .complete_native_signing(
-            fresh,
-            SigningDecision::Approve {
-                remember: RememberApproval::Once,
-            },
-        )
-        .unwrap();
-    assert!(waiting.await.unwrap().is_ok());
-}
-
 /// A holder registered while locked drops its keys at once.
 #[test]
 fn a_holder_joining_a_locked_vault_locks() {
@@ -491,24 +439,6 @@ fn revocation_and_the_wallet_sealer_are_refused_while_locked() {
     ));
 }
 
-// ─── Rulings 8 and 9: the agent, in process ───────────────────────────────
-
-#[tokio::test]
-async fn the_agent_locks_the_whole_resident_and_refuses_to_unlock_it() {
-    let dir = tempdir().unwrap();
-    let fixture = lockable(dir.path());
-    let mut agent = fixture.host.agent_session();
-    agent.lock(String::from("pw")).await.unwrap();
-    assert!(fixture.host.is_locked());
-    assert!(
-        fixture.resident.is_locked(),
-        "the agent's lock is the host's"
-    );
-    assert_eq!(*fixture.host.lock_state().borrow(), VaultLockView::Locked);
-    assert!(agent.unlock(String::from("castellan lock")).await.is_err());
-    assert!(fixture.host.is_locked());
-}
-
 /// The persisted lock (rulings 5, 80): with it kept, a lock writes the
 /// vault's marker and an unlock clears it; without it, nothing is written.
 #[test]
@@ -537,6 +467,3 @@ fn a_kept_persisted_lock_follows_lock_and_unlock() {
             .is_ok()
     );
 }
-
-#[path = "authority_lock_tests/wire.rs"]
-mod wire;

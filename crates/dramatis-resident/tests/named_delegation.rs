@@ -37,7 +37,6 @@ async fn named_graphshell_invitation_uses_the_checked_remote_signer() {
             grants: serde_json::from_str(&grants).unwrap(),
             consent: "deny",
             mechanism: None,
-            agent: false,
         },
     )
     .unwrap();

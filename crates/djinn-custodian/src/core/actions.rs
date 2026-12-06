@@ -35,12 +35,6 @@ impl Core {
                 }
                 outcome
             },
-            Deferred::Signing(request) => match self.vault.decide_signing(request, true) {
-                Ok(()) => Outcome::Success {
-                    answer: Answer::Done {},
-                },
-                Err(refusal) => Outcome::refused(refusal.0),
-            },
             Deferred::Revoke { principal } => {
                 self.revoked.insert(principal.clone());
                 if !self.advance() {

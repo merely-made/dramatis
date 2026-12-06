@@ -6,11 +6,10 @@
 
 //! The H2 operations at the core: the public model and profile intents,
 //! derived keys of either root, the wallet's epochs, retained payloads, the
-//! credential catalog and per-use SSH signing, each checked against the
+//! credential catalog and SSH key import, each checked against the
 //! vault or wallet opened directly and each refused without its grant.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use castellan::custody::bootstrap::{self, Unlock};
 use castellan::custody::{IdentityStorage, Profile};
@@ -108,8 +107,8 @@ fn the_public_model_answers_while_locked_and_follows_profile_intents() {
     let status = h.core.status();
     assert_eq!(status.profile.as_deref(), Some("home"), "the status follows the switch");
     assert_eq!(status.master_public_key, Some(direct(dir.path(), "home").master_public_key().to_bytes()));
-    let decision = intent(dramatis::intents::SIGNING_DENY_INTENT, json!({}));
-    assert!(code(&h.outcome(session, decision)).starts_with("intent-refused"), "signing decisions are not intents");
+    let retired = intent("castellan.signing.deny", json!({}));
+    assert!(code(&h.outcome(session, retired)).starts_with("intent-refused"), "a retired intent name is refused");
 
     let mut bare = Harness::new(config(&dir, "deny", base(json!([]))));
     let session = bare.open(djinn());
@@ -342,64 +341,6 @@ fn passphrase_change_and_ssh_import_need_the_manage_grant() {
     assert!(snapshot.ssh_keys.iter().any(|k| serde_json::to_string(k).unwrap().contains(&fingerprint)));
     let garbage = Operation::ImportSshKey { key: Secret::copy_from(b"not a key"), passphrase: None, options: Bytes(br#"{"unlock_policy":{"kind":"session"}}"#.to_vec()) };
     assert!(code(&h.outcome(session, garbage)).starts_with("import-refused"));
-}
-
-/// One SSH signature through the custodian's agent, on its own thread.
-fn sign_through_agent(mut agent: castellan::custody::agent::VaultAgent<Box<dyn IdentityStorage>>, public: ssh_key::public::KeyData) -> std::thread::JoinHandle<Result<ssh_key::Signature, String>> {
-    use ssh_agent_lib::agent::Session;
-    std::thread::spawn(move || {
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
-        runtime.block_on(async move {
-            agent
-                .sign(ssh_agent_lib::proto::SignRequest { credential: public.into(), data: b"ssh payload".to_vec(), flags: 0 })
-                .await
-                .map_err(|e| e.to_string())
-        })
-    })
-}
-
-#[test]
-fn per_use_ssh_signing_is_petitioned_to_the_consent_channel() {
-    let dir = vault();
-    let mut h = Harness::new(config(&dir, "channel", base(json!([{"operation": "manage", "consent": "none"}]))));
-    let session = h.open(djinn());
-    let helper = h.open(consent_helper());
-    h.unlock(session);
-    let key = ssh_key::PrivateKey::from(ssh_key::private::Ed25519Keypair::from_seed(&[0x42; 32]));
-    let import = Operation::ImportSshKey {
-        key: Secret::copy_from(key.to_openssh(ssh_key::LineEnding::LF).unwrap().as_bytes()),
-        passphrase: None,
-        options: Bytes(br#"{"unlock_policy":{"kind":"per_use"}}"#.to_vec()),
-    };
-    answer(h.outcome(session, import));
-    let public = key.public_key().key_data().clone();
-
-    for accept in [true, false] {
-        let signer = sign_through_agent(h.core.custody().agent_session().unwrap(), public.clone());
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
-        let petition = loop {
-            let effects = h.core.petition_signing(h.now);
-            if let Some(petition) = petition_in(&effects, helper) {
-                break petition;
-            }
-            assert!(std::time::Instant::now() < deadline, "no petition");
-            std::thread::sleep(Duration::from_millis(20));
-        };
-        assert_eq!(petition.operation, "ssh-sign");
-        assert!(petition_in(&h.core.petition_signing(h.now), helper).is_none(), "one petition per request");
-        let (recorded, _) = h.core.decide(Decider::Session(helper), petition.request, &petition.digest, petition.generation, accept, h.now);
-        recorded.unwrap();
-        let signed = signer.join().unwrap();
-        match accept {
-            true => {
-                let signature = signed.expect("approved on the consent channel");
-                let key = personae::Ed25519PublicKey::from_bytes(&public.ed25519().unwrap().0).unwrap();
-                let raw: [u8; 64] = signature.as_bytes().try_into().unwrap();
-                assert!(key.verify(b"ssh payload", &personae::Ed25519Signature::from_bytes(&raw)));
-            },
-            false => assert!(signed.is_err(), "a denial reaches the waiting client at once"),
-        }
-    }
 }
 
 #[test]

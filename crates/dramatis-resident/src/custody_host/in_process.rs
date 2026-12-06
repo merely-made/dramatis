@@ -338,8 +338,4 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
             reason: "the credential catalog is held by the custodian".into(),
         })
     }
-
-    fn confirm_signing(&self, ui: &dyn NativeIdentityUi, intent: &str, payload: &[u8]) -> Result<(), String> {
-        crate::keeper::signing::confirm(self, ui, intent, payload)
-    }
 }

@@ -85,46 +85,6 @@ fn reimporting_a_held_key_rewrites_nothing() {
     }
 }
 
-/// Rulings 55 and 56: import refuses what the agent cannot sign, naming
-/// why, and stores nothing.
-#[test]
-fn native_import_refuses_unsignable_keys_with_the_reason() {
-    let host = PersonaeHost::new(
-        IdentityVault::with_profile(
-            InMemoryStorage::new(),
-            Profile::new(
-                ProfileId("research".to_string()),
-                "Research",
-                Ed25519Keypair::from_seed([0x4d; 32]),
-            ),
-        ),
-        None,
-        VaultProtectionView::Ephemeral,
-    );
-    for name in [
-        "rsa1024",
-        "rsa2560",
-        "rsa8192",
-        "rsa2048e3",
-        "dsa",
-        "ecdsa521",
-    ] {
-        let error = host
-            .import_ssh_private(fixture(name), session_import())
-            .unwrap_err();
-        let IdentityIntentError::UnsignableKey(reason) = &error else {
-            panic!("{name}: {error}");
-        };
-        assert!(
-            reason.contains("2048 to 4096 bits")
-                || reason.contains("ssh-dss")
-                || reason.contains("P-521"),
-            "{name}: {reason}"
-        );
-    }
-    assert!(host.snapshot().unwrap().ssh_keys.is_empty());
-}
-
 fn slot_parts(
     host: &PersonaeHost<InMemoryStorage>,
     key: &ProtocolKey,
@@ -202,82 +162,6 @@ fn native_import_holds_rsa_and_ecdsa_beside_an_untouched_ed25519_slot() {
 
     assert_eq!(slot_parts(&host, &ed_key), before, "the Ed25519 slot");
     assert_eq!(host.snapshot().unwrap().ssh_keys.len(), 1 + P4A_KEYS.len());
-}
-
-/// The resident's agent signs each imported key over the named-pipe wire,
-/// RSA as the request's flags ask, and refuses a flagless RSA request.
-#[cfg(windows)]
-#[tokio::test]
-async fn imported_rsa_and_ecdsa_keys_sign_over_the_named_pipe_wire() {
-    use ssh_agent_lib::client::Client;
-    use ssh_key::{EcdsaCurve, HashAlg};
-    use tokio::net::windows::named_pipe::ClientOptions;
-
-    let host = PersonaeHost::with_decision_timeout(
-        IdentityVault::with_profile(
-            InMemoryStorage::new(),
-            Profile::new(
-                ProfileId("research".to_string()),
-                "Research",
-                Ed25519Keypair::from_seed([0x4b; 32]),
-            ),
-        ),
-        None,
-        VaultProtectionView::Ephemeral,
-        Duration::from_secs(2),
-    );
-    for name in P4A_KEYS {
-        host.import_ssh_private(fixture(name), session_import())
-            .unwrap();
-    }
-    let endpoint = format!(r"\\.\pipe\castellan-p4a-receipt-{}", Uuid::new_v4());
-    let listener = host.bind_receipt_listener(&endpoint).unwrap();
-    let server = tokio::spawn(ssh_agent_lib::agent::listen(listener, host.agent_session()));
-    let mut client = Client::new(ClientOptions::new().open(&endpoint).unwrap());
-    assert_eq!(
-        client.request_identities().await.unwrap().len(),
-        2 * P4A_KEYS.len()
-    );
-
-    let rsa = |hash| Algorithm::Rsa { hash: Some(hash) };
-    let ecdsa = |curve| Algorithm::Ecdsa { curve };
-    for (name, flags, expected) in [
-        ("rsa2048", 0x02, rsa(HashAlg::Sha256)),
-        ("rsa2048", 0x04, rsa(HashAlg::Sha512)),
-        ("rsa4096", 0x02, rsa(HashAlg::Sha256)),
-        ("rsa4096", 0x04, rsa(HashAlg::Sha512)),
-        ("ecdsa256", 0, ecdsa(EcdsaCurve::NistP256)),
-        ("ecdsa384", 0, ecdsa(EcdsaCurve::NistP384)),
-    ] {
-        let public = PublicKey::from(&fixture(name));
-        let signature = client
-            .sign(SignRequest {
-                credential: public.key_data().clone().into(),
-                data: b"castellan-p4a-wire".to_vec(),
-                flags,
-            })
-            .await
-            .unwrap();
-        assert_eq!(signature.algorithm(), expected, "{name} flags {flags}");
-        public
-            .key_data()
-            .verify(b"castellan-p4a-wire", &signature)
-            .unwrap();
-    }
-    let flagless = client
-        .sign(SignRequest {
-            credential: PublicKey::from(&fixture("rsa2048"))
-                .key_data()
-                .clone()
-                .into(),
-            data: b"castellan-p4a-wire".to_vec(),
-            flags: 0,
-        })
-        .await;
-    assert!(flagless.is_err(), "ssh-rsa (SHA-1) is never signed");
-
-    server.abort();
-    let _ = server.await;
 }
 
 #[test]

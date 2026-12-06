@@ -22,7 +22,7 @@ mod certs;
 use certs::{cmd_ca, cmd_enroll_host, cmd_face, cmd_krl, cmd_mint, cmd_mint_host, cmd_revoke};
 
 /// A public CA installation script. Executed by the terminal after custody
-/// returns, so SSH can call the live agent without waiting on the vault mutex.
+/// returns, so the terminal does not wait on the vault mutex.
 pub(crate) struct Enrollment {
     pub target: String,
     pub script: String,
@@ -322,9 +322,6 @@ fn add_ssh_key(
     if let Some(held) = profile.slots.get(&key) {
         return Ok(AddSsh::AlreadyHeld(held.unlock_tier()));
     }
-    // Ruling 56: only keys the agent can sign are taken in.
-    crate::custody::ssh_sign::check_signable(private.key_data())
-        .map_err(|refused| format!("refused: {refused}"))?;
     let slot = ssh_slot::slot_for(private, tier).map_err(|err| err.to_string())?;
     let mut vault = crate::custody::IdentityVault::with_profile(storage, profile);
     vault

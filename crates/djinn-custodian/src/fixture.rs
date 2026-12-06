@@ -33,8 +33,6 @@ pub struct Fixture {
     pub wallet: PathBuf,
     /// The client file a Djinn reads in place of the installed one.
     pub client_file: PathBuf,
-    /// Where the SSH agent is served, when asked for.
-    pub agent: Option<PathBuf>,
     pub service: Arc<Service>,
 }
 
@@ -47,9 +45,6 @@ pub struct Spec<'a> {
     pub grants: serde_json::Value,
     pub consent: &'a str,
     pub mechanism: Option<Arc<dyn Mechanism>>,
-    /// Serve the SSH agent beside the custody socket, as an installed
-    /// custodian does (the service bridges its per-use requests to consent).
-    pub agent: bool,
 }
 
 /// Create the vault under `root` and serve it: on a socket there on Unix, on
@@ -137,19 +132,14 @@ fn start_inner(root: &Path, spec: Spec<'_>, create: bool, run: PathBuf, lease: O
         .spawn(move || serving.serve(&*listener))
         .map_err(|e| e.to_string())?;
     account.ready(&endpoint)?;
-    let agent = match spec.agent {
-        true => Some(account.agent(&service, &run, &endpoint)?),
-        false => None,
-    };
     let client_file = root.join("client.json");
-    let client = serde_json::json!({"endpoint": endpoint, "server": account.server(), "agent": agent});
+    let client = serde_json::json!({"endpoint": endpoint, "server": account.server()});
     std::fs::write(&client_file, serde_json::to_vec(&client).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     Ok(Fixture {
         wallet: personae::wallet_dir(&vault),
         vault,
         data_root,
         client_file,
-        agent,
         service,
     })
 }
@@ -184,14 +174,6 @@ impl Account {
     /// A bound socket already accepts.
     fn ready(&self, _: &Path) -> Result<(), String> {
         Ok(())
-    }
-    fn agent(&self, service: &Service, run: &Path, _: &Path) -> Result<PathBuf, String> {
-        use std::os::unix::fs::PermissionsExt;
-        let path = run.join("agent.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&path).map_err(|e| e.to_string())?;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
-        crate::agent::spawn(Service::clone(service), listener, Some(self.0)).map_err(|e| e.to_string())?;
-        Ok(path)
     }
 }
 
@@ -234,11 +216,6 @@ impl Account {
         }
         Ok(())
     }
-    fn agent(&self, service: &Service, _: &Path, endpoint: &Path) -> Result<PathBuf, String> {
-        let name = format!("{}-agent", endpoint.display());
-        crate::agent_pipe::spawn(Service::clone(service), name.clone(), self.0.clone()).map_err(|e| e.to_string())?;
-        Ok(name.into())
-    }
 }
 
 #[cfg(all(test, any(unix, windows)))]
@@ -269,7 +246,6 @@ mod transport_tests {
             grants: serde_json::json!([{"operation": "status"}, {"operation": "unlock"}]),
             consent: "deny",
             mechanism: None,
-            agent: false,
         }).unwrap();
         let file = crate::helper::ClientFile::read(&fixture.client_file).unwrap();
         let wrong = ServerExpectation { unix_uids: vec![u32::MAX], windows_sids: vec!["S-1-5-18".into()], ..ServerExpectation::default() };

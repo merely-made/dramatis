@@ -37,7 +37,6 @@ pub enum SshKeyMutationKind {
 /// Result of applying one local identity control.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum IdentityIntentOutcome {
-    SigningDecision,
     SshKeyMutation(SshKeyMutationReceipt),
     DeviceRevocation(DeviceRevocationReceipt),
     ProfileSwitch(ProfileSwitchReceipt),

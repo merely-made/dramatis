@@ -143,9 +143,6 @@ fn main() {
         forget_canary(2);
     }
 
-    // The agent's listing, which mints a certificate from the master.
-    #[cfg(feature = "agent")]
-    agent_listing(&mut report, dir.path(), seed, &payload);
 
     clear_canaries();
     if report.failures > 0 {
@@ -323,41 +320,4 @@ fn authoritative_lock(report: &mut Report, root: &std::path::Path) {
     drop((store, clone));
     forget_canary(2);
     forget_canary(3);
-}
-
-#[cfg(feature = "agent")]
-fn agent_listing(report: &mut Report, root: &std::path::Path, seed: [u8; 32], payload: &[u8]) {
-    use ssh_agent_lib::agent::Session;
-    use std::future::Future;
-    use std::task::{Context, Poll, Waker};
-
-    let storage = SealedProfileStorage::open_with_key(root.join("agent"), [0x52; 32]);
-    let mut profile = canary_profile(seed, payload);
-    let ssh = ssh_key::private::PrivateKey::from(ssh_key::private::Ed25519Keypair::from_seed(
-        &[0x33; 32],
-    ));
-    profile.slots.insert(
-        castellan::custody::agent::protocol_key_for(&ssh),
-        castellan::custody::ssh_slot::slot_for(&ssh, UnlockTier::Session).unwrap(),
-    );
-    drop(ssh);
-    let mut agent =
-        castellan::custody::agent::VaultAgent::new(IdentityVault::with_profile(storage, profile));
-    arm();
-    phase(1);
-    {
-        let mut listing = std::pin::pin!(agent.request_identities());
-        let Poll::Ready(identities) = listing
-            .as_mut()
-            .poll(&mut Context::from_waker(Waker::noop()))
-        else {
-            panic!("the listing awaits nothing");
-        };
-        // A certified key is listed twice: certificate, then bare key.
-        assert_eq!(identities.unwrap().len(), 2);
-    }
-    phase(2);
-    drop(agent);
-    let (hits, overflow) = disarm();
-    report.check("agent listing", &["setup", "list", "drop"], &hits, overflow);
 }

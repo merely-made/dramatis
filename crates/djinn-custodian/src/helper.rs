@@ -31,14 +31,19 @@ use serde::Deserialize;
 pub struct ClientFile {
     pub endpoint: String,
     pub server: ServerExpectation,
-    #[serde(default)]
-    pub agent: Option<String>,
 }
 
 impl ClientFile {
     pub fn read(path: &Path) -> Result<Self, String> {
         let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))
+        let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        if value.get("agent").is_some() {
+            return Err(format!(
+                "{} is in an old form this build does not read (it names an SSH agent endpoint); it is left as it is",
+                path.display()
+            ));
+        }
+        serde_json::from_value(value).map_err(|e| format!("{}: {e}", path.display()))
     }
 }
 
@@ -146,13 +151,15 @@ mod client_file {
         let path = dir.path().join("client.json");
         std::fs::write(
             &path,
-            br#"{"endpoint": "\\\\.\\pipe\\djinn-custodian-S-1-5-21-1", "server": {"windows_sids": ["S-1-5-80-9"]}, "agent": "\\\\.\\pipe\\djinn-custodian-S-1-5-21-1-agent"}"#,
+            br#"{"endpoint": "\\\\.\\pipe\\djinn-custodian-S-1-5-21-1", "server": {"windows_sids": ["S-1-5-80-9"]}}"#,
         )
         .unwrap();
         let file = ClientFile::read(&path).unwrap();
         assert_eq!(file.endpoint, r"\\.\pipe\djinn-custodian-S-1-5-21-1");
         assert_eq!(file.server.windows_sids, vec!["S-1-5-80-9".to_string()]);
-        assert!(file.agent.unwrap().ends_with("-agent"));
+        std::fs::write(&path, br#"{"endpoint": "x", "server": {}, "agent": "a"}"#).unwrap();
+        let old = ClientFile::read(&path).unwrap_err();
+        assert!(old.contains("old form this build does not read"), "{old}");
         std::fs::write(&path, br#"{"endpoint": "x", "server": {}, "extra": 1}"#).unwrap();
         assert!(ClientFile::read(&path).is_err(), "unknown fields are refused");
         assert!(ClientFile::read(&dir.path().join("absent.json")).is_err());

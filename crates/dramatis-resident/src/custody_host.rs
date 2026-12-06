@@ -160,7 +160,7 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     fn retained_keys(&self, salts: &[Vec<u8>]) -> Result<Arc<RetainedKeys>, IdentityError>;
     fn current_profile_id(&self) -> ProfileId;
     fn has_profile(&self, profile: &ProfileId) -> Result<bool, IdentityError>;
-    /// One typed identity intent; signing decisions are refused.
+    /// One typed identity intent.
     fn apply_intent(&self, intent: &str, payload: &[u8]) -> Result<(), String>;
     fn switch_profile(&self, intent: SwitchProfileIntentV1) -> Result<(), String>;
     fn create_profile(&self, intent: CreateProfileIntentV1) -> Result<(), String>;
@@ -211,13 +211,6 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     /// Seal or unseal one retained payload, admitted to the open profile.
     fn payload(&self, wallet_root: &Path, persona: PersonaId, request: PayloadRequest, scope: Vec<u8>) -> Result<PayloadResult, CustodyRefusal>;
     fn credentials(&self, call: CredentialCall) -> Result<serde_json::Value, CustodyRefusal>;
-
-    /// A projected signing decision. Only an in-process host with its own
-    /// native confirmation answers; a custodian decides on its own channel.
-    fn confirm_signing(&self, ui: &dyn NativeIdentityUi, intent: &str, payload: &[u8]) -> Result<(), String> {
-        let _ = (ui, intent, payload);
-        Err("signing decisions are made on the custodian's own consent channel".into())
-    }
 }
 
 /// The wallet's public records, as custody discloses them: no seed, epoch or

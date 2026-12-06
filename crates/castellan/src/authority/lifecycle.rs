@@ -7,21 +7,11 @@
 use super::*;
 
 impl<S: IdentityStorage + 'static> PersonaeHost<S> {
-    /// Compose a resident host without taking over the standard agent endpoint.
+    /// Compose a resident host over `vault`.
     pub fn new(
         vault: IdentityVault<S>,
         data_root: Option<PathBuf>,
         protection: VaultProtectionView,
-    ) -> Self {
-        Self::with_decision_timeout(vault, data_root, protection, Duration::from_secs(120))
-    }
-
-    /// Constructor with a bounded timeout for tests and configured hosts.
-    pub fn with_decision_timeout(
-        vault: IdentityVault<S>,
-        data_root: Option<PathBuf>,
-        protection: VaultProtectionView,
-        decision_timeout: Duration,
     ) -> Self {
         let initial = match vault.is_locked() {
             true => VaultLockView::Locked,
@@ -36,18 +26,11 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
             persisted: Mutex::new(None),
             generation: AtomicU64::new(0),
         });
-        let approval = ApprovalBroker::new(decision_timeout);
-        let agent =
-            VaultAgent::from_shared_vault(Arc::clone(&vault), approval.clone(), "graphshell.ssh")
-                .with_vault_lock(Arc::clone(&lock) as Arc<dyn VaultLockRequest>);
         Self {
             vault,
-            agent,
-            approval,
             data_root,
             protection,
             lock,
-            listener: Arc::new(Mutex::new(AgentListenerView::StandaloneRetained)),
             retained: Mutex::new(Vec::new()),
             vault_dir: None,
             old_wallets: Vec::new(),
@@ -92,7 +75,7 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
     }
 
     /// Unlock by a user act on this resident's own surface; never reachable
-    /// through an intent or the agent protocol (ruling 9). A wrong credential
+    /// through an intent (ruling 9). A wrong credential
     /// leaves everything locked.
     pub fn unlock_vault(&self, method: UnlockMethod<'_>) -> Result<(), IdentityIntentError> {
         Ok(self.lock.unlock(method)?)

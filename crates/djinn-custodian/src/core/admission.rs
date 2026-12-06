@@ -7,52 +7,6 @@
 use super::*;
 
 impl Core {
-    /// Turn each new per-use SSH signing request into a consent petition.
-    /// The requester the mechanism names is a session of the vault owner;
-    /// with none connected, the request is denied rather than left waiting.
-    pub fn petition_signing(&mut self, now: Instant) -> Effects {
-        let mut effects = self.expire(now);
-        let pending = self.vault.pending_signing();
-        let live: HashSet<uuid::Uuid> = pending.iter().map(|p| p.request.request_id).collect();
-        self.signing.retain(|id| live.contains(id));
-        for pending in pending {
-            let request = pending.request;
-            if !self.signing.insert(request.request_id) {
-                continue;
-            }
-            let owner = self
-                .sessions
-                .values()
-                .find(|s| s.principal.same_user)
-                .map(|s| (s.principal.clone(), s.peer.clone()));
-            let Some((principal, requester)) =
-                owner.filter(|_| self.config.consent != ConsentMode::Deny)
-            else {
-                let _ = self.vault.decide_signing(request.request_id, false);
-                continue;
-            };
-            let summary: Summary = (
-                "ssh-sign",
-                self.vault.profile().unwrap_or_default().to_string(),
-                request.public_key_fingerprint.chars().take(120).collect(),
-                request.payload_digest.chars().take(64).collect(),
-            );
-            let _ = self.gate(
-                NO_SESSION,
-                0,
-                &principal,
-                requester,
-                usize::MAX,
-                Consent::PerOperation,
-                summary,
-                Deferred::Signing(request.request_id),
-                now,
-                &mut effects,
-            );
-        }
-        effects
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub(super) fn request(
         &mut self,

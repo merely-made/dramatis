@@ -1,12 +1,7 @@
 {
   "vault": {
     "protection": "Ephemeral",
-    "lock": "Unlocked",
-    "agent": {
-      "StandardEndpoint": {
-        "endpoint": "/run/user/1000/djinn/agent.sock"
-      }
-    }
+    "lock": "Unlocked"
   },
   "profiles": [],
   "ssh_keys": [],
@@ -16,7 +11,5 @@
     "devices": [],
     "grants": [],
     "unavailable": []
-  },
-  "pending_signing": [],
-  "signing_history": []
+  }
 }

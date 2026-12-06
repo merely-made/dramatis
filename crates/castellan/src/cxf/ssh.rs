@@ -42,6 +42,5 @@ pub(super) fn decode(
         _ => return Err(bad()),
     };
     key.set_comment(comment);
-    crate::custody::ssh_sign::check_signable(key.key_data()).map_err(|_| bad())?;
     Ok(key)
 }

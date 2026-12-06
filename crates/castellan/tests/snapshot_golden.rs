@@ -17,46 +17,9 @@
 use std::path::PathBuf;
 
 use castellan::view::{
-    AgentListenerView, CarryView, DeviceGrantView, DeviceView, IdentitySurfaceSnapshot,
+    CarryView, DeviceGrantView, DeviceView, IdentitySurfaceSnapshot,
     ProfileView, SshKeyView, VaultLockView, VaultProtectionView, VaultView,
 };
-use personae::signing::{
-    ApprovalSource, PendingSigningRequest, SigningFailureCode, SigningPolicy, SigningRecord,
-    SigningRecordResult, SigningRequest,
-};
-use uuid::Uuid;
-
-fn request(n: u128, operation: &str, at_ms: u64) -> SigningRequest {
-    SigningRequest {
-        request_id: Uuid::from_u128(n),
-        profile: "work".into(),
-        public_key_fingerprint: "SHA256:fixedfingerprint".into(),
-        operation: operation.into(),
-        payload_digest: format!("blake3:{n:064x}"),
-        adapter: "ssh-agent".into(),
-        requested_at_ms: at_ms,
-        authenticated_requester: Some("git".into()),
-        authenticated_process: None,
-        authenticated_target: Some("github.com".into()),
-        session_binding: Some("session-1".into()),
-        related_object: None,
-    }
-}
-
-fn record(
-    n: u128,
-    policy: SigningPolicy,
-    source: Option<ApprovalSource>,
-    result: SigningRecordResult,
-) -> SigningRecord {
-    SigningRecord {
-        request: request(n, "sign", 1_700_000_000_000 + n as u64),
-        policy,
-        approval_source: source,
-        result,
-        completed_at_ms: 1_700_000_000_500 + n as u64,
-    }
-}
 
 fn carry() -> CarryView {
     CarryView {
@@ -97,13 +60,12 @@ fn carry() -> CarryView {
     }
 }
 
-/// Unlocked, with pending signing and a history covering every result.
+/// Unlocked, with profiles, SSH keys and a carry.
 fn unlocked() -> IdentitySurfaceSnapshot {
     IdentitySurfaceSnapshot {
         vault: VaultView {
             protection: VaultProtectionView::OsProtected,
             lock: VaultLockView::Unlocked,
-            agent: AgentListenerView::StandaloneRetained,
         },
         profiles: vec![
             ProfileView {
@@ -131,71 +93,16 @@ fn unlocked() -> IdentitySurfaceSnapshot {
             unlock_policy: "45s idle".into(),
         }],
         carry: carry(),
-        pending_signing: vec![PendingSigningRequest {
-            request: request(1, "sign", 1_700_000_000_001),
-            policy: SigningPolicy::ShortTtl { idle_seconds: 45 },
-            expires_at_ms: 1_700_000_060_001,
-        }],
-        signing_history: vec![
-            record(
-                2,
-                SigningPolicy::Session,
-                Some(ApprovalSource::SessionPolicy),
-                SigningRecordResult::Signed {
-                    signature_ref: "sig-2".into(),
-                },
-            ),
-            record(
-                3,
-                SigningPolicy::ShortTtl { idle_seconds: 45 },
-                Some(ApprovalSource::CachedShortTtl),
-                SigningRecordResult::Signed {
-                    signature_ref: "sig-3".into(),
-                },
-            ),
-            record(
-                4,
-                SigningPolicy::PerUse,
-                Some(ApprovalSource::UserOnce),
-                SigningRecordResult::Denied,
-            ),
-            record(
-                5,
-                SigningPolicy::PerUse,
-                Some(ApprovalSource::UserUntilIdle),
-                SigningRecordResult::TimedOut,
-            ),
-            record(
-                6,
-                SigningPolicy::PerUse,
-                None,
-                SigningRecordResult::Failed {
-                    code: SigningFailureCode::ApprovalChannelClosed,
-                },
-            ),
-            record(
-                7,
-                SigningPolicy::Session,
-                None,
-                SigningRecordResult::Failed {
-                    code: SigningFailureCode::AdapterFailure,
-                },
-            ),
-        ],
     }
 }
 
-/// Locked, as the kept snapshot shows it: profiles and keys, nothing pending.
+/// Locked, as the kept snapshot shows it: profiles and keys.
 fn locked_kept() -> IdentitySurfaceSnapshot {
     let mut snapshot = unlocked();
     snapshot.vault = VaultView {
         protection: VaultProtectionView::Passphrase,
         lock: VaultLockView::Locked,
-        agent: AgentListenerView::ReceiptEndpoint {
-            endpoint: r"\\.\pipe\receipt-agent".into(),
-        },
     };
-    snapshot.pending_signing.clear();
     snapshot.carry = CarryView {
         unavailable: vec!["identity wallet manifest is absent".into()],
         ..CarryView::default()
@@ -203,21 +110,16 @@ fn locked_kept() -> IdentitySurfaceSnapshot {
     snapshot
 }
 
-/// The remaining variants: an ephemeral vault on the standard endpoint.
+/// The remaining variant: an ephemeral vault.
 fn ephemeral() -> IdentitySurfaceSnapshot {
     IdentitySurfaceSnapshot {
         vault: VaultView {
             protection: VaultProtectionView::Ephemeral,
             lock: VaultLockView::Unlocked,
-            agent: AgentListenerView::StandardEndpoint {
-                endpoint: "/run/user/1000/djinn/agent.sock".into(),
-            },
         },
         profiles: vec![],
         ssh_keys: vec![],
         carry: CarryView::default(),
-        pending_signing: vec![],
-        signing_history: vec![],
     }
 }
 

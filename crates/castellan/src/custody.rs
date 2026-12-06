@@ -20,14 +20,10 @@
 //! keypairs and derivation, `seal_bytes` and the sealed-record store, which
 //! take a key the caller holds.
 
-#[cfg(feature = "agent")]
-pub mod agent;
 mod auto_unlock_provider;
 pub mod bootstrap;
 pub mod os_kek;
 pub mod padlock;
-#[cfg(feature = "agent")]
-pub mod broker;
 pub mod passphrase_root;
 pub mod passphrase_storage;
 mod profile_wire;
@@ -38,8 +34,6 @@ pub mod sealed_provider;
 pub mod ssh_face;
 #[cfg(feature = "ssh-ca")]
 pub mod ssh_krl;
-#[cfg(feature = "agent")]
-pub mod ssh_sign;
 #[cfg(feature = "ssh-ca")]
 pub mod ssh_mint;
 #[cfg(feature = "ssh-ca")]
@@ -52,8 +46,6 @@ pub(crate) mod vault_commands;
 #[cfg(feature = "wallet")]
 pub mod wallet;
 
-#[cfg(feature = "agent")]
-pub use broker::ApprovalBroker;
 pub use passphrase_root::{
     PassphraseWrappedRoot, change_passphrase, load_passphrase_root, passphrase_root_exists,
     save_passphrase_root, unwrap_vault_root, wrap_vault_root,

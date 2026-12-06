@@ -9,10 +9,8 @@ use super::*;
 impl<S: IdentityStorage + 'static> PersonaeHost<S> {
     /// Switch the resident vault to another persona, live.
     ///
-    /// Everything sharing the vault follows from its next operation — the SSH
-    /// agent holds the same `Arc<Mutex<IdentityVault>>`, so the next signing
-    /// request is served from the new persona's slots with no restart
-    /// anywhere. The choice is then remembered beside the vault so the rest
+    /// Everything sharing the vault follows from its next operation, with no
+    /// restart anywhere. The choice is then remembered beside the vault so the rest
     /// of the family opens on it too; a host with no on-disk vault switches
     /// without remembering, and the receipt says which happened.
     pub fn switch_profile(
@@ -247,7 +245,7 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         }
     }
 
-    /// Run the terminal vault command inside the same lock boundary as the agent.
+    /// Run the terminal vault command inside the host's lock boundary.
     /// No storage is reopened and no secret is returned to the application.
     pub fn vault_command(
         &self,
@@ -280,7 +278,7 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
             args,
             &mut output,
         );
-        // Slot changes must be visible to the live agent, not just the next restart.
+        // Slot changes must be visible live, not just at the next restart.
         let selected = vault.profile_id().clone();
         vault.switch_profile(&selected)?;
         let made = match (command, args.first(), &result) {
@@ -365,9 +363,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         payload: &[u8],
     ) -> Result<IdentityIntentOutcome, IdentityIntentError> {
         match intent {
-            SIGNING_APPROVE_ONCE_INTENT | SIGNING_APPROVE_IDLE_INTENT | SIGNING_DENY_INTENT => {
-                Err(IdentityIntentError::SigningDecisionNativeOnly)
-            },
             SSH_GENERATE_INTENT => {
                 let payload: GenerateSshKeyIntentV1 = dramatis::intents::decode_payload(payload)?;
                 self.generate_ssh_key(payload)

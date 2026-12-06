@@ -42,7 +42,6 @@ identity, so application traffic is never signed with the master key directly.
 | `zeroizing_json` | serde_json for secret plaintext without freed copies (castellan's storages use it) |
 | `delegation` | Issuing: `Issue` (`issue` for both signed types) and `DelegationError`. Import the grammar directly from `insigne::delegation`: `DelegationCertificate` / `SignedDelegationCertificate`, `DelegationRevocation` / `SignedDelegationRevocation`, `DelegationId`, `DelegationParent`, `CapabilityScope`, `delegation_signing_salt`, `path_covers` |
 | `carry` | The wallet carry model: devices, grants, epochs, refs |
-| `signing` | The plain signing records: `SigningRequest`, `SigningPolicy`, `SigningDecision`, `SigningAuthorization`, `SigningRecord`. The approval broker is castellan's |
 | `ssh_ca` | `SshCertAuthority`, `UserCertRequest`, `HostCertRequest`, `CertMintError`, `self_grant`, `key_id_for`, `ssh_ca_salt`, `MAX_CERT_TTL_MS`, `SSH_CA_MOD_ID`. The delegation grammar projected into OpenSSH certificates. Feature `ssh` |
 | `ssh_face` | `FacePolicy` (`work`/`research`/`burner`), `policy_key`, `SSH_FACE_MOD_ID`. What one face may do over SSH; reading and writing it in a profile is castellan's. Feature `ssh` |
 | `ssh_krl` | `RevocationLedger`, `RevokedDevice`, `ledger_key`. Feature `ssh` |

@@ -62,7 +62,6 @@ fn custodian(
         grants,
         consent: "deny",
         mechanism: None,
-        agent: false,
     };
     let served = fixture::start(root, spec).unwrap();
     // The owner's own wallet beside the vault (D21, D24).

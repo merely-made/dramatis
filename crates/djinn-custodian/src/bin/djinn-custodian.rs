@@ -170,7 +170,7 @@ fn serve(config: Config, args: &Args) -> Result<(), String> {
     };
     let consent = config.consent;
     let core = Core::start(config.clone()).map_err(|r| format!("start: {r}"))?;
-    let (listener, agent) = listeners(&config, args)?;
+    let listener = listeners(&config, args)?;
     let mechanism = mechanism(consent)?;
     // Every thread starts after confinement: Landlock and seccomp bind the
     // calling thread and its descendants only.
@@ -180,17 +180,6 @@ fn serve(config: Config, args: &Args) -> Result<(), String> {
     }
     eprintln!("djinn-custodian: serving instance {} (locked)", core.instance());
     let service = Service::new(core, mechanism);
-    #[cfg(unix)]
-    if let Some(agent) = agent {
-        djinn_custodian::agent::spawn(service.clone(), agent, config.owner.unix_uid).map_err(|e| format!("agent: {e}"))?;
-        eprintln!("djinn-custodian: serving the SSH agent");
-    }
-    #[cfg(windows)]
-    {
-        let owner = config.owner.windows_sid.clone().ok_or("owner.windows_sid is required on Windows")?;
-        djinn_custodian::agent_pipe::spawn(service.clone(), agent, owner).map_err(|e| format!("agent: {e}"))?;
-        eprintln!("djinn-custodian: serving the SSH agent");
-    }
     #[cfg(windows)]
     {
         let stopping = service.clone();
@@ -208,20 +197,8 @@ fn serve(config: Config, args: &Args) -> Result<(), String> {
     service.serve(&*listener).map_err(|e| format!("serve: {e}"))
 }
 
-#[cfg(unix)]
-type AgentListener = std::os::unix::net::UnixListener;
-/// The agent's pipe name.
-#[cfg(windows)]
-type AgentListener = String;
-
-#[cfg(unix)]
-type AgentEndpoint = Option<AgentListener>;
-#[cfg(windows)]
-type AgentEndpoint = AgentListener;
-
-/// The custody listener and the SSH agent's: where configured on Unix, always
-/// on Windows.
-fn listeners(config: &Config, args: &Args) -> Result<(Box<dyn custody_wire::transport::Listener>, AgentEndpoint), String> {
+/// The custody listener.
+fn listeners(config: &Config, args: &Args) -> Result<Box<dyn custody_wire::transport::Listener>, String> {
     #[cfg(unix)]
     {
         use custody_wire::transport::UnixSocketListener;
@@ -230,25 +207,19 @@ fn listeners(config: &Config, args: &Args) -> Result<(Box<dyn custody_wire::tran
         let signed = config.signed_identities();
         if let Some(path) = &args.socket {
             let custody = UnixSocketListener::bind(path).map_err(|e| format!("bind {}: {e}", path.display()))?;
-            let agent = match &config.vault.agent_endpoint {
-                Some(endpoint) => Some(bind_agent(std::path::Path::new(endpoint))?),
-                None => None,
-            };
-            return Ok((Box::new(custody.with_signed(signed)), agent));
+            return Ok(Box::new(custody.with_signed(signed)));
         }
         #[cfg(target_os = "linux")]
         {
             let mut named = UnixSocketListener::systemd_named().map_err(|e| e.to_string())?;
             if let Some(index) = named.iter().position(|(name, _)| name == "custody" || name.is_empty()) {
                 let (_, custody) = named.remove(index);
-                let agent = named.into_iter().find(|(name, _)| name == "agent").map(|(_, l)| l);
-                return Ok((Box::new(UnixSocketListener::from_listener(custody)), agent));
+                return Ok(Box::new(UnixSocketListener::from_listener(custody)));
             }
         }
         #[cfg(target_os = "macos")]
         if let Some(custody) = platform::macos::launchd_listener("custody").map_err(|e| e.to_string())? {
-            let agent = platform::macos::launchd_listener("agent").map_err(|e| e.to_string())?;
-            return Ok((Box::new(UnixSocketListener::from_listener(custody).with_signed(signed)), agent));
+            return Ok(Box::new(UnixSocketListener::from_listener(custody).with_signed(signed)));
         }
         Err("no listening socket from the service manager".into())
     }
@@ -257,24 +228,10 @@ fn listeners(config: &Config, args: &Args) -> Result<(Box<dyn custody_wire::tran
         let _ = args;
         let owner = config.owner.windows_sid.as_deref().ok_or("owner.windows_sid is required on Windows")?;
         let name = format!(r"\\.\pipe\djinn-custodian-{owner}");
-        let agent = config.vault.agent_endpoint.clone().unwrap_or_else(|| djinn_custodian::agent_pipe::default_endpoint(owner));
         // The owner's clients identify this service by opening its process.
         custody_wire::transport::admit_identification(&[owner.to_string()]).map_err(|e| format!("admit the owner: {e}"))?;
-        Ok((Box::new(custody_wire::transport::NamedPipeListener::new(&name, owner)), agent))
+        Ok(Box::new(custody_wire::transport::NamedPipeListener::new(&name, owner)))
     }
-}
-
-/// Bind the agent socket at 0600 (development; a protected custodian takes
-/// it from the service manager).
-#[cfg(unix)]
-fn bind_agent(path: &std::path::Path) -> Result<std::os::unix::net::UnixListener, String> {
-    use std::os::unix::fs::PermissionsExt;
-    if std::fs::symlink_metadata(path).is_ok() && std::os::unix::net::UnixStream::connect(path).is_err() {
-        let _ = std::fs::remove_file(path);
-    }
-    let listener = std::os::unix::net::UnixListener::bind(path).map_err(|e| format!("bind {}: {e}", path.display()))?;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
-    Ok(listener)
 }
 
 fn mechanism(consent: ConsentMode) -> Result<Option<Arc<dyn Mechanism>>, String> {

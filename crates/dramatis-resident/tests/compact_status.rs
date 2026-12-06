@@ -43,7 +43,6 @@ async fn remote_keeper_reports_status_without_snapshot_grant() {
             grants: json!([{"operation": "status"}, {"operation": "unlock"}]),
             consent: "deny",
             mechanism: None,
-            agent: false,
         },
     )
     .unwrap();
@@ -101,9 +100,9 @@ async fn remote_keeper_reports_status_without_snapshot_grant() {
     assert!(open_epoch.generation > initial_epoch.generation);
 
     // Size the public UI reply offline. The compact application reply stays
-    // valid even when a long signing history cannot fit in a snapshot frame.
+    // valid even when a long roster cannot fit in a snapshot frame.
     use custody_wire::{Outcome, ServerMessage, contract::Answer, frame, limits};
-    use personae::signing::{SigningPolicy, SigningRecord, SigningRecordResult, SigningRequest};
+    use dramatis::view::ProfileView;
     let mut snapshot = custodian
         .service
         .core()
@@ -112,15 +111,15 @@ async fn remote_keeper_reports_status_without_snapshot_grant() {
         .custody()
         .snapshot()
         .unwrap();
-    let record = SigningRecord {
-        request: SigningRequest::new("owner", "test-fingerprint", "ssh.sign", b"fixture", "ssh"),
-        policy: SigningPolicy::Session,
-        approval_source: None,
-        result: SigningRecordResult::Denied,
-        completed_at_ms: 1,
+    let profile = ProfileView {
+        id: "owner".into(),
+        display_name: "Owner".into(),
+        selected: false,
+        slot_count: 0,
+        master_public_fingerprint: "blake3:fixture".into(),
     };
-    let record_bytes = serde_json::to_vec(&record).unwrap().len();
-    snapshot.signing_history = vec![record; limits::MAX_FRAME_BYTES as usize / record_bytes + 1];
+    let profile_bytes = serde_json::to_vec(&profile).unwrap().len();
+    snapshot.profiles = vec![profile; limits::MAX_FRAME_BYTES as usize / profile_bytes + 1];
     let message = ServerMessage::Outcome {
         request: 1,
         generation: open_epoch.generation,

@@ -31,9 +31,6 @@ pub struct InstalledCustodian {
     pub endpoint: String,
     /// The custodian's OS identity.
     pub server: ServerExpectation,
-    /// Where the custodian serves the SSH agent, for the resident's status.
-    #[serde(default)]
-    pub agent: Option<String>,
 }
 
 static FIXTURE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -97,7 +94,14 @@ impl InstalledCustodian {
         }
         let _ = protected;
         let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))
+        let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        if value.get("agent").is_some() {
+            return Err(format!(
+                "{} is in an old form this build does not read (it names an SSH agent endpoint); it is left as it is",
+                path.display()
+            ));
+        }
+        serde_json::from_value(value).map_err(|e| format!("{}: {e}", path.display()))
     }
 }
 

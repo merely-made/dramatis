@@ -7,21 +7,16 @@
 //! Castellan's authority half: the resident Personae host.
 //!
 //! Custody without ownership. The vault and its truth are `personae`'s; this
-//! is the keeper that holds them for the resident, serves the SSH agent,
-//! brokers signing approvals, and applies the typed intents the projection
-//! offers. Applications (graphshell first) compose it; apps talk to a pipe
-//! and never see the key.
-//!
-//! This host deliberately starts in `StandaloneRetained`: H4 may exercise the
-//! shared vault and approval boundary without stealing the user's standard SSH
-//! agent endpoint before restart and real-login proofs exist.
+//! is the keeper that holds them for the resident and applies the typed
+//! intents the projection offers. Applications (graphshell first) compose it
+//! and never see the key. It serves no SSH agent: fleet login is the OS
+//! agent's (custody D14).
 //!
 //! ## The lock (vault lock plan, rulings 1, 9 to 14, 27, 31)
 //!
 //! [`PersonaeHost::lock_vault`] locks the vault, then runs every registered
 //! [`VaultLockHolder`] before it returns; observers watch
-//! [`PersonaeHost::lock_state`]. The agent's `ssh-add -x` engages the same
-//! lock. While locked, every secret-reaching surface refuses with
+//! [`PersonaeHost::lock_state`]. While locked, every secret-reaching surface refuses with
 //! [`IdentityIntentError::Locked`], and the snapshot shows the public view kept
 //! at lock time. Unlocking takes [`PersonaeHost::unlock_vault`], a native call:
 //! no intent carries the credential.
@@ -30,80 +25,43 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use insigne::DerivedKeyAttestation;
 use personae::PersonaId;
 use personae::carry::DeviceId;
-use personae::signing::{DecisionError, PendingSigningRequest, RememberApproval, SigningDecision};
 use personae::{
     CredentialLineage, Ed25519Keypair, Ed25519PublicKey, IdentityError, IdentityProvider,
     ProfileId, ProtocolKey, RetainedKeys, UnlockTier,
 };
 use sporran::WalletEpochSealer;
 
-use crate::custody::agent::{VaultAgent, VaultLockRequest};
 use crate::custody::wallet::{epoch_sealer_for_persona, revoke_remote_auth_device};
-use crate::custody::{
-    ApprovalBroker, IdentityStorage, IdentityVault, UnlockMethod, roster, ssh_slot,
-};
+use crate::custody::{IdentityStorage, IdentityVault, UnlockMethod, roster, ssh_slot};
 use ssh_key::{Algorithm, PrivateKey, PublicKey};
 use tokio::sync::watch;
-use uuid::Uuid;
 
 use crate::lock::VaultLockHolder;
 
 use crate::view::{
-    AgentListenerView, CarryView, IdentitySurfaceSnapshot, ProfileView, SshKeyView, VaultLockView,
+    CarryView, IdentitySurfaceSnapshot, ProfileView, SshKeyView, VaultLockView,
     VaultProtectionView, VaultView, load_carry_view,
 };
-#[cfg(test)]
-use dramatis::intents::SigningDecisionIntentV1;
 use dramatis::intents::{
     CreateProfileIntentV1, DEVICE_REVOKE_INTENT, GenerateSshKeyIntentV1,
     ImportSshKeyNativeIntentV1, LockVaultIntentV1, PROFILE_CREATE_INTENT, PROFILE_SWITCH_INTENT,
-    RemoveSshKeyIntentV1, RevokeDeviceIntentV1, SIGNING_APPROVE_IDLE_INTENT,
-    SIGNING_APPROVE_ONCE_INTENT, SIGNING_DENY_INTENT, SSH_GENERATE_INTENT,
-    SSH_IMPORT_NATIVE_INTENT, SSH_REMOVE_INTENT, SshUnlockPolicyIntentV1, SwitchProfileIntentV1,
-    VAULT_LOCK_INTENT, VAULT_UNLOCK_INTENT,
+    RemoveSshKeyIntentV1, RevokeDeviceIntentV1, SSH_GENERATE_INTENT, SSH_IMPORT_NATIVE_INTENT,
+    SSH_REMOVE_INTENT, SshUnlockPolicyIntentV1, SwitchProfileIntentV1, VAULT_LOCK_INTENT,
+    VAULT_UNLOCK_INTENT,
 };
 
 const MAX_SHORT_TTL_SECONDS: u32 = 24 * 60 * 60;
-#[cfg(windows)]
-pub const STANDARD_WINDOWS_AGENT_ENDPOINT: &str = r"\\.\pipe\openssh-ssh-agent";
-
-/// Whether `endpoint` is this user's `SSH_AUTH_SOCK`.
-#[cfg(not(windows))]
-fn is_standard_unix_agent(endpoint: &str) -> bool {
-    same_socket(endpoint, std::env::var_os("SSH_AUTH_SOCK").as_deref())
-}
-
-/// The same path, or the same file once links resolve.
-#[cfg(any(not(windows), test))]
-fn same_socket(endpoint: &str, standard: Option<&std::ffi::OsStr>) -> bool {
-    let Some(standard) = standard.filter(|s| !s.is_empty()) else {
-        return false;
-    };
-    let (endpoint, standard) = (
-        std::path::Path::new(endpoint),
-        std::path::Path::new(standard),
-    );
-    endpoint == standard
-        || matches!(
-            (endpoint.canonicalize(), standard.canonicalize()),
-            (Ok(a), Ok(b)) if a == b
-        )
-}
-
 /// Rejected Graphshell identity action.
 #[derive(Debug, thiserror::Error)]
 pub enum IdentityIntentError {
     #[error("unknown identity intent")]
     UnknownIntent,
-    #[error("invalid signing decision payload: {0}")]
+    #[error("invalid intent payload: {0}")]
     InvalidPayload(#[from] dramatis::intents::PayloadError),
-    #[error("signing decision rejected: {0}")]
-    Decision(#[from] DecisionError),
     #[error("identity vault operation failed: {0}")]
     Identity(IdentityError),
     /// Refused while the vault is locked (ruling 10).
@@ -112,10 +70,6 @@ pub enum IdentityIntentError {
     /// Unlock is native: no intent carries the credential (ruling 9).
     #[error("unlocking takes the resident's own surface; no intent carries the credential")]
     UnlockNativeOnly,
-    #[error("signing decisions require the resident's independent native confirmation")]
-    SigningDecisionNativeOnly,
-    #[error("the signing confirmation became stale; ask again")]
-    StaleSigningConfirmation,
     #[error("SSH key generation failed")]
     KeyGeneration,
     #[error("SSH public key encoding failed")]
@@ -143,9 +97,6 @@ pub enum IdentityIntentError {
     CarryUnavailable,
     #[error("device revocation failed ({0:?})")]
     DeviceRevocation(std::io::ErrorKind),
-    /// Refused at import, with personae's reason (ruling 56).
-    #[error("the agent cannot sign this SSH key: {0}")]
-    UnsignableKey(String),
     #[error("vault command failed: {0}")]
     /// A terminal vault command was refused or could not complete.
     VaultCommand(String),
@@ -178,11 +129,9 @@ impl From<IdentityError> for IdentityIntentError {
 // The intent receipts, at their old paths (dramatis repo plan, ruling D31).
 pub use dramatis::receipts::*;
 
-/// Native owner of one shared Personae vault and its SSH adapter.
+/// Native owner of one shared Personae vault.
 pub struct PersonaeHost<S: IdentityStorage> {
     vault: Arc<Mutex<IdentityVault<S>>>,
-    agent: VaultAgent<S>,
-    approval: ApprovalBroker,
     data_root: Option<PathBuf>,
     /// Where the vault lives on disk, when it lives anywhere. A profile
     /// switch writes the family's remembered choice beside it
@@ -191,7 +140,6 @@ pub struct PersonaeHost<S: IdentityStorage> {
     vault_dir: Option<PathBuf>,
     protection: VaultProtectionView,
     lock: Arc<ResidentLock<S>>,
-    listener: Arc<Mutex<AgentListenerView>>,
     /// Keys the lock leaves in place, one set per purpose (rulings 40, 46).
     retained: Mutex<Vec<Arc<RetainedKeys>>>,
     /// Old wallet directories a persona may be carried from (D25).
@@ -206,19 +154,6 @@ pub struct PersonaeHost<S: IdentityStorage> {
 struct KeptView {
     profiles: Vec<ProfileView>,
     ssh_keys: Vec<SshKeyView>,
-}
-
-/// Facts shown by the resident's native confirmation surface. A projected
-/// request UUID cannot manufacture this context or resolve a broker request.
-pub struct NativeSigningContext {
-    pending: PendingSigningRequest,
-    generation: u64,
-}
-
-impl NativeSigningContext {
-    pub fn pending(&self) -> &PendingSigningRequest {
-        &self.pending
-    }
 }
 
 /// The resident's lock: the shared vault, the holders that obey it, the
@@ -326,12 +261,6 @@ impl<S: IdentityStorage + 'static> ResidentLock<S> {
     }
 }
 
-impl<S: IdentityStorage + 'static> VaultLockRequest for ResidentLock<S> {
-    fn lock_vault(&self) -> Result<(), IdentityError> {
-        self.lock()
-    }
-}
-
 /// The secret-free profile and SSH key views of an unlocked vault.
 fn public_views<S: IdentityStorage>(vault: &IdentityVault<S>) -> io::Result<KeptView> {
     let profile = vault.current_profile().map_err(io::Error::other)?;
@@ -411,11 +340,6 @@ fn bare_view<S: IdentityStorage>(vault: &IdentityVault<S>) -> KeptView {
 }
 
 impl<S: IdentityStorage + 'static> PersonaeHost<S> {
-    /// A fresh per-connection SSH agent session over the resident vault.
-    pub fn agent_session(&self) -> VaultAgent<S> {
-        self.agent.clone()
-    }
-
     /// Revoke one delegated device through pandect's live authority.
     pub fn revoke_device(
         &self,
@@ -477,40 +401,11 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
             vault: VaultView {
                 protection: self.protection,
                 lock,
-                agent: self.listener.lock().unwrap().clone(),
             },
             profiles: view.profiles,
             ssh_keys: view.ssh_keys,
             carry,
-            pending_signing: self.approval.pending(),
-            signing_history: self.approval.history(),
         })
-    }
-
-    /// Approve exactly one pending operation.
-    /// Native composition only; projected intents never call this directly.
-    pub fn approve_once(&self, request_id: Uuid) -> Result<(), DecisionError> {
-        self.approval.decide(
-            request_id,
-            SigningDecision::Approve {
-                remember: RememberApproval::Once,
-            },
-        )
-    }
-
-    /// Approve under the key's configured short idle window.
-    pub fn approve_until_idle(&self, request_id: Uuid) -> Result<(), DecisionError> {
-        self.approval.decide(
-            request_id,
-            SigningDecision::Approve {
-                remember: RememberApproval::UntilIdle,
-            },
-        )
-    }
-
-    /// Deny one pending operation.
-    pub fn deny(&self, request_id: Uuid) -> Result<(), DecisionError> {
-        self.approval.decide(request_id, SigningDecision::Deny)
     }
 }
 
@@ -579,5 +474,3 @@ mod credentials;
 mod profiles;
 
 mod lifecycle;
-
-mod listeners;

@@ -11,9 +11,9 @@
 //! credentials, and it has no screens. It lives at `ports/mere-resident/castellan`
 //! (graphshell stack lift plan, ruling R8, 2026-10-15), and only djinn links
 //! it. Credential release, signing and presentation happen here, inside the
-//! resident: requests arrive as participant-gate petitions and are answered
-//! over an agent-style channel, the way the personae ssh-agent already works.
-//! Apps talk to a pipe; apps never see the key.
+//! resident: requests arrive as participant-gate petitions. Apps talk to a
+//! pipe; apps never see the key. Castellan serves no SSH agent: fleet login is
+//! the OS agent's, with certificates minted here.
 //!
 //! The secret-free views (vault browse, credential status, code tiles) live
 //! in `dramatis::view` (dramatis repo plan, ruling D24). The persona and
@@ -74,8 +74,8 @@
 //! an explicit destination per account, with native SSH keys kept in vault slots.
 
 //! [`custody`] is every secret at rest and in hand, moved here in the dramatis
-//! repo plan's DR-B (2026-10-09): personae's vault, storages, unlock ladder
-//! and SSH agent, and pandect's wallet seeds and private epochs. Only the
+//! repo plan's DR-B (2026-10-09): personae's vault, storages, unlock ladder,
+//! and pandect's wallet seeds and private epochs. Only the
 //! resident (djinn) may link this crate; `deny.toml` holds the line (D4, D16).
 
 #![doc(html_no_source)]

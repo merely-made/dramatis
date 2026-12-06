@@ -53,10 +53,6 @@ impl std::fmt::Display for PayloadError {
 
 impl std::error::Error for PayloadError {}
 
-pub const SIGNING_APPROVE_ONCE_INTENT: &str = "castellan.signing.approve-once";
-pub const SIGNING_APPROVE_IDLE_INTENT: &str = "castellan.signing.approve-until-idle";
-pub const SIGNING_DENY_INTENT: &str = "castellan.signing.deny";
-pub const SIGNING_DECISION_SCHEMA: &str = "castellan.signing-decision/v1";
 pub const SSH_GENERATE_INTENT: &str = "castellan.ssh.generate";
 pub const SSH_GENERATE_SCHEMA: &str = "castellan.ssh.generate/v1";
 pub const SSH_IMPORT_NATIVE_INTENT: &str = "castellan.ssh.import-native";
@@ -83,13 +79,6 @@ pub const VAULT_UNLOCK_SCHEMA: &str = "castellan.vault.unlock/v1";
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LockVaultIntentV1 {}
-
-/// Typed, secret-free signing decision payload.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SigningDecisionIntentV1 {
-    pub request_id: Uuid,
-}
 
 /// User-selected unlock policy for a generated or natively imported key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

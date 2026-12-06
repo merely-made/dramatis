@@ -11,32 +11,15 @@ keywords = ["credentials", "identity", "vault", "agent", "persona"]
 categories = ["authentication"]
 
 [features]
-cxf = ["keeper", "dep:credential-exchange-format", "dep:ed25519-dalek", "dep:p256", "dep:p384"]
+cxf = ["keeper", "dep:credential-exchange-format", "dep:ed25519-dalek", "dep:p256", "dep:p384", "dep:rsa", "ssh-key/rsa"]
 # Secret custody moved here from personae and pandect in DR-B (dramatis repo
 # plan, rulings D3, D8, D9 and D22): the vault, its passphrase and OS-sealed
 # storages, the unlock ladder, the SSH agent, and the wallet's seeds and
 # private epochs. Only djinn may link this crate (D4, D16: `deny.toml`).
 #
-# The SSH agent and its standalone listener (`personae-agent`), the
-# approval broker, and SSH keys as vault slots. RSA signs through ring; the
-# rsa crate only builds the key at load (rulings 52, 59: RUSTSEC-2023-0071
-# rules out its signing and decryption). ECDSA through RustCrypto's curves,
-# named here rather than left to ssh-agent-lib's feature unification.
-# `personae-vault` is a graphshell custody client; its command implementation
-# runs inside djinn through `keeper`, against the already-open vault.
-agent = [
-  "ssh-ca",
-  "dep:ring",
-  "dep:rsa",
-  "dep:rand_core",
-  "dep:signature",
-  "dep:ssh-agent-lib",
-  "dep:thiserror",
-  "dep:tokio",
-  "dep:tracing-subscriber",
-]
 # The persona certificate authority's custody half: face policies, the
-# revocation ledger, SSH key slots and certificate minting. No agent.
+# revocation ledger, SSH key slots and certificate minting. No agent: fleet
+# login is the OS agent's (custody D14).
 ssh-ca = [
   "personae/ssh",
   "dep:ssh-key",
@@ -55,9 +38,11 @@ wallet = ["dep:sporran", "dep:eidetic"]
 # The keeper surface (founded 2026-08-14): the secret-free read model and the
 # resident PersonaeHost authority. The cards went back to graphshell in DR-C.
 keeper = [
-  "agent",
   "ssh-ca",
   "wallet",
+  "dep:thiserror",
+  "dep:tokio",
+  "dep:rand_core",
 ]
 # An in-memory OS-KEK store (`custody::os_kek::MemoryOsKek`) for tests and
 # examples that need no OS store; never for a production build.
@@ -104,20 +89,14 @@ coset = "0.4.2"
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 serde_json = { workspace = true, features = ["raw_value"] }
 tracing.workspace = true
-# ── agent ─────────────────────────────────────────────────────────────────
+# ── keeper ────────────────────────────────────────────────────────────────
 # SSH key generation inside the authority mints with the OS RNG.
 rand_core = { version = "0.10", optional = true }
-# RSA private-key operations, constant-time. Already in the lock (rustls).
-ring = { version = "0.17.14", optional = true }
-# Builds the full RSA key (CRT values included) from OpenSSH's components and
-# exports it as PKCS#8 for ring, once per load (ruling 59).
+# CXF import builds an SSH RSA key from PKCS#8 (goes with `cxf/ssh.rs`).
 rsa = { version = "0.10", default-features = false, features = ["encoding"], optional = true }
-signature = { version = "3", optional = true }
-ssh-agent-lib = { version = "0.6", git = "https://github.com/mark-ik/ssh-agent-lib.git", branch = "main", optional = true }
 ssh-key = { version = "0.7.0-rc.12", features = ["ed25519", "encryption"], optional = true }
 thiserror = { version = "2", optional = true }
-tokio = { version = "1", features = ["macros", "net", "rt", "rt-multi-thread", "sync", "time"], optional = true }
-tracing-subscriber = { version = "0.3", optional = true }
+tokio = { version = "1", features = ["sync"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
 # DPAPI, the `AutoOs` root's wrap on Windows.
@@ -135,7 +114,6 @@ windows = { version = "0.62", optional = true, features = [
 [dev-dependencies]
 # The wallet sealer's moved tests seal through eidetic's trait (DR-B).
 eidetic.workspace = true
-# The moved agent and signing tests (DR-B).
 hex = "0.4"
 rand_core = "0.10"
 # Tests verify RSA signatures with ssh-key's public-key verification, which
@@ -148,11 +126,6 @@ pollster = "1"
 # The read-model tests serialize chatelaine values to look for secrets.
 serde_json.workspace = true
 tempfile = "3"
-# The moved authority tests exercise the real SSH agent session and, on
-# Windows, the named-pipe wire.
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "process"] }
-# The moved authority tests verify real signatures off the agent wire.
-signature = "3"
 
 # Vault lock ruling 6's no-residue instrument over the resident's lock path
 # (L2). The residue tracker installs its own global allocator, so this runs
@@ -192,14 +165,6 @@ required-features = ["keeper"]
 name = "vault_residue"
 path = "tests/vault_residue.rs"
 harness = false
-
-# Serves vault `ssh` slots over the OpenSSH agent protocol (Windows named
-# pipe / Unix socket). Moved from personae (DR-B); the name is unchanged.
-[[bin]]
-name = "personae-agent"
-path = "src/bin/personae-agent.rs"
-# The wallet: a profile made here gets its persona record (persona document D22).
-required-features = ["agent", "wallet"]
 
 [lints]
 workspace = true

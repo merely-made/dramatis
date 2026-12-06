@@ -174,16 +174,18 @@ impl RemoteHost {
     }
 
     fn call(&self, operation: Operation, deadline: Duration) -> Result<Answer, CustodyRefusal> {
-        if !matches!(
-            operation,
+        // Device revoke acts on the held profile's devices, so it waits too.
+        let exempt = match &operation {
+            Operation::Intent { intent, .. } => intent != dramatis::intents::DEVICE_REVOKE_INTENT,
             Operation::Status {}
-                | Operation::Snapshot {}
-                | Operation::Lock {}
-                | Operation::Unlock { .. }
-                | Operation::Intent { .. }
-                | Operation::HasProfile { .. }
-                | Operation::Revoke { .. }
-        ) {
+            | Operation::Snapshot {}
+            | Operation::Lock {}
+            | Operation::Unlock { .. }
+            | Operation::HasProfile { .. }
+            | Operation::Revoke { .. } => true,
+            _ => false,
+        };
+        if !exempt {
             self.guard()?;
         }
         let client = self.client()?;

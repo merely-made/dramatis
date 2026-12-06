@@ -187,6 +187,9 @@ fn a_late_unlock_holding_another_profile_keeps_identity_pending_and_names_both()
     let signed = custody.host.sign(KeySource::Persona, None, b"salt", b"message");
     assert!(format!("{signed:?}").contains("identity is pending"), "{signed:?}");
     assert!(custody.host.retained_keys(&[b"salt".to_vec()]).is_err());
+    // Device revoke acts on the held profile, so its intent waits too.
+    let revoked = custody.host.apply_intent(dramatis::intents::DEVICE_REVOKE_INTENT, b"");
+    assert!(format!("{revoked:?}").contains("identity is pending"), "{revoked:?}");
 }
 
 #[test]

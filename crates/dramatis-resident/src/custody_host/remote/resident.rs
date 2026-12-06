@@ -119,6 +119,7 @@ impl ResidentCustody for RemoteHost {
     }
 
     fn retained_keys(&self, salts: &[Vec<u8>]) -> Result<Arc<RetainedKeys>, IdentityError> {
+        self.guard().map_err(|refusal| IdentityError::Backend(format!("{refusal:?}")))?;
         let master = self.master_public_key();
         let mut retained = lock(&self.retained);
         if let Some(kept) = retained
@@ -177,16 +178,27 @@ impl ResidentCustody for RemoteHost {
     }
 
     fn switch_profile(&self, intent: SwitchProfileIntentV1) -> Result<(), String> {
-        self.apply_intent(
-            PROFILE_SWITCH_INTENT,
-            &serde_json::to_vec(&intent).map_err(|e| e.to_string())?,
-        )
+        // The owner's own switch moves the profile this resident wants; a
+        // failed one puts it back.
+        let payload = dramatis::intents::encode_payload(&intent).map_err(|e| e.to_string())?;
+        let before = self.wanted.get();
+        if before.is_some() {
+            self.wanted.set(ProfileId(intent.profile.clone()));
+        }
+        let result = self.apply_intent(PROFILE_SWITCH_INTENT, &payload);
+        if result.is_err()
+            && let Some(before) = before
+        {
+            self.wanted.set(before);
+        }
+        self.reapply();
+        result
     }
 
     fn create_profile(&self, intent: CreateProfileIntentV1) -> Result<(), String> {
         self.apply_intent(
             PROFILE_CREATE_INTENT,
-            &serde_json::to_vec(&intent).map_err(|e| e.to_string())?,
+            &dramatis::intents::encode_payload(&intent).map_err(|e| e.to_string())?,
         )
     }
 

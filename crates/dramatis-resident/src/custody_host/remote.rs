@@ -79,6 +79,15 @@ fn unavailable(reason: &str) -> CustodyRefusal {
     }
 }
 
+fn pending(mismatch: &dramatis::view::ProfileMismatch) -> CustodyRefusal {
+    CustodyRefusal::Failed {
+        reason: format!(
+            "identity is pending: the custodian holds profile {:?}, not {:?}; switch it with the profile intent",
+            mismatch.held, mismatch.wanted
+        ),
+    }
+}
+
 fn unexpected() -> CustodyRefusal {
     CustodyRefusal::Failed {
         reason: "the custodian's answer did not check".into(),
@@ -153,7 +162,30 @@ impl RemoteHost {
         Ok(client)
     }
 
+    /// The one guard every identity path shares: an unlocked custodian that
+    /// holds another profile than the wanted one answers nothing. It reads
+    /// the held profile now, not the recorded mismatch.
+    fn guard(&self) -> Result<(), CustodyRefusal> {
+        let state = lock(&self.state);
+        if state.locked {
+            return Ok(());
+        }
+        self.wanted.against(&state.profile).map_or(Ok(()), |mismatch| Err(pending(&mismatch)))
+    }
+
     fn call(&self, operation: Operation, deadline: Duration) -> Result<Answer, CustodyRefusal> {
+        if !matches!(
+            operation,
+            Operation::Status {}
+                | Operation::Snapshot {}
+                | Operation::Lock {}
+                | Operation::Unlock { .. }
+                | Operation::Intent { .. }
+                | Operation::HasProfile { .. }
+                | Operation::Revoke { .. }
+        ) {
+            self.guard()?;
+        }
         let client = self.client()?;
         let seen = client.observed().generation;
         let mut outcome = client.call(operation.clone(), deadline);
@@ -242,6 +274,14 @@ impl RemoteHost {
             holder.lock();
         }
         self.lock.send_replace(VaultLockView::Locked);
+    }
+
+    /// Forget what was applied and apply the custodian's state again.
+    fn reapply(&self) {
+        *lock(&self.applied) = None;
+        if let Ok(client) = self.client() {
+            self.sync(&client);
+        }
     }
 
     fn apply_unlocked(&self) {

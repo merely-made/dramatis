@@ -21,7 +21,10 @@ use custody_wire::contract::{Answer as WireAnswer, Outcome};
 use custody_wire::secret::Secret;
 use custody_wire::{Client, Operation, limits};
 use djinn_custodian::fixture::{self, Spec};
+use castellan_client::custody::KeySource;
+use dramatis::intents::SwitchProfileIntentV1;
 use dramatis_resident::custodian::InstalledCustodian;
+use personae::IdentityProvider;
 use dramatis_resident::startup_vault::{self, Answer, Ask, Prompt};
 
 const PASSPHRASE: &str = "fixture-passphrase";
@@ -177,4 +180,40 @@ fn a_late_unlock_holding_another_profile_keeps_identity_pending_and_names_both()
     assert_eq!((mismatch.held.as_str(), mismatch.wanted.as_str()), ("owner", "other"));
     let status = custody.host.application_status(None).unwrap();
     assert!(status.persona_public_key.is_none(), "identity stays pending");
+
+    // Key calls refuse and name both profiles, though the custodian is unlocked.
+    let refused = format!("{:?}", custody.host.derive_keypair(b"salt").err().expect("derive refuses"));
+    assert!(refused.contains("identity is pending") && refused.contains("owner") && refused.contains("other"), "{refused}");
+    let signed = custody.host.sign(KeySource::Persona, None, b"salt", b"message");
+    assert!(format!("{signed:?}").contains("identity is pending"), "{signed:?}");
+    assert!(custody.host.retained_keys(&[b"salt".to_vec()]).is_err());
+}
+
+#[test]
+fn an_owners_own_switch_moves_the_wanted_profile() {
+    let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let root = tempfile::tempdir().unwrap();
+    let served = serve_locked(root.path(), &[("owner", "Owner", [7u8; 32]), ("other", "Other", [8u8; 32])]);
+    let wanted = personae::ProfileId("owner".into());
+    let custody = startup_vault::open_custody(
+        &root.path().join("unused-vault"),
+        Some(&wanted),
+        false,
+        &mut NothingToAskWith,
+        &mut |_: &str, _: serde_json::Value| {},
+        &mut |_| {},
+    )
+    .unwrap();
+    unlock_from_another_process(&served.client_file);
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while custody.host.is_locked() {
+        assert!(Instant::now() < deadline, "the host never saw the unlock");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(custody.host.derive_keypair(b"mesh-author").is_ok(), "the wanted profile is held");
+
+    custody.host.switch_profile(SwitchProfileIntentV1 { profile: "other".into() }).expect("the owner's switch");
+    assert_eq!(custody.host.current_profile_id().0, "other");
+    assert_eq!(custody.host.snapshot().unwrap().vault.profile_mismatch, None, "no false mismatch");
+    assert!(custody.host.derive_keypair(b"mesh-author").is_ok(), "identity follows the switch");
 }

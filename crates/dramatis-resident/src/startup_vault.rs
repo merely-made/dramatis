@@ -10,7 +10,10 @@
 //! With an installed custodian (every production build), the resident opens
 //! no vault: [`open_custody`] connects to the custodian and, while it is
 //! locked, asks for the passphrase on the same native box or terminal and
-//! sends it once over the checked channel. Builds with
+//! sends it once over the checked channel. With neither a box nor a terminal
+//! it returns the locked host and the resident starts with identity pending:
+//! the owner unlocks the custodian from Djinn's own unlock command (custody
+//! D20), and the host follows the custodian's lock fact. Builds with
 //! `in-process-custody` (tests and receipt hosts) keep the in-process open
 //! below when no custodian is installed.
 //!
@@ -98,6 +101,8 @@ pub enum Answer {
     Passphrase(Zeroizing<String>),
     /// Closed without an answer.
     Cancelled,
+    /// Nothing can ask here: no native box and no terminal. Why, in words.
+    Unavailable(String),
 }
 
 /// A source of passphrases: the native box, the terminal, or a script.
@@ -134,9 +139,9 @@ impl<U: crate::identity_ui::NativeIdentityUi> Prompt for NativeOrTerminal<U> {
         }
         match crate::enrollment::read_from_terminal(&format!("{message} ")) {
             Ok(passphrase) => Ok(Answer::Passphrase(passphrase)),
-            Err(error) => Err(format!(
+            Err(error) => Ok(Answer::Unavailable(format!(
                 "no native passphrase box and no terminal to ask at ({error})"
-            )),
+            ))),
         }
     }
 }
@@ -221,6 +226,7 @@ pub fn open(
             },
             Answer::Passphrase(passphrase) => Some((passphrase, "")),
             Answer::Cancelled => None,
+            Answer::Unavailable(why) => return Err(why),
         };
         let Some((passphrase, refused)) = passphrase else {
             waiting.emit("unlock-cancelled", serde_json::json!({ "misses": misses }));
@@ -308,6 +314,7 @@ fn open_under_persisted_lock(
                 misses += 1;
                 continue;
             },
+            Answer::Unavailable(why) => return Err(why),
         };
         match storage.unlock(UnlockMethod::Passphrase(passphrase.as_bytes())) {
             Ok(()) => unlocked = true,
@@ -370,6 +377,7 @@ pub fn open_custody_carrying(
         unlock_custodian(host.as_ref(), prompt, waiting, sleep)?;
         let held = host.current_profile_id();
         if let Some(wanted) = profile
+            && !host.is_locked()
             && *wanted != held
         {
             return Err(format!(
@@ -412,7 +420,7 @@ pub fn open_custody_carrying(
     {
         let _ = (vault_dir, profile, old_wallets, passphrase_given);
         Err(format!(
-            "no custodian is installed (expected {}); install djinn-custodian, which holds the vault",
+            "no custodian is set up (expected {}); run `djinn-custodian setup`, which holds the vault",
             crate::custodian::installed_path().display()
         ))
     }
@@ -486,6 +494,10 @@ pub fn unlock_custodian(
                 sleep(backoff(misses));
                 misses += 1;
                 continue;
+            },
+            Answer::Unavailable(why) => {
+                waiting.emit("unlock-pending", serde_json::json!({ "reason": why }));
+                return Ok(());
             },
         };
         let unlocked = host.unlock_with_passphrase(passphrase.as_bytes());

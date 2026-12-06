@@ -335,7 +335,7 @@ impl Core {
         };
         self.active = Some(head.digest.clone());
         match self.config.consent {
-            ConsentMode::Native | ConsentMode::Polkit => effects.prompts.push(Prompt {
+            ConsentMode::Prompt | ConsentMode::Polkit => effects.prompts.push(Prompt {
                 petition: head.summary.clone(),
                 requester: head.requester.clone(),
             }),

@@ -75,7 +75,7 @@ else
 {
   "vault": {"directory": "$state/vault", "data_root": "$state/data"},
   "owner": {"unix_uid": $uid},
-  "consent": "native",
+  "consent": "prompt",
   "envelope": {"access_group": "$group"},
   "principals": [
     {"name": "djinn", "match": {"signed": {"team": "$djinn_team", "identifier": "com.merely.djinn", "certificate_sha1": "$djinn_cert"}}, "grants": $grants}

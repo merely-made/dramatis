@@ -351,7 +351,7 @@ fn profile_change_invalidates_pending_consent_without_invalidating_unrelated_int
         {"operation": "manage", "consent": "none"},
         {"operation": "release", "profile": "current", "salts": [{"exact": "mesh-author"}], "consent": "per-operation"}
     ]));
-    let mut h = Harness::new(config(&dir, "native", grants));
+    let mut h = Harness::new(config(&dir, "prompt", grants));
     let session = h.open(djinn());
     h.unlock(session);
     let generation = h.core.generation();

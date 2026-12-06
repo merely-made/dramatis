@@ -107,7 +107,12 @@ mod unix {
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
                 Err(error) => return Err(error),
             }
-            let listener = UnixListener::bind(path)?;
+            // Bind under a 0177 umask so the socket is never visible at a looser mode.
+            // SAFETY: umask only swaps the process mask; the previous one is restored.
+            let before = unsafe { libc::umask(0o177) };
+            let bound = UnixListener::bind(path);
+            unsafe { libc::umask(before) };
+            let listener = bound?;
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
             Ok(Self {
                 listener,

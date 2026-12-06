@@ -38,7 +38,7 @@ pub use peer::{Peer, ServerExpectation, SignedIdentity};
 pub use secret::{Bytes, Secret};
 
 /// The contract version a hello names. A server refuses any other.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// The proposed fixture limits of §5.6. Measure before choosing production
 /// settings; an operation is refused rather than truncated to fit them.

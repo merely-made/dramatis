@@ -49,7 +49,7 @@ fn signed_principals_refuse_a_different_certificate_from_the_same_team() {
     let directory = protected_directory();
     let mut value = serde_json::json!({
         "vault": {"directory": directory.path()}, "owner": {"unix_uid": DJINN_UID},
-        "consent": "native", "envelope": {"access_group": "TEAM.com.merely.djinn.custodian"},
+        "consent": "prompt", "envelope": {"access_group": "TEAM.com.merely.djinn.custodian"},
         "principals": [{"name": "djinn", "match": {"signed": {
             "team": "TEAM", "identifier": "com.merely.djinn", "certificate_sha1": "ab".repeat(20)
         }}, "grants": [{"operation": "status"}]}]
@@ -197,7 +197,7 @@ fn the_policy_refuses_unattended_same_user_grants() {
     let (dir, _) = vault();
     let base = |principals: serde_json::Value, development: bool| {
         serde_json::to_vec(&serde_json::json!({
-            "vault": {"directory": dir.path()}, "owner": {"unix_uid": 1000}, "consent": "native",
+            "vault": {"directory": dir.path()}, "owner": {"unix_uid": 1000}, "consent": "prompt",
             "development": development, "principals": principals
         }))
         .unwrap()
@@ -214,7 +214,7 @@ fn the_policy_refuses_unattended_same_user_grants() {
 #[test]
 fn the_principal_comes_from_the_os_peer_and_every_start_is_locked() {
     let (dir, _) = vault();
-    let mut h = Harness::new(config(dir.path(), "native", "per-generation"));
+    let mut h = Harness::new(config(dir.path(), "prompt", "per-generation"));
     let hello = ClientMessage::Hello {
         version: custody_wire::VERSION,
         nonce: "n".into(),
@@ -241,7 +241,7 @@ fn the_principal_comes_from_the_os_peer_and_every_start_is_locked() {
 #[test]
 fn wrong_profile_and_adjacent_namespaces_are_refused() {
     let (dir, master) = vault();
-    let mut h = Harness::new(config(dir.path(), "native", "none"));
+    let mut h = Harness::new(config(dir.path(), "prompt", "none"));
     let session = h.open(djinn());
     h.unlock(session);
     let other_profile = Operation::Release {
@@ -286,7 +286,7 @@ fn wrong_profile_and_adjacent_namespaces_are_refused() {
 #[test]
 fn released_keys_are_exactly_the_in_process_derivations_and_rebuild_as_retained_keys() {
     let (dir, master) = vault();
-    let mut h = Harness::new(config(dir.path(), "native", "none"));
+    let mut h = Harness::new(config(dir.path(), "prompt", "none"));
     let session = h.open(djinn());
     h.unlock(session);
     let Outcome::Success { answer: Answer::Released { master_public_key, keys } } = h.outcome(session, release(&["mesh-author", "distillery-personal-mesh"])) else {
@@ -310,7 +310,7 @@ fn released_keys_are_exactly_the_in_process_derivations_and_rebuild_as_retained_
 #[test]
 fn a_delegation_is_signed_inside_custody_only_after_trusted_consent_bound_to_its_digest() {
     let (dir, master) = vault();
-    let mut h = Harness::new(config(dir.path(), "native", "per-generation"));
+    let mut h = Harness::new(config(dir.path(), "prompt", "per-generation"));
     let session = h.open(djinn());
     h.unlock(session);
     let statement = certificate(master, "mere.graphshell");
@@ -346,7 +346,7 @@ fn a_delegation_is_signed_inside_custody_only_after_trusted_consent_bound_to_its
 #[test]
 fn per_generation_consent_lasts_until_the_next_lock() {
     let (dir, master) = vault();
-    let mut h = Harness::new(config(dir.path(), "native", "per-generation"));
+    let mut h = Harness::new(config(dir.path(), "prompt", "per-generation"));
     let session = h.open(djinn());
     h.unlock_apart();
     let (id, effects) = h.request(session, release(&["mesh-author"]));
@@ -377,7 +377,7 @@ fn per_generation_consent_lasts_until_the_next_lock() {
 #[test]
 fn a_lock_during_a_pending_operation_invalidates_it_and_reports_three_facts() {
     let (dir, master) = vault();
-    let mut h = Harness::new(config(dir.path(), "native", "per-generation"));
+    let mut h = Harness::new(config(dir.path(), "prompt", "per-generation"));
     let session = h.open(djinn());
     h.unlock(session);
     let statement = certificate(master, "mere.graphshell");
@@ -408,7 +408,7 @@ fn a_lock_during_a_pending_operation_invalidates_it_and_reports_three_facts() {
 #[test]
 fn a_lock_whose_barrier_fails_is_degraded_but_memory_still_locks() {
     let (dir, _) = vault();
-    let mut h = Harness::new(config(dir.path(), "native", "none"));
+    let mut h = Harness::new(config(dir.path(), "prompt", "none"));
     let session = h.open(djinn());
     h.unlock(session);
     std::fs::create_dir(dir.path().join(castellan::custody::PERSISTED_LOCK_FILE)).unwrap();
@@ -426,7 +426,7 @@ fn a_lock_whose_barrier_fails_is_degraded_but_memory_still_locks() {
 #[test]
 fn stale_instance_and_generation_are_refused() {
     let (dir, _) = vault();
-    let mut h = Harness::new(config(dir.path(), "native", "none"));
+    let mut h = Harness::new(config(dir.path(), "prompt", "none"));
     let session = h.open(djinn());
     h.unlock(session);
     let old = h.core.generation();
@@ -443,7 +443,7 @@ fn stale_instance_and_generation_are_refused() {
 #[test]
 fn revocation_advances_the_generation_closes_sessions_and_refuses_readmission() {
     let (dir, _) = vault();
-    let mut h = Harness::new(config(dir.path(), "native", "none"));
+    let mut h = Harness::new(config(dir.path(), "prompt", "none"));
     let session = h.open(djinn());
     let admin = h.open(admin());
     h.unlock(session);
@@ -460,7 +460,7 @@ fn revocation_advances_the_generation_closes_sessions_and_refuses_readmission() 
 #[test]
 fn petitions_expire_and_withdraw_with_their_session() {
     let (dir, _) = vault();
-    let mut h = Harness::new(config(dir.path(), "native", "per-generation"));
+    let mut h = Harness::new(config(dir.path(), "prompt", "per-generation"));
     let session = h.open(djinn());
     h.unlock_apart();
     let (id, effects) = h.request(session, release(&["mesh-author"]));
@@ -513,3 +513,4 @@ mod lifetime_tests;
 mod unassociated_tests;
 mod device_key_tests;
 mod envelope_policy_tests; mod unlock_consent_tests; mod ssh_certificate_tests;
+mod retired_grant_tests;

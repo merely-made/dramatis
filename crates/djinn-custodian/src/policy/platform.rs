@@ -66,7 +66,7 @@ pub enum ConsentMode {
     Deny,
     /// The OS's own owner check in the custodian's desktop session: Windows
     /// Hello, or macOS LocalAuthentication. Without a desktop it refuses.
-    Native,
+    Prompt,
     /// Linux polkit with an interactive authentication of the requester's
     /// session (`auth_self`), run by the custodian itself.
     Polkit,

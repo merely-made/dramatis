@@ -41,7 +41,7 @@ Djinn and every other client go through [`custody-wire`](../custody-wire) over a
   - Nothing mints a profile, and an OS-sealed (DPAPI) vault must be migrated first (`adopt`, below).
 - [`wallet`](src/wallet.rs): the wallet's acts and its public records, moved from Djinn unchanged in effect. The epoch derivation is pinned by a test against the epoch read directly. [`wallet::adopt`](src/wallet/adopt.rs) lists the wallet's files and carries them into a data root: same relative paths, same bytes, proved to open to the same wallet before the source copies go.
 - [`agent`](src/agent.rs) (Unix) and [`agent_pipe`](src/agent_pipe.rs) (Windows): the SSH agent. Its socket or pipe admits only the owner (uid, or the client process's token SID), and only once the vault has opened. Per-use approvals become consent petitions.
-- [`consent`](src/consent.rs), [`platform::hello`](src/platform/hello.rs) (Windows) and [`platform::macos::consent`](src/platform/macos/consent.rs): the prompts the custodian runs in its own session, as polkit `auth_self` on Linux, Windows Hello and macOS LocalAuthentication (`"consent": "native"`). A custodian with no desktop refuses.
+- [`consent`](src/consent.rs), [`platform::hello`](src/platform/hello.rs) (Windows) and [`platform::macos::consent`](src/platform/macos/consent.rs): the prompts the custodian runs in its own session, as polkit `auth_self` on Linux, Windows Hello and macOS LocalAuthentication (`"consent": "prompt"`). A custodian with no desktop refuses.
 - [`client_file`](src/client_file.rs) and [`setup`](src/setup.rs): the owner's client file and configuration, and `djinn-custodian setup`, which writes them under `custody_wire::place`. A file in an old form (a service install's) is refused by name and left as it is.
 - [`platform::macos::envelope`](src/platform/macos/envelope.rs) with Castellan's `AutoUnlockRootProvider`: the macOS data-protection Keychain envelope. The wallet's identity seed (and with it the records sealed under it) is sealed under a 32-byte root kept in a Keychain item, not a file; a missing item, entitlement or backend leaves the wallet locked and never mints a replacement.
 - [`adoption`](src/adoption.rs): copies the profiles of Djinn's OS-rooted Windows vault into the custodian's passphrase vault.
@@ -57,6 +57,15 @@ The `synthetic` module is the 2026-10-22 core behind the signed macOS receiving 
 ```sh
 djinn-custodian [--config PATH]                                     # serve the endpoint the client file names
 djinn-custodian setup                                               # write the owner's configuration and client file (Linux, Windows)
+```
+
+On Linux, run this once per host so setup writes `"consent": "polkit"` (without the action file it writes `"deny"` and says so), then run `djinn-custodian setup`:
+
+```sh
+sudo install -m 644 crates/djinn-custodian/packaging/linux/com.merely.djinn.custody.policy.in /usr/share/polkit-1/actions/com.merely.djinn.custody.petition.policy
+```
+
+```sh
 djinn-custodian init  [--config PATH]                               # new vault; passphrase twice on stdin
 djinn-custodian adopt [--config PATH] --from DJINN-VAULT-DIR        # copy and reopen to the same identity
 djinn-custodian adopt [--config PATH] --data-from DJINN-DATA-ROOT [--passphrase stdin]  # carry the wallet, then remove the copies there

@@ -61,7 +61,7 @@ pub struct VaultConfig {
     #[serde(default)]
     pub profile: Option<String>,
     /// The wallet (`identity/`) and credential catalog (`castellan/`) in
-    /// Djinn's layout. Absent, wallet and credential operations refuse.
+    /// Djinn's layout (the wallet's files). Absent, wallet operations refuse.
     #[serde(default)]
     pub data_root: Option<std::path::PathBuf>,
     /// Old wallet directories a persona may be carried from into the wallet
@@ -275,6 +275,16 @@ impl std::fmt::Display for PolicyError {
 impl Config {
     /// Parse and validate an installed configuration.
     pub fn parse(bytes: &[u8]) -> Result<Self, PolicyError> {
+        if let Ok(value) = serde_json::from_slice::<serde_json::Value>(bytes) {
+            let retired = value["principals"].as_array().is_some_and(|rules| {
+                rules.iter().filter_map(|rule| rule["grants"].as_array()).flatten().any(|grant| grant["operation"] == "credentials")
+            });
+            if retired {
+                return Err(PolicyError(
+                    "configuration: the grant operation \"credentials\" is retired (the credential catalog left the custodian); reinstall the policy from the template".into(),
+                ));
+            }
+        }
         let config: Self =
             serde_json::from_slice(bytes).map_err(|e| PolicyError(format!("configuration: {e}")))?;
         config.validate()?;

@@ -221,13 +221,13 @@ fn mechanism(consent: ConsentMode) -> Result<Option<Arc<dyn Mechanism>>, String>
             #[cfg(not(target_os = "linux"))]
             Err("polkit consent exists only on Linux".into())
         },
-        ConsentMode::Native => {
+        ConsentMode::Prompt => {
             #[cfg(windows)]
             return Ok(Some(Arc::new(platform::hello::Hello)));
             #[cfg(target_os = "macos")]
             return Ok(Some(Arc::new(platform::macos::Presence::default())));
             #[cfg(not(any(windows, target_os = "macos")))]
-            Err("native consent exists only on Windows and macOS".into())
+            Err("prompt consent exists only on Windows and macOS".into())
         },
         ConsentMode::Deny => Ok(None),
     }

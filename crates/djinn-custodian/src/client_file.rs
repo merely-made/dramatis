@@ -88,6 +88,6 @@ mod tests {
             assert!(error.starts_with("o.json is in an old form this build does not read ("), "{error}");
             assert!(error.ends_with("); it is left as it is"), "{error}");
         }
-        assert!(check_config(path, br#"{"consent": "native", "principals": []}"#).is_ok());
+        assert!(check_config(path, br#"{"consent": "prompt", "principals": []}"#).is_ok());
     }
 }

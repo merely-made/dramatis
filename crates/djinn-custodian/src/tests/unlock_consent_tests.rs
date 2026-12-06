@@ -23,7 +23,7 @@ fn policy(dir: &std::path::Path) -> Config {
             "salts": [{"exact": "mesh-author"}], "consent": consent})
     };
     let json = serde_json::json!({
-        "vault": {"directory": dir}, "owner": {"unix_uid": DJINN_UID}, "consent": "native",
+        "vault": {"directory": dir}, "owner": {"unix_uid": DJINN_UID}, "consent": "prompt",
         "principals": [
             {"name": "djinn", "match": {"unix-uid": DJINN_UID}, "grants": [
                 {"operation": "status"}, {"operation": "lock"}, {"operation": "unlock"},

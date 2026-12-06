@@ -142,7 +142,9 @@ fn main() {
         report.check("DPAPI root", &["setup", "load"], &hits, overflow);
         forget_canary(2);
     }
-
+    // Certificate minting, which derives the CA from the master.
+    #[cfg(feature = "ssh-ca")]
+    certificate_minting(&mut report, &seed, &payload);
 
     clear_canaries();
     if report.failures > 0 {
@@ -320,4 +322,33 @@ fn authoritative_lock(report: &mut Report, root: &std::path::Path) {
     drop((store, clone));
     forget_canary(2);
     forget_canary(3);
+}
+
+/// Minting a user certificate derives the CA from the master inside one
+/// call; neither the master nor the CA seed may stay live afterwards.
+#[cfg(feature = "ssh-ca")]
+fn certificate_minting(report: &mut Report, seed: &[u8; 32], payload: &[u8]) {
+    // Built unarmed, so the scan measures the mint and not the fixture.
+    let profile = canary_profile(*seed, payload);
+    let subject = ssh_key::PrivateKey::from(ssh_key::private::Ed25519Keypair::from_seed(&[0x33; 32]))
+        .public_key()
+        .to_openssh()
+        .unwrap();
+    let principals = ["work".to_string()];
+    arm();
+    phase(1);
+    let cert = castellan::custody::ssh_mint::mint_for_request(
+        &profile,
+        &subject,
+        &principals,
+        3_600,
+        "residue-host",
+        1_760_000_000_000,
+    );
+    phase(2);
+    assert!(cert.as_ref().is_ok_and(|text| text.starts_with("ssh-ed25519-cert-v01")));
+    drop(cert);
+    let (hits, overflow) = disarm();
+    drop(profile);
+    report.check("certificate minting", &["setup", "mint", "drop"], &hits, overflow);
 }

@@ -699,6 +699,64 @@ The lanes and the persona-document session's reviews raised these; Mark answered
 
 Links: area custody · refines custody D11, custody D20 · plans H0 · summary Answers found while building D14: Djinn locks and unlocks from the terminal, host certificates default to 365 days in the CA's slot, the export runs from save-credential-export-fixed, the consent mode is named prompt with wire version 2, Linux prompts need a polkit file installed once, a late unlock under another profile stays pending, and the owner's other programs can reach the passphrase on Linux and Windows.
 
+### custody D22. D14 against the standards path: what was cut or replaced (2026-12-06)
+
+Mark, after H3 was built: **"Adhere to the standards path. Ask the fable thread for an adversarial
+review. Implement the recommendations but again, don't handmake a security posture that is
+difficult to maintain. That's almost worse than no security."** The persona-document session
+reviewed Dramatis and Graphshell as built; its findings and Mark's answers:
+- Linux prompts (a measured defect): polkit refuses request details from a caller that is neither
+  root nor the action's owner (T-PC, S-PC, polkit 127), and the service-era owner annotation is
+  gone, so every Linux prompt would have refused. **"Drop details"**: one shared action file; the
+  Linux dialog shows its fixed message and cannot name the request, unlike Hello and the Mac
+  prompt.
+- How the custodian asks polkit: the review's first fix kept a helper forked before confinement
+  so `pkcheck` could run. Mark: **"Let's not kludge our way to a solution. Research the
+  problem."** The research (`Code/testing/dramatis/d14-code/polkit-under-confinement.md`) found
+  every daemon checked (systemd's hostnamed, libvirt after CVE-2013-4311, fwupd) calls
+  `CheckAuthorization` over D-Bus. **"zbus_polkit, connect first"**: the custodian connects the
+  system bus before Landlock confinement and asks through `zbus_polkit`, with the requester's
+  pidfd and uid as the subject (polkit 124 and later; it refuses closed otherwise); the helper,
+  its channel, the `pkcheck` exec and the `/proc` start-time read are gone. Requests from SSH:
+  **"No, refuse over SSH"** (polkit's `allow_any` stays `no`), as D20 says of a headless host.
+- The Linux sandbox: Landlock through raw syscalls and a hand-kept seccomp allowlist of about 75
+  calls, which ssh-agent and gpg-agent do without. **"Drop the allowlist"**: Landlock through the
+  `landlock` crate (protected mode requires ABI 6 and full enforcement), `harden()` kept,
+  seccomp deleted.
+- Djinn's grants: `setup` copied a template into the owner's file once, so a later salt reached
+  no installed custodian. **"In the binary"**: the custodian carries Djinn's grants; the owner's
+  file keeps the vault, lifetime, owner and extra principals. **"Entries; 'djinn' gets
+  built-ins"**: the `djinn` entry takes the built-ins and is refused if it carries grants;
+  others carry their own; on the Mac the installer writes Djinn's signed matcher without grants.
+  The Linux consent mode is read from polkit at start. This supersedes D21's **"flips deny to
+  polkit"** and **"Refuse, with a named message"**: the flip and the retired-grant refusal are
+  gone with the copy.
+- Device keys: the shipped grants had none, so a real Djinn was refused them. **"Include, per
+  generation"** and **"Any label; the door decides"**: an any-label rule, valid only in device
+  grants, since Djinn's door already limits each app to its declared labels.
+- The client file on Linux and Windows: everything in it is derivable, so the client side is
+  derived (the socket under the root; the pipe named from the owner's SID and the root, kept as
+  **"Keep the root hash"** so test and second roots do not collide). The Mac keeps its file for
+  the signing identity. D21's exposure stands: `DJINN_CUSTODIAN_HOME` redirects it as
+  `SSH_AUTH_SOCK` and `GNUPGHOME` do.
+- KRL: the custodian no longer writes files or runs `ssh-keygen` from `PATH`; it serves the spec
+  and refuses `--out`, and the caller compiles it with `ssh-keygen -k`.
+- The profile-mismatch guard (D21) is a correctness check in an honest client, not a security
+  control: the custodian does not enforce it and another program in the owner's login skips it.
+  It is not to grow.
+- The old-form refusals (`place::old_form`, `check_config`, the `agent` key check, the refusal of
+  a file carrying `consent` or Djinn's grants) go once the host cleanup has run on the last host.
+- Kept as on the path: the launcher measured against gpg-agent's on-demand start (detached,
+  breakaway with a fallback, the log truncated per launch), the owner-only directory with a
+  restrictive umask around bind (ssh-agent's practice), peer identity from the OS, the Windows
+  mitigation policies and the Mac's hardened runtime, minting through `ssh-key`, and the custody
+  wire (no cross-platform standard carries it).
+- Still unproven: the custodian has not run on Linux since H1 (the Landlock crate, the D-Bus
+  call and `SO_PEERPIDFD` are type-checked only); Hello from the detached custodian has not been
+  seen to prompt; nothing has launched, unlocked and minted end to end.
+
+Links: area custody · refines custody D11, custody D20 · contradicts custody D21 (the deny-to-polkit flip and the retired-grant refusal) · plans H0 · summary Reviewed against the standards path: polkit over D-Bus with no details and no SSH approval, Landlock through the maintained crate with the seccomp allowlist gone, Djinn's grants in the binary with device keys for any door-declared label, the client side derived on Linux and Windows, and the KRL compiled by the caller.
+
 ## Phases
 
 ### H0. The custodian under the owner's account (custody D11 to D13)
@@ -720,7 +778,7 @@ so today only macOS has an install path. A first cut of the owner-account custod
   wallet, and Signalman's station opens on COM7 (D20 drops the
   `remote-approval.redb` condition); Linux and macOS pass the same on a fleet host each; the docs say so.
 - Needs: the assessment above; Eidetic (muniment); Graphshell's resident (it starts the custodian).
-- Rulings: custody D9, D11, D12, D13, D14, D16, D20, D21
+- Rulings: custody D9, D11, D12, D13, D14, D16, D20, D21, D22
 - Docs that still describe the separate account: Constraints "Defaults", H1, the fleet rollout
   plan's recipes. The custodian README marks its own.
 
@@ -1208,3 +1266,6 @@ SS8 parked the plan.
   chatelaine are gone; the custodian runs without a service manager under owner-profile paths with an
   in-process prompt; a resident started locked waits for Djinn's unlock. Synthetic tests only; no fleet
   machine changed. Graphshell's Djinn launcher, terminal unlock and certificate file are not built yet.
+- 2026-12-06: custody D22 in Dramatis: polkit over D-Bus (`zbus_polkit`) without details, Landlock through
+  the `landlock` crate with seccomp and the polkit helper gone, Djinn's grants in the binary with device keys,
+  the client side derived on Linux and Windows, the KRL served as a spec. Type-checked on Linux, not run.

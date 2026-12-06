@@ -86,6 +86,7 @@ pub mod authority;
 pub mod custody;
 #[cfg(feature = "cxf")]
 pub mod cxf;
+pub mod export;
 pub mod items;
 pub mod lock;
 pub mod otp;

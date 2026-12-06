@@ -19,6 +19,9 @@
 //!       --data-from: the wallet and credential catalog; raw legacy secrets
 //!       need an OS store or `--passphrase stdin` (a new padlock passphrase,
 //!       twice, after any vault passphrase)
+//!   djinn-custodian credentials-export --config PATH (--out FILE | --count)
+//!       (one-time: the credential catalog as Bitwarden JSON, passphrase on
+//!       stdin; --count prints item counts only; an existing FILE is refused)
 //!   djinn-custodian envelope-check --config PATH   (macOS: the Keychain envelope's round trip)
 //!   djinn-custodian wallet-files --data-root DIR   (the wallet's files, NUL-separated)
 //!   djinn-custodian wallet-root --config PATH --action ACTION [--kid KID]
@@ -61,6 +64,8 @@ struct Args {
     kid: Option<String>,
     with: Option<String>,
     passphrase: Option<String>,
+    out: Option<PathBuf>,
+    count: bool,
 }
 
 impl Args {
@@ -72,12 +77,17 @@ impl Args {
 fn parse() -> Result<Args, String> {
     let mut raw = std::env::args().skip(1).peekable();
     let command = match raw.peek().map(String::as_str) {
-        Some("init") | Some("adopt") | Some("consent") | Some("validate-config") | Some("envelope-check") | Some("wallet-root") => raw.next().expect("peeked"),
+        Some("init") | Some("adopt") | Some("consent") | Some("validate-config") | Some("envelope-check") | Some("wallet-root") | Some("credentials-export") => raw.next().expect("peeked"),
         _ => "serve".to_string(),
     };
     let (mut config, mut client, mut socket, mut from, mut data_from) = (None, None, None, None, None);
     let (mut action, mut kid, mut with, mut passphrase) = (None, None, None, None);
+    let (mut out, mut count) = (None, false);
     while let Some(flag) = raw.next() {
+        if flag == "--count" {
+            count = true;
+            continue;
+        }
         let value = raw.next().ok_or_else(|| format!("{flag} needs a value"))?;
         match flag.as_str() {
             "--config" => config = Some(PathBuf::from(value)),
@@ -89,6 +99,7 @@ fn parse() -> Result<Args, String> {
             "--kid" => kid = Some(value),
             "--with" => with = Some(value),
             "--passphrase" => passphrase = Some(value),
+            "--out" => out = Some(PathBuf::from(value)),
             other => return Err(format!("unknown argument {other}")),
         }
     }
@@ -108,6 +119,8 @@ fn parse() -> Result<Args, String> {
         kid,
         with,
         passphrase,
+        out,
+        count,
     })
 }
 
@@ -125,7 +138,7 @@ fn run() -> Result<(), String> {
     // A macOS custodian keeps the wallet's sealing root in its Keychain
     // envelope; every command that can open the wallet installs it first.
     #[cfg(target_os = "macos")]
-    if matches!(args.command.as_str(), "serve" | "init" | "adopt" | "wallet-root") {
+    if matches!(args.command.as_str(), "serve" | "init" | "adopt" | "wallet-root" | "credentials-export") {
         platform::macos::envelope::install(&config, path)?;
     }
     #[cfg(not(target_os = "macos"))]
@@ -138,6 +151,7 @@ fn run() -> Result<(), String> {
         "init" => init(&config),
         "adopt" => adopt(&config, args.from.as_deref(), args.data_from.as_deref(), args.passphrase.as_deref()),
         "wallet-root" => wallet_root(&config, &args),
+        "credentials-export" => credentials_export(&config, &args),
         _ => serve(config, &args),
     }
 }
@@ -325,6 +339,17 @@ fn adopt_data(config: &Config, data_from: &Path, passphrase: Option<&str>) -> Re
         eprintln!("djinn-custodian: could not remove {}: {why}", data_from.join(file).display());
     }
     Err(format!("the wallet is adopted, but {} copies remain in {}; remove them as their owner", adopted.left.len(), data_from.display()))
+}
+
+/// The one-time catalog export: the passphrase on stdin; prints the path and
+/// item count, or with `--count` the counts, and never an item's content.
+fn credentials_export(config: &Config, args: &Args) -> Result<(), String> {
+    if args.count == args.out.is_some() {
+        return Err("credentials-export takes --out FILE or --count".into());
+    }
+    let phrase = passphrase(&mut std::io::stdin().lock())?;
+    print!("{}", djinn_custodian::credentials_export::run(config, phrase.as_bytes(), args.out.as_deref(), args.count)?);
+    Ok(())
 }
 
 /// The owner's acts on the wallet's padlock, over the wallet beside the vault.

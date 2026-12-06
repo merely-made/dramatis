@@ -15,6 +15,7 @@ fn a_failed_refresh_clears_the_previous_live_surface() {
     let mut s = State::default();
     s.snapshot = Some(Snapshot {
         lock: VaultLockView::Unlocked,
+        profile_mismatch: None,
         roster: Roster {
             entries: vec![],
             chosen: ProfileId("family".into()),
@@ -43,6 +44,7 @@ fn the_choice_comes_from_djinn_and_is_not_remembered_in_app_storage() {
     s.adopt(Reply {
         snapshot: Some(Snapshot {
             lock: VaultLockView::Locked,
+            profile_mismatch: None,
             roster: Roster {
                 entries: vec![RosterEntry {
                     id: ProfileId("family".into()),
@@ -74,6 +76,7 @@ fn an_acknowledged_action_survives_background_refresh_but_not_loss_of_the_reside
     let mut state = State::default();
     let snapshot = Snapshot {
         lock: VaultLockView::Unlocked,
+        profile_mismatch: None,
         roster: Roster {
             entries: vec![],
             chosen: ProfileId("family".into()),

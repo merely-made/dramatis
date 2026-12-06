@@ -310,6 +310,10 @@ pub struct ResidentStatus {
     /// document D25), a sentence a host can show; absent with nothing to say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wallet_carry: Option<String>,
+    /// The resident was started for one profile and the custodian holds
+    /// another; identity stays pending until the profile intent switches it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_mismatch: Option<dramatis::view::ProfileMismatch>,
 }
 
 /// Authoritative custodian lifetime and invalidation generation. It is public

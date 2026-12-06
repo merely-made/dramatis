@@ -180,6 +180,7 @@ fn a_late_unlock_holding_another_profile_keeps_identity_pending_and_names_both()
     assert_eq!((mismatch.held.as_str(), mismatch.wanted.as_str()), ("owner", "other"));
     let status = custody.host.application_status(None).unwrap();
     assert!(status.persona_public_key.is_none(), "identity stays pending");
+    assert_eq!(status.profile_mismatch.as_ref(), Some(&mismatch), "the status carries it for the surface");
 
     // Key calls refuse and name both profiles, though the custodian is unlocked.
     let refused = format!("{:?}", custody.host.derive_keypair(b"salt").err().expect("derive refuses"));

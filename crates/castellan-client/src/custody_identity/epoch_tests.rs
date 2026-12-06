@@ -26,6 +26,7 @@ pub(super) fn actorless_fixture() -> (CustodyIdentity, mpsc::Receiver<Job>) {
             wallet_root: None,
             custody_epoch: None,
             wallet_carry: None,
+            profile_mismatch: None,
         },
         jobs: Mutex::new(Some(jobs)),
         job_thread: Mutex::new(None),

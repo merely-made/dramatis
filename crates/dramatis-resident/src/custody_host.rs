@@ -115,6 +115,7 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
             wallet_root: wallet_root.map(Path::to_owned),
             custody_epoch,
             wallet_carry: self.wallet_carry(),
+            profile_mismatch: snapshot.vault.profile_mismatch,
         };
         if self.custody_epoch()? != status.custody_epoch {
             return Err(CustodyRefusal::Refused {

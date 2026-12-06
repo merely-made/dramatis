@@ -50,6 +50,7 @@ fn snapshot(locked: bool) -> Snapshot {
         } else {
             VaultLockView::Unlocked
         },
+        profile_mismatch: None,
         roster: Roster {
             chosen: ProfileId("family".into()),
             description: String::new(),
@@ -323,4 +324,24 @@ fn a_session_other_than_the_surfaces_is_refused() {
     let mut request = host.surface.request();
     request.session.0 = "native:other".into();
     assert!(host.surface.snapshot(request).is_err());
+}
+
+#[test]
+fn a_profile_mismatch_names_both_personae_and_the_switch() {
+    let mut mismatched = snapshot(false);
+    mismatched.profile_mismatch = Some(dramatis::view::ProfileMismatch {
+        held: "family".into(),
+        wanted: "work".into(),
+    });
+    let mut host = Host::new(Some(mismatched), "");
+    let (_, vault, _) = host.find("Vault");
+    let profile = value(&vault, "Profile");
+    assert!(profile.contains("Family") && profile.contains("Work"), "{profile}");
+    assert!(value(&vault, "Switch").contains("Choose Work"));
+    let (_, _, work_actions) = host.find("Work");
+    assert_eq!(intents(&work_actions), [CHOOSE_PERSONA_INTENT]);
+    // No mismatch, no extra rows.
+    let mut host = Host::new(Some(snapshot(false)), "");
+    let (_, vault, _) = host.find("Vault");
+    assert_eq!(vault.values.len(), 2);
 }

@@ -10,7 +10,7 @@
 //! surface can serve the same state machine without a toolkit.
 use castellan_client::custody_client::CustodyClient;
 use dramatis::roster::Roster;
-use dramatis::view::VaultLockView;
+use dramatis::view::{ProfileMismatch, VaultLockView};
 use ostiary::app_admission::{AppId, configured_app_endpoint};
 use ostiary::declaration::{AppDeclaration, CustodyOperation, CustodyUse, NamePattern};
 use personae::ProfileId;
@@ -27,6 +27,8 @@ pub enum Request {
 pub struct Snapshot {
     pub lock: VaultLockView,
     pub roster: Roster,
+    /// The resident wants another profile than the custodian holds.
+    pub profile_mismatch: Option<ProfileMismatch>,
 }
 #[derive(Clone, Debug)]
 pub struct Reply {
@@ -163,6 +165,7 @@ pub async fn execute_at(endpoint: &str, request: Request) -> Reply {
         Ok::<_, castellan_client::custody_client::CustodyClientError>(Snapshot {
             lock: status.lock,
             roster,
+            profile_mismatch: status.profile_mismatch,
         })
     }
     .await;

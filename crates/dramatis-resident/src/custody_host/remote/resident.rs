@@ -60,6 +60,7 @@ impl ResidentCustody for RemoteHost {
             wallet_root: wallet_root.map(Path::to_owned),
             custody_epoch,
             wallet_carry: status.wallet_carry,
+            profile_mismatch: self.wanted.mismatch(),
         })
     }
     fn snapshot(&self) -> std::io::Result<IdentitySurfaceSnapshot> {

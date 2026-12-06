@@ -28,6 +28,7 @@ fn a_call_and_its_answer_round_trip_as_json() {
         wallet_public_key: Some([3; 32]),
         wallet_root: None,
         wallet_carry: None,
+        profile_mismatch: None,
     });
     let text = serde_json::to_string(&status).unwrap();
     assert_eq!(

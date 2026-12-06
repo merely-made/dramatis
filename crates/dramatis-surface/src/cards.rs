@@ -154,6 +154,18 @@ fn vault(snapshot: &Snapshot, locked: bool) -> ModelCard {
         )]
     };
     let mut values = vec![value("State", state), value("Detail", detail)];
+    if let Some(mismatch) = &snapshot.profile_mismatch {
+        let held = persona_name(snapshot, &mismatch.held);
+        let wanted = persona_name(snapshot, &mismatch.wanted);
+        values.push(value(
+            "Profile",
+            format!("Djinn holds {held}. This app was started for {wanted}. Identity is pending."),
+        ));
+        values.push(value(
+            "Switch",
+            format!("Choose {wanted} on its card to switch Djinn to it."),
+        ));
+    }
     if snapshot.roster.entries.is_empty() {
         values.push(value(
             "Personae",
@@ -166,6 +178,16 @@ fn vault(snapshot: &Snapshot, locked: bool) -> ModelCard {
         actions,
         target: Target::Vault,
     }
+}
+
+/// A persona's display name from the roster, or its id when it is not listed.
+fn persona_name(snapshot: &Snapshot, id: &str) -> String {
+    snapshot
+        .roster
+        .entries
+        .iter()
+        .find(|entry| entry.id.0 == id)
+        .map_or_else(|| id.to_string(), |entry| entry.display_name.clone())
 }
 
 fn authentication(locked: bool) -> ModelCard {

@@ -24,7 +24,7 @@ credential store or autofill contract changes.
 The identity tier lives in the
 [Dramatis repository](https://github.com/merely-made/dramatis): Personae holds
 identity and carry primitives, Insigne holds proof grammar, Gaz holds contacts,
-Chatelaine holds credential metadata, and Notochord holds admission transcripts.
+Notochord holds admission transcripts.
 Those member crates remain separate dependencies; this facade does not
 re-export them behind features.
 

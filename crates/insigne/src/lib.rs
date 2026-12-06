@@ -31,7 +31,7 @@
 //!
 //! The boundaries are the point:
 //!
-//! - **Not the secrets.** That is `chatelaine`: bearer material, damaged by
+//! - **Not the secrets.** That is stored credentials (KeePassXC's since custody D14): bearer material, damaged by
 //!   disclosure. Everything here is a public-key artifact, designed for it.
 //! - **Not the keeper.** That is `castellan`, which signs presentations and
 //!   mans the gate.

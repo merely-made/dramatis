@@ -15,7 +15,7 @@ badge of office or rank, and rank badges are graded by construction: which one
 you wear is chosen for the occasion, which is this crate's whole argument.
 
 The boundaries are the point: not the secrets (that is
-[chatelaine](https://crates.io/crates/chatelaine): bearer material, damaged by
+stored credentials, which KeePassXC holds: bearer material, damaged by
 disclosure, where everything here is a public-key artifact designed for it),
 and not the keeper (that is
 [castellan](https://crates.io/crates/castellan)).

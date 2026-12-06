@@ -7,7 +7,6 @@ members = [
     "crates/personae",
     "crates/insigne",
     "crates/gaz",
-    "crates/chatelaine",
     "crates/notochord",
     "crates/dramatis",
     "crates/castellan-client",
@@ -37,7 +36,6 @@ authors = ["Mark AB (markik)"]
 personae = { version = ">=0.4.0", path = "crates/personae" }
 insigne = { version = ">=0.1.0", path = "crates/insigne" }
 gaz = { version = ">=0.1.0", path = "crates/gaz" }
-chatelaine = { version = "0.0.3", path = "crates/chatelaine" }
 notochord = { version = ">=0.2.0", path = "crates/notochord" }
 dramatis = { version = ">=0.1.0", path = "crates/dramatis" }
 dramatis-surface = { version = "0.0.1", path = "crates/dramatis-surface" }
@@ -86,8 +84,3 @@ missing_panics_doc = "warn"
 missing_safety_doc = "warn"
 undocumented_unsafe_blocks = "warn"
 too_many_lines = "warn"
-
-# totp-rs master takes constant_time_eq 0.6 (PR #92, unreleased after 6.0.0); one version with
-# blake3. Remove when totp-rs releases it.
-[patch.crates-io]
-totp-rs = { git = "https://github.com/constantoine/totp-rs", branch = "master" }

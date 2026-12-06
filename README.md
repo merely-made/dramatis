@@ -8,7 +8,6 @@ the drama, both you and the other players.
 | [`personae`](crates/personae) | the master keypair, per-protocol derivation, sealed records, the carry model, issuing |
 | [`insigne`](crates/insigne) | proofs: typed keys, delegation certificates, revocations and attestations, as plain data; checking behind `verify` |
 | [`gaz`](crates/gaz) | stored contacts: anchored records, petnames, per-endpoint trust, kith and kin |
-| [`chatelaine`](crates/chatelaine) | the keychain's item taxonomy: every credential kind, described without the secret |
 | [`notochord`](crates/notochord) | owner-controlled session admission: delegation chains, owner policy, the revocation ledger |
 | [`dramatis`](crates/dramatis) | the facade other repositories pin: the views, intents and receipts hosts render |
 | [`castellan-client`](crates/castellan-client) | the application side of castellan's custody route: calls, answers, payloads and, with `client`, the custody and identity clients |

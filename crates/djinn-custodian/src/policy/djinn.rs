@@ -78,6 +78,8 @@ pub fn djinn_grants(consent: &str, sign_consent: &str) -> Value {
        "purpose": {"purpose": "derived", "salts": [{"delegation": "mere.denizen"}]}},
       {"operation": "sign", "profile": "current", "consent": sign_consent,
        "purpose": {"purpose": "delegation", "audience": "mere.graphshell"}},
+      {"operation": "sign", "profile": "current", "consent": consent,
+       "purpose": {"purpose": "device", "labels": ["any"]}},
       {"operation": "manage", "consent": consent},
       {"operation": "wallet", "consent": consent},
       {"operation": "payload", "consent": consent},

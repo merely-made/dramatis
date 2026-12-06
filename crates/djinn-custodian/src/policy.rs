@@ -338,6 +338,13 @@ impl Config {
                     },
                     Grant::Release { salts, .. }
                     | Grant::Attest { salts, .. }
+                    | Grant::Sign { purpose: PurposeRule::Derived { salts, .. }, .. }
+                        if salts.contains(&SaltRule::Any) =>
+                    {
+                        return Err(PolicyError(format!("{}: the any-label rule is for device labels only", rule.name)));
+                    },
+                    Grant::Release { salts, .. }
+                    | Grant::Attest { salts, .. }
                     | Grant::Sign { purpose: PurposeRule::Derived { salts, .. } | PurposeRule::Device { labels: salts }, .. }
                         if salts.is_empty() || !salts.iter().all(SaltRule::valid) =>
                     {

@@ -37,8 +37,9 @@ fn owner_persona() -> PersonaId {
     PersonaId::for_master(&personae::Ed25519Keypair::from_seed(OWNER_SEED).public_key().to_bytes())
 }
 
-/// A served custodian holding `persona`, its grants the packaged template's
-/// plus, with `device_grant`, a device grant for the label `mesh`.
+/// A served custodian holding `persona`, its grants
+/// the built-ins, which cover device keys under any label, unless
+/// `device_grant` is false.
 fn custodian(
     root: &std::path::Path,
     persona: PersonaId,
@@ -46,11 +47,9 @@ fn custodian(
     unlock: bool,
 ) -> (Arc<Keeper>, fixture::Fixture) {
     let mut grants = djinn_custodian::policy::djinn_grants("none", "none");
-    if device_grant {
-        grants.as_array_mut().unwrap().push(serde_json::json!({
-            "operation": "sign", "profile": "current", "consent": "none",
-            "purpose": {"purpose": "device", "labels": [{"exact": "mesh"}]}
-        }));
+    if !device_grant {
+        // The built-ins carry the device grant; this one custodian lacks it.
+        grants.as_array_mut().unwrap().retain(|grant| grant["purpose"]["purpose"] != "device");
     }
     let profiles = [("owner", "Owner", OWNER_SEED)];
     let spec = Spec {

@@ -13,6 +13,10 @@ use serde::Deserialize;
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum SaltRule {
+    /// Any non-empty label. Only a device grant's labels may use it: the
+    /// door decides which label an application gets, so the custodian does
+    /// not list them. Policy validation refuses it anywhere else.
+    Any,
     /// Exactly this UTF-8 salt.
     Exact(String),
     /// Any longer salt with this UTF-8 prefix.
@@ -72,6 +76,7 @@ impl SaltRule {
             return false;
         }
         match self {
+            Self::Any => true,
             Self::Exact(exact) => salt == exact.as_bytes(),
             Self::Prefix(prefix) => prefixed(salt, prefix.as_bytes()),
             Self::ExactHex(exact) => hex(exact).is_some_and(|exact| salt == exact.as_slice()),
@@ -88,6 +93,7 @@ impl SaltRule {
 
     pub(super) fn valid(&self) -> bool {
         match self {
+            Self::Any => true,
             Self::Exact(text) | Self::Prefix(text) | Self::Delegation(text) => !text.is_empty(),
             Self::ExactHex(text) | Self::PrefixHex(text) => hex(text).is_some_and(|b| !b.is_empty()),
             Self::Named(name) => matches!(name.as_str(), "reticulum" | "tucket-station" | "sennet-station" | "djinn-door"),
@@ -96,6 +102,7 @@ impl SaltRule {
 
     pub(super) fn describe(&self) -> String {
         match self {
+            Self::Any => "any".into(),
             Self::Exact(exact) => exact.clone(),
             Self::Prefix(prefix) => format!("{prefix}*"),
             Self::ExactHex(exact) => format!("hex:{exact}"),

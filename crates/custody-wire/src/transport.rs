@@ -23,10 +23,51 @@ pub trait Duplex: Read + Write + Send + Sync {
     fn shutdown_both(&self);
 }
 
+/// The process behind an accepted socket, as a handle the kernel made at
+/// connect time (Linux `SO_PEERPIDFD`). Unlike a pid it cannot be reused by
+/// another process. Empty where the OS gives none.
+#[derive(Clone, Debug, Default)]
+pub struct PeerProcess {
+    #[cfg(unix)]
+    fd: Option<std::sync::Arc<std::os::fd::OwnedFd>>,
+}
+
+#[cfg(unix)]
+impl PeerProcess {
+    /// The handle, if the socket's peer had one.
+    #[must_use]
+    pub fn fd(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
+        use std::os::fd::AsFd;
+        self.fd.as_ref().map(|fd| fd.as_fd())
+    }
+
+    /// Ask the kernel for the peer's process handle (Linux 6.5 and later).
+    #[cfg(target_os = "linux")]
+    fn of(stream: &std::os::unix::net::UnixStream) -> Self {
+        use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+        let mut fd: libc::c_int = -1;
+        let mut len = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+        // SAFETY: an int-sized out parameter for SO_PEERPIDFD on a live socket.
+        let rc = unsafe {
+            libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERPIDFD, (&raw mut fd).cast(), &raw mut len)
+        };
+        // SAFETY: on success the kernel returned a new descriptor we now own.
+        let fd = (rc == 0 && fd >= 0).then(|| std::sync::Arc::new(unsafe { OwnedFd::from_raw_fd(fd) }));
+        Self { fd }
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn of(_: &std::os::unix::net::UnixStream) -> Self {
+        Self::default()
+    }
+}
+
 /// An accepted or connected stream and who is on the other end.
 pub struct Connection {
     pub stream: Box<dyn Duplex>,
     pub peer: Peer,
+    /// The peer's process handle, taken at accept (server side only).
+    pub process: PeerProcess,
 }
 
 /// The server side: accept one connection at a time.
@@ -153,9 +194,11 @@ mod unix {
                 // A client that cannot be identified is dropped, not the listener.
                 match identify(stream.as_raw_fd(), &self.signed) {
                     Ok(peer) => {
+                        let process = super::PeerProcess::of(&stream);
                         return Ok(Connection {
                             stream: Box::new(stream),
                             peer,
+                            process,
                         });
                     }
                     Err(error) => eprintln!("djinn-custodian: refused an unidentified socket client: {error}"),
@@ -202,6 +245,7 @@ mod unix {
             Ok(Connection {
                 stream: Box::new(stream),
                 peer,
+                process: super::PeerProcess::default(),
             })
         }
     }

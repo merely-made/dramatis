@@ -94,6 +94,7 @@ mod unix {
         Connection {
             stream: Box::new(stream),
             peer,
+            process: Default::default(),
         }
     }
 

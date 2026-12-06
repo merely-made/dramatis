@@ -20,7 +20,7 @@ use std::time::Instant;
 
 use custody_wire::client::Watchdog;
 use custody_wire::frame::{FrameError, decode, read_frame, write_message};
-use custody_wire::transport::{Connection, Duplex, Listener};
+use custody_wire::transport::{Connection, Duplex, Listener, PeerProcess};
 use custody_wire::{ClientMessage, Outcome, ServerMessage, limits};
 
 use crate::consent::Mechanism;
@@ -42,6 +42,7 @@ pub struct Service {
 struct Outbox {
     send: SyncSender<ServerMessage>,
     control: Box<dyn Duplex>,
+    process: PeerProcess,
 }
 
 impl Service {
@@ -108,7 +109,7 @@ impl Service {
     }
 
     fn session(&self, connection: Connection) {
-        let Connection { mut stream, peer } = connection;
+        let Connection { mut stream, peer, process } = connection;
         let Ok(control) = stream.try_clone_duplex() else {
             return;
         };
@@ -154,7 +155,7 @@ impl Service {
             match core.open(peer, &hello) {
                 Ok((id, opened)) => {
                     let _ = send.try_send(opened);
-                    lock(&self.outboxes).insert(id, Outbox { send, control });
+                    lock(&self.outboxes).insert(id, Outbox { send, control, process });
                     id
                 },
                 Err(refused) => {
@@ -250,7 +251,8 @@ impl Service {
 
     /// Run the consent mechanism for one petition on its own thread. With
     /// no mechanism the petition is refused at once.
-    fn present(&self, core: &mut Core, prompt: Prompt) -> Option<Effects> {
+    fn present(&self, core: &mut Core, mut prompt: Prompt) -> Option<Effects> {
+        prompt.process = lock(&self.outboxes).get(&prompt.session).map(|outbox| outbox.process.clone()).unwrap_or_default();
         let Some(mechanism) = self.mechanism.clone() else {
             let petition = &prompt.petition;
             let (_, effects) = core.decide(Decider::Mechanism, petition.request, &petition.digest, petition.generation, false, Instant::now());

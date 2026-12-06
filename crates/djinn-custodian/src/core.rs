@@ -55,6 +55,10 @@ pub struct Prompt {
     pub petition: Petition,
     /// The OS peer that asked, for the mechanism's own subject.
     pub requester: Peer,
+    /// The session that asked; the driver fills `process` from it.
+    pub session: SessionId,
+    /// The requester's process handle, when its connection had one.
+    pub process: custody_wire::transport::PeerProcess,
 }
 
 /// Who is deciding.
@@ -338,6 +342,8 @@ impl Core {
             ConsentMode::Prompt | ConsentMode::Polkit => effects.prompts.push(Prompt {
                 petition: head.summary.clone(),
                 requester: head.requester.clone(),
+                session: head.session,
+                process: Default::default(),
             }),
             ConsentMode::Deny => {},
         }

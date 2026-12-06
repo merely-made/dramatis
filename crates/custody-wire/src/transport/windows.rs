@@ -221,6 +221,7 @@ impl Listener for NamedPipeListener {
                     return Ok(Connection {
                         stream: Box::new(PipeStream { file, server: true }),
                         peer,
+                        process: Default::default(),
                     });
                 }
                 Err(error) => eprintln!("djinn-custodian: refused an unidentified pipe client: {error}"),
@@ -432,6 +433,7 @@ impl Connector for NamedPipeConnector {
             return Ok(Connection {
                 stream: Box::new(PipeStream { file, server: false }),
                 peer,
+                process: Default::default(),
             });
         }
         Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "the custodian pipe stayed busy"))

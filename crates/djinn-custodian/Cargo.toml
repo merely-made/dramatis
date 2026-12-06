@@ -71,6 +71,8 @@ security-framework = { version = "3", features = ["OSX_10_15"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 landlock = "0.4.8"
+zbus = { version = "6.6.0", default-features = false, features = ["default-rt"] }
+zbus_polkit = { version = "7.1.0", default-features = false }
 
 [dev-dependencies]
 # The in-memory OS-KEK store for the wallet-root admin tests.

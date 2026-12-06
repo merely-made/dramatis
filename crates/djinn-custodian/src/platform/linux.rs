@@ -13,8 +13,8 @@
 //! abstract sockets and signals scoped; pathname socket connects too where
 //! the kernel has ABI 9). Landlock binds the calling thread, so the recipe
 //! runs while the process is single-threaded, and refuses to run otherwise.
-//! polkit consent runs `pkcheck` from a helper forked before confinement, so
-//! the confined custodian never executes anything.
+//! The confined custodian executes nothing: polkit consent is a D-Bus call
+//! over a socket connected before confinement (`consent::Polkit`).
 
 use landlock::{
     ABI, Access, AccessFs, AccessNet, CompatLevel, Compatible, PathBeneath, PathFd, Ruleset, RulesetAttr,
@@ -105,78 +105,4 @@ fn landlock(plan: &Confinement) -> Result<RulesetStatus, String> {
         return Err(format!("Landlock was {:?}, not fully enforced", status.ruleset));
     }
     Ok(status.ruleset)
-}
-
-/// A polkit petition broker forked before confinement. It holds nothing but
-/// its end of a socket pair and knows one thing: run the installed
-/// `pkcheck` for the action with the subject and details it is handed.
-pub struct PolkitHelper {
-    channel: std::sync::Mutex<std::os::unix::net::UnixStream>,
-}
-
-impl PolkitHelper {
-    /// Fork the helper. Call while single-threaded, before confinement.
-    pub fn fork(polkit: crate::consent::Polkit) -> Result<Self, String> {
-        let (parent, child) = std::os::unix::net::UnixStream::pair().map_err(|e| e.to_string())?;
-        // SAFETY: called before any thread exists; the child only runs code
-        // that does not depend on other threads' state.
-        match unsafe { libc::fork() } {
-            -1 => Err(format!("fork the polkit helper: {}", std::io::Error::last_os_error())),
-            0 => {
-                drop(parent);
-                serve_helper(child, &polkit);
-                // SAFETY: leave without running the parent's destructors.
-                unsafe { libc::_exit(0) }
-            },
-            _ => {
-                drop(child);
-                Ok(Self {
-                    channel: std::sync::Mutex::new(parent),
-                })
-            },
-        }
-    }
-}
-
-fn serve_helper(mut channel: std::os::unix::net::UnixStream, polkit: &crate::consent::Polkit) {
-    use crate::consent::Mechanism;
-    // The helper keeps no secrets and accepts no other input.
-    unsafe {
-        libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
-    }
-    while let Ok(Some(prompt)) = custody_wire::frame::read_message::<_, HelperPrompt>(&mut channel) {
-        let decided = polkit.present(&prompt.into_prompt());
-        if custody_wire::frame::write_message(&mut channel, &decided).is_err() {
-            break;
-        }
-    }
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-struct HelperPrompt {
-    petition: custody_wire::Petition,
-    requester: custody_wire::Peer,
-}
-
-impl HelperPrompt {
-    fn into_prompt(self) -> crate::core::Prompt {
-        crate::core::Prompt {
-            petition: self.petition,
-            requester: self.requester,
-        }
-    }
-}
-
-impl crate::consent::Mechanism for PolkitHelper {
-    fn present(&self, prompt: &crate::core::Prompt) -> bool {
-        let mut channel = self.channel.lock().unwrap_or_else(|e| e.into_inner());
-        let request = HelperPrompt {
-            petition: prompt.petition.clone(),
-            requester: prompt.requester.clone(),
-        };
-        if custody_wire::frame::write_message(&mut *channel, &request).is_err() {
-            return false;
-        }
-        matches!(custody_wire::frame::read_message::<_, bool>(&mut *channel), Ok(Some(true)))
-    }
 }

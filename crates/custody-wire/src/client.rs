@@ -89,7 +89,7 @@ impl Client {
 
     /// Open a session over an already-connected stream.
     pub fn over(connection: Connection, expect: &ServerExpectation) -> Result<Self, ClientError> {
-        let Connection { mut stream, peer } = connection;
+        let Connection { mut stream, peer, .. } = connection;
         if !expect.admits(&peer) {
             stream.shutdown_both();
             return Err(ClientError::WrongServer(peer));

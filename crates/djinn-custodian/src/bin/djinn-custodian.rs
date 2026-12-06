@@ -221,7 +221,7 @@ fn mechanism(consent: ConsentMode) -> Result<Option<Arc<dyn Mechanism>>, String>
     match consent {
         ConsentMode::Polkit => {
             #[cfg(target_os = "linux")]
-            return Ok(Some(Arc::new(platform::linux::PolkitHelper::fork(djinn_custodian::consent::Polkit::installed())?)));
+            return Ok(Some(Arc::new(djinn_custodian::consent::Polkit::connect()?)));
             #[cfg(not(target_os = "linux"))]
             Err("polkit consent exists only on Linux".into())
         },

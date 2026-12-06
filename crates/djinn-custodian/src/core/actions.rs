@@ -157,9 +157,9 @@ impl Core {
                         success(Answer::Seed { public_key, seed: Secret::copy_from(&*seed) })
                     }),
             },
-            Operation::MintSshCertificate { public_key, principals, valid_for_secs } => self
+            Operation::MintSshCertificate { profile, public_key, principals, valid_for_secs } => self
                 .vault
-                .mint_ssh_certificate(&public_key, &principals, valid_for_secs)
+                .mint_ssh_certificate(profile.as_deref(), &public_key, &principals, valid_for_secs)
                 .map_or_else(
                     |code| Outcome::refused(code),
                     |certificate| success(Answer::SshCertificate { certificate }),

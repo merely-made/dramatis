@@ -13,12 +13,16 @@ use super::*;
 const TWELVE_HOURS: u64 = 12 * 60 * 60;
 
 fn policy(dir: &std::path::Path) -> Config {
+    scoped(dir, "current")
+}
+
+fn scoped(dir: &std::path::Path, scope: &str) -> Config {
     let json = serde_json::json!({
-        "vault": {"directory": dir}, "owner": {"unix_uid": DJINN_UID}, "consent": "deny",
+        "vault": {"directory": dir, "profile": "work"}, "owner": {"unix_uid": DJINN_UID}, "consent": "deny",
         "principals": [
             {"name": "djinn", "match": {"unix-uid": DJINN_UID}, "grants": [
                 {"operation": "status"}, {"operation": "unlock"},
-                {"operation": "ssh-certificate", "consent": "per-generation"}
+                {"operation": "ssh-certificate", "profile": scope, "consent": "per-generation"}
             ]},
             {"name": "other", "match": {"unix-uid": 1001}, "grants": [{"operation": "status"}]}
         ]
@@ -32,7 +36,12 @@ fn subject() -> String {
 }
 
 fn mint(principals: &[&str], valid_for_secs: u64) -> Operation {
+    mint_for(None, principals, valid_for_secs)
+}
+
+fn mint_for(profile: Option<&str>, principals: &[&str], valid_for_secs: u64) -> Operation {
     Operation::MintSshCertificate {
+        profile: profile.map(Into::into),
         public_key: subject(),
         principals: principals.iter().map(|p| p.to_string()).collect(),
         valid_for_secs,
@@ -75,7 +84,7 @@ fn over_twelve_hours_and_principals_the_face_does_not_carry_are_refused() {
     assert_eq!(code(&h.outcome(session, mint(&["root"], 60))), "certificate-principals");
     assert_eq!(code(&h.outcome(session, mint(&["work", "root"], 60))), "certificate-principals");
     assert_eq!(code(&h.outcome(session, mint(&[], 60))), "certificate-principals");
-    let bad_key = Operation::MintSshCertificate { public_key: "not a key".into(), principals: vec!["work".into()], valid_for_secs: 60 };
+    let bad_key = Operation::MintSshCertificate { profile: None, public_key: "not a key".into(), principals: vec!["work".into()], valid_for_secs: 60 };
     assert_eq!(code(&h.outcome(session, bad_key)), "certificate-public-key");
 }
 
@@ -86,5 +95,47 @@ fn a_principal_without_the_grant_is_refused() {
     let session = h.open(djinn());
     let other = h.open(Peer::Unix { uid: 1001, gid: 1001, pid: Some(5) });
     h.unlock(session);
-    assert_eq!(code(&h.outcome(other, mint(&["work"], 60))), "operation-denied");
+    assert_eq!(code(&h.outcome(other, mint(&["work"], 60))), "operation-or-scope");
+}
+
+/// A vault with `work` (opened) and `home`.
+fn two_profiles() -> tempfile::TempDir {
+    let dir = protected_directory();
+    let opened = bootstrap::open_storage(dir.path(), Unlock::passphrase(PASSPHRASE)).unwrap();
+    for name in ["work", "home"] {
+        bootstrap::load_or_create_profile(&*opened.storage, &ProfileId(name.into())).unwrap();
+    }
+    dir
+}
+
+fn authority_of(dir: &std::path::Path, name: &str) -> personae::ssh_ca::SshCertAuthority {
+    let opened = bootstrap::open_storage(dir, Unlock::passphrase(PASSPHRASE)).unwrap();
+    let direct = castellan::custody::IdentityVault::open(opened.storage, &ProfileId(name.into())).unwrap();
+    personae::ssh_ca::SshCertAuthority::derive(&direct).unwrap()
+}
+
+#[test]
+fn a_named_profile_is_certified_by_its_own_authority_under_its_own_faces() {
+    let dir = two_profiles();
+    let mut h = Harness::new(scoped(dir.path(), "any"));
+    let session = h.open(djinn());
+    h.unlock(session);
+    let Outcome::Success { answer: Answer::SshCertificate { certificate } } = h.outcome(session, mint_for(Some("home"), &["home"], 60)) else {
+        panic!("no certificate")
+    };
+    let cert = Certificate::from_openssh(&certificate).unwrap();
+    cert.validate([&authority_of(dir.path(), "home").fingerprint()]).expect("home's authority signed it");
+    assert!(cert.validate([&authority_of(dir.path(), "work").fingerprint()]).is_err(), "not the open persona's");
+    assert_eq!(code(&h.outcome(session, mint_for(Some("home"), &["work"], 60))), "certificate-principals", "home's faces, not work's");
+    assert!(matches!(h.outcome(session, mint_for(Some("work"), &["work"], 60)), Outcome::Success { .. }));
+}
+
+#[test]
+fn a_grant_scoped_to_current_refuses_another_profile() {
+    let dir = two_profiles();
+    let mut h = Harness::new(scoped(dir.path(), "current"));
+    let session = h.open(djinn());
+    h.unlock(session);
+    assert_eq!(code(&h.outcome(session, mint_for(Some("home"), &["home"], 60))), "operation-or-scope");
+    assert!(matches!(h.outcome(session, mint_for(Some("work"), &["work"], 60)), Outcome::Success { .. }));
 }

@@ -383,9 +383,10 @@ impl HostCustody {
     /// Store an OpenSSH private key the owner picked on their own surface.
     /// A user certificate for `public_key` from the open persona's authority,
     /// minted here; the authority key never crosses (custody D20).
-    pub fn mint_ssh_certificate(&self, public_key: &str, principals: &[String], valid_for_secs: u64) -> Result<String, &'static str> {
+    pub fn mint_ssh_certificate(&self, profile: Option<&str>, public_key: &str, principals: &[String], valid_for_secs: u64) -> Result<String, &'static str> {
         let host = self.unlocked().map_err(|r| r.0)?;
-        host.mint_ssh_certificate(&host.current_profile_id(), public_key, principals, valid_for_secs)
+        let profile = profile.map_or_else(|| host.current_profile_id(), |name| ProfileId(name.to_string()));
+        host.mint_ssh_certificate(&profile, public_key, principals, valid_for_secs)
             .map_err(|refusal| refusal.code())
     }
 

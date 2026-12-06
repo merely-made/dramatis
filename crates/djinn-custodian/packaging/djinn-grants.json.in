@@ -60,6 +60,6 @@
   {"operation": "manage", "consent": "@CONSENT@"},
   {"operation": "wallet", "consent": "@CONSENT@"},
   {"operation": "payload", "consent": "@CONSENT@"},
-  {"operation": "ssh-certificate", "consent": "@CONSENT@"},
+  {"operation": "ssh-certificate", "profile": "current", "consent": "@CONSENT@"},
   {"operation": "credentials", "consent": "@CONSENT@"}
 ]

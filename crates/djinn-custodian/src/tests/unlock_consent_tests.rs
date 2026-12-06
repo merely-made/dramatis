@@ -7,6 +7,14 @@
 use super::*;
 use crate::core::Decider;
 
+impl Harness {
+    /// Unlock as a principal that holds no release grant, so Djinn has no consent yet.
+    pub fn unlock_apart(&mut self) {
+        let other = self.open(Peer::Unix { uid: 1002, gid: 1002, pid: Some(9) });
+        self.unlock(other);
+    }
+}
+
 const TOOL_UID: u32 = 1001;
 
 fn policy(dir: &std::path::Path) -> Config {

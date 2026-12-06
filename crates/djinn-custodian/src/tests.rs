@@ -104,8 +104,7 @@ pub(crate) fn config(dir: &std::path::Path, consent: &str, release_consent: &str
                 {"operation": "release", "profile": "current", "salts": [{"exact": "mesh-author"}, {"exact": "distillery-personal-mesh"}], "consent": release_consent},
                 {"operation": "sign", "profile": "current", "purpose": {"purpose": "delegation", "audience": "mere.graphshell"}, "consent": "per-operation"}
             ]},
-            {"name": "consent", "match": {"signed": {"team": "TEAM", "identifier": "com.merely.djinn.consent"}}, "consent_channel": true},
-            {"name": "unlocker", "match": {"unix-uid": 1002}, "grants": [{"operation": "status"}, {"operation": "unlock"}]},
+            {"name": "consent", "match": {"signed": {"team": "TEAM", "identifier": "com.merely.djinn.consent"}}, "consent_channel": true}, {"name": "unlocker", "match": {"unix-uid": 1002}, "grants": [{"operation": "status"}, {"operation": "unlock"}]},
             {"name": "admin", "match": {"unix-uid": 0}, "grants": [{"operation": "revoke", "consent": "none"}, {"operation": "status"}]}
         ]
     });
@@ -150,12 +149,6 @@ impl Harness {
     pub fn outcome(&mut self, session: SessionId, operation: Operation) -> Outcome {
         let (id, effects) = self.request(session, operation);
         outcome_for(&effects, session, id).expect("an immediate outcome")
-    }
-
-    /// Unlock as a principal that holds no release grant, so Djinn has no consent yet.
-    pub fn unlock_apart(&mut self) {
-        let other = self.open(Peer::Unix { uid: 1002, gid: 1002, pid: Some(9) });
-        self.unlock(other);
     }
 
     pub fn unlock(&mut self, session: SessionId) {
@@ -578,6 +571,4 @@ mod wallet_tests;
 mod lifetime_tests;
 mod unassociated_tests;
 mod device_key_tests;
-mod envelope_policy_tests;
-mod unlock_consent_tests;
-mod ssh_certificate_tests;
+mod envelope_policy_tests; mod unlock_consent_tests; mod ssh_certificate_tests;

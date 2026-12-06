@@ -19,7 +19,7 @@ use ssh_key::private::PrivateKey;
 use ssh_key::public::PublicKey;
 
 mod certs;
-use certs::{cmd_ca, cmd_enroll_host, cmd_face, cmd_krl, cmd_mint, cmd_revoke};
+use certs::{cmd_ca, cmd_enroll_host, cmd_face, cmd_krl, cmd_mint, cmd_mint_host, cmd_revoke};
 
 /// A public CA installation script. Executed by the terminal after custody
 /// returns, so SSH can call the live agent without waiting on the vault mutex.
@@ -53,6 +53,7 @@ pub(crate) fn execute(
         "remove" => cmd_remove(out, storage, profile, rest),
         "ca" => cmd_ca(out, &load(storage, profile)?, rest),
         "mint" => cmd_mint(out, &load(storage, profile)?, rest),
+        "mint-host" => cmd_mint_host(out, &load(storage, profile)?, rest),
         "enroll-host" => cmd_enroll_host(out, &load(storage, profile)?, rest),
         "face" => cmd_face(out, storage, profile, rest),
         "revoke" => cmd_revoke(out, storage, profile, rest),

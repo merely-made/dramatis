@@ -142,10 +142,12 @@ pub enum Operation {
     /// The credential catalog the custodian holds.
     Credentials { operation: CredentialOperation },
     /// A user SSH certificate for `public_key` (OpenSSH text), signed inside
-    /// custody by the open persona's certificate authority; answered as
-    /// [`Answer::SshCertificate`]. At most twelve hours, principals the
-    /// persona's face carries; the authority's key never leaves.
+    /// custody by the certificate authority of `profile` (absent: the open
+    /// persona), under that persona's faces; answered as
+    /// [`Answer::SshCertificate`]. At most twelve hours, principals the face
+    /// carries; the authority's key never leaves.
     MintSshCertificate {
+        profile: Option<String>,
         public_key: String,
         principals: Vec<String>,
         valid_for_secs: u64,

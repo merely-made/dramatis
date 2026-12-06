@@ -236,16 +236,23 @@ impl Core {
                     (name, String::new(), key, digest(bytes)),
                 )
             },
-            Operation::MintSshCertificate { public_key, principals, valid_for_secs } => self.coarse(
-                principal,
-                |g| matches!(g, Grant::SshCertificate { .. }),
-                (
-                    "ssh-certificate",
-                    current.clone(),
-                    format!("{}s for {}", valid_for_secs, principals.join(",")).chars().take(160).collect(),
-                    digest(public_key.as_bytes()),
-                ),
-            ),
+            Operation::MintSshCertificate { profile, public_key, principals, valid_for_secs } => {
+                let profile = profile.clone().unwrap_or_else(|| current.clone());
+                let (index, consent) = grants()
+                    .find_map(|(index, grant)| match grant {
+                        Grant::SshCertificate { profile: scope, consent } if scope.covers(&profile, &current) => {
+                            Some((index, *consent))
+                        },
+                        _ => None,
+                    })
+                    .ok_or_else(refused)?;
+                let namespace = format!("{}s for {}", valid_for_secs, principals.join(","));
+                Ok((
+                    index,
+                    consent,
+                    ("ssh-certificate", profile, namespace.chars().take(160).collect(), digest(public_key.as_bytes())),
+                ))
+            },
             Operation::Snapshot {} => self.coarse(
                 principal,
                 |g| matches!(g, Grant::Snapshot),

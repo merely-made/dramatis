@@ -388,3 +388,39 @@ fn mint_certifies_a_public_key_file_and_refuses_a_stranger_principal() {
     let args: Vec<String> = ["--key", "/no/such/file.pub"].map(String::from).into();
     assert!(execute(&storage, &id, "InMemory", "mint", &args, &mut Vec::new()).is_err());
 }
+
+#[test]
+fn mint_host_takes_its_days_from_the_setting_with_365_as_the_default() {
+    let (storage, id) = mint_fixture(&personae::ssh_face::FacePolicy::work("t"));
+    let dir = tempfile::tempdir().unwrap();
+    let host = ssh_key::PrivateKey::from(ssh_key::private::Ed25519Keypair::from_seed(&[4; 32]));
+    let path = dir.path().join("ssh_host_ed25519_key.pub");
+    std::fs::write(&path, host.public_key().to_openssh().unwrap()).unwrap();
+    let key = path.to_str().unwrap();
+    let run = |cmd: &str, args: &[&str]| {
+        let mut out = Vec::new();
+        let mut all = vec![];
+        all.extend(args.iter().map(|a| a.to_string()));
+        execute(&storage, &id, "InMemory", cmd, &all, &mut out).map(|_| String::from_utf8(out).unwrap())
+    };
+    let days_of = |text: &str| {
+        let cert = ssh_key::Certificate::from_openssh(text.lines().next().unwrap()).unwrap();
+        assert_eq!(cert.cert_type(), ssh_key::certificate::CertType::Host);
+        assert_eq!(cert.valid_principals(), ["box.local".to_string()]);
+        let ca = super::certs::authority(&load(&storage, &id).unwrap()).unwrap();
+        cert.validate([&ca.fingerprint()]).unwrap();
+        (cert.valid_before() - cert.valid_after()) / 86_400
+    };
+    let text = run("mint-host", &["--key", key, "--host", "box.local"]).ok().unwrap();
+    assert_eq!(days_of(&text), 365);
+    let text = run("mint-host", &["--key", key, "--host", "box.local", "--days", "30"]).ok().unwrap();
+    assert_eq!(days_of(&text), 30);
+    run("face", &["--host-days", "90"]).ok().unwrap();
+    assert!(run("face", &[]).ok().unwrap().contains("host certs: 90 days"));
+    let text = run("mint-host", &["--key", key, "--host", "box.local"]).ok().unwrap();
+    assert_eq!(days_of(&text), 90);
+    run("face", &["research", "--principal", "t"]).ok().unwrap();
+    assert!(run("face", &[]).ok().unwrap().contains("host certs: 90 days"), "a new shape keeps the setting");
+    assert!(run("face", &["--host-days", "0"]).is_err());
+    assert!(run("mint-host", &["--host", "box.local"]).is_err());
+}

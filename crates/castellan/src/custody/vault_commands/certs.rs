@@ -72,6 +72,42 @@ pub(crate) fn cmd_ca(
     Ok(())
 }
 
+/// Certify a host's public key: `mint-host --key FILE.pub --host NAME[,NAME]
+/// [--days N] [--out PATH]`. Without `--days`, the face's `host_cert_days`
+/// setting applies (default 365).
+pub(crate) fn cmd_mint_host(
+    output: &mut dyn Write,
+    profile: &Profile,
+    rest: &[String],
+) -> Result<(), String> {
+    let path = flag(rest, "--key").ok_or("mint-host needs --key FILE.pub (the host's public key)")?;
+    let text = std::fs::read_to_string(&path).map_err(|err| format!("read {path}: {err}"))?;
+    let subject = PublicKey::from_openssh(text.trim())
+        .map_err(|err| format!("{path} is not an OpenSSH public key: {err}"))?;
+    let hosts: Vec<String> = flag(rest, "--host")
+        .ok_or("mint-host needs --host NAME (comma-separated for several)")?
+        .split(',')
+        .map(str::to_string)
+        .collect();
+    let days = match flag(rest, "--days") {
+        Some(value) => value.parse::<u64>().map_err(|_| "--days wants a number")?,
+        None => ssh_face::effective_policy(profile).map_err(str_err)?.host_cert_days(),
+    };
+    let cert = ssh_mint::mint_host_certificate(profile, &subject, &hosts, days, now_ms())?;
+    let encoded = cert.to_openssh().map_err(str_err)?;
+    match flag(rest, "--out") {
+        Some(out) => {
+            std::fs::write(&out, format!("{encoded}
+")).map_err(|err| format!("write {out}: {err}"))?;
+            writeln!(output, "wrote {out}
+sshd_config: HostCertificate {out}")
+        },
+        None => writeln!(output, "{encoded}"),
+    }
+    .map_err(|error| error.to_string())?;
+    writeln!(output, "minted for {}, valid {days} days", hosts.join(", ")).map_err(|error| error.to_string())
+}
+
 pub(crate) fn cmd_mint(
     output: &mut dyn Write,
     profile: &Profile,
@@ -379,12 +415,29 @@ pub(crate) fn cmd_face(
                 ));
             },
         };
+        let policy = FacePolicy {
+            host_cert_days: ssh_face::load_policy(&profile).map_err(str_err)?.and_then(|old| old.host_cert_days),
+            ..policy
+        };
         ssh_face::store_policy(&mut profile, &policy).map_err(str_err)?;
         storage
             .save_profile(&profile)
             .map_err(|err| format!("save profile: {err}"))?;
         writeln!(output, "face {:?} is now a {shape} face", id.0)
             .map_err(|error| error.to_string())?;
+    }
+
+    if let Some(value) = flag(rest, "--host-days") {
+        let days = value.parse::<u64>().ok().filter(|days| *days > 0).ok_or("--host-days wants a positive number")?;
+        let policy = FacePolicy {
+            host_cert_days: Some(days),
+            ..ssh_face::effective_policy(&profile).map_err(str_err)?
+        };
+        ssh_face::store_policy(&mut profile, &policy).map_err(str_err)?;
+        storage
+            .save_profile(&profile)
+            .map_err(|err| format!("save profile: {err}"))?;
+        writeln!(output, "host certificates now default to {days} days").map_err(|error| error.to_string())?;
     }
 
     let policy = ssh_face::effective_policy(&profile).map_err(str_err)?;
@@ -404,6 +457,7 @@ pub(crate) fn cmd_face(
         .map_err(|error| error.to_string())?;
     writeln!(output, "  actions:    {}", policy.action_refs().join(", "))
         .map_err(|error| error.to_string())?;
+    writeln!(output, "  host certs: {} days", policy.host_cert_days()).map_err(|error| error.to_string())?;
     if let Some(command) = &policy.force_command {
         writeln!(output, "  forced:     {command}").map_err(|error| error.to_string())?;
     }

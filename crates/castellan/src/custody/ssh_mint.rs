@@ -9,7 +9,7 @@
 //! profile's master here and never leaves this call.
 
 use personae::enroll::device_id_for_host;
-use personae::ssh_ca::{MAX_CERT_TTL_MS, SshCertAuthority, UserCertRequest};
+use personae::ssh_ca::{HostCertRequest, MAX_CERT_TTL_MS, SshCertAuthority, UserCertRequest};
 use personae::ssh_face::FacePolicy;
 use personae::InMemoryProvider;
 use ssh_key::certificate::Certificate;
@@ -72,6 +72,27 @@ pub fn mint_user_certificate(
             source_address: input.source_address.clone().or_else(|| policy.source_address.clone()),
             ledger: &ledger,
         },
+        now_ms,
+    )
+    .map_err(|err| err.to_string())
+}
+
+/// Mint a host certificate for `subject`, naming `hosts`, for `days`.
+pub fn mint_host_certificate(
+    profile: &Profile,
+    subject: &PublicKey,
+    hosts: &[String],
+    days: u64,
+    now_ms: u64,
+) -> Result<Certificate, String> {
+    if days == 0 {
+        return Err("a host certificate needs at least one day".into());
+    }
+    let valid_for_ms = days.checked_mul(86_400_000).ok_or("--days is too large")?;
+    let provider = InMemoryProvider::from_seed(profile.master.to_seed());
+    let ca = SshCertAuthority::derive(&provider).map_err(|err| format!("derive the CA: {err}"))?;
+    ca.mint_host_cert(
+        &HostCertRequest { subject, principals: hosts.to_vec(), valid_for_ms },
         now_ms,
     )
     .map_err(|err| err.to_string())

@@ -12,7 +12,6 @@
 
 use personae::delegation::Issue;
 use std::io::Write;
-use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::custody::vault::Profile;
@@ -314,7 +313,7 @@ pub(crate) fn cmd_revoke(
         .map_err(|error| error.to_string())?;
     writeln!(
         output,
-        "  to close it on a host now: personae-vault krl --out <file>, then"
+        "  to close it on a host now: compile `krl` with ssh-keygen -k, then"
     )
     .map_err(|error| error.to_string())?;
     writeln!(output, "  RevokedKeys in that host's sshd_config")
@@ -322,59 +321,26 @@ pub(crate) fn cmd_revoke(
     Ok(())
 }
 
-/// Render the revocation list, and compile it when ssh-keygen is present.
+/// Serve the revocation list as `ssh-keygen -k` spec text. The caller
+/// compiles it; the custodian writes no file and runs no program.
 pub(crate) fn cmd_krl(
     output: &mut dyn Write,
     profile: &Profile,
-    rest: &[String],
+    _rest: &[String],
 ) -> Result<(), String> {
     let ledger = ssh_krl::load_ledger(profile).map_err(str_err)?;
     if ledger.is_empty() {
         writeln!(output, "nothing is revoked").map_err(|error| error.to_string())?;
         return Ok(());
     }
-    let spec = ledger.krl_spec();
-    let Some(out) = flag(rest, "--out") else {
-        write!(output, "{spec}").map_err(|error| error.to_string())?;
-        writeln!(
-            output,
-            "# compile with: ssh-keygen -k -s <ca.pub> -f <krl> <this file>"
-        )
+    write!(output, "{}", ledger.krl_spec()).map_err(|error| error.to_string())?;
+    writeln!(
+        output,
+        "# compile with: ssh-keygen -k -s <ca.pub> -f <krl> <this file>"
+    )
+    .map_err(|error| error.to_string())?;
+    writeln!(output, "# <ca.pub> is the key `ca` prints for TrustedUserCAKeys")
         .map_err(|error| error.to_string())?;
-        return Ok(());
-    };
-
-    // ssh-keygen needs the CA key on disk to bind serial and id records to
-    // the authority they revoke under, so it goes to a sibling file the
-    // caller can keep: it is public material, and a host deploying the KRL
-    // wants it anyway.
-    let ca = authority(profile)?;
-    let spec_path = format!("{out}.spec");
-    let ca_path = format!("{out}.ca.pub");
-    std::fs::write(&spec_path, &spec).map_err(|err| format!("write {spec_path}: {err}"))?;
-    std::fs::write(&ca_path, ca.trusted_user_ca_line().map_err(str_err)?)
-        .map_err(|err| format!("write {ca_path}: {err}"))?;
-
-    let status = Command::new("ssh-keygen")
-        .args(["-k", "-s", &ca_path, "-f", &out, &spec_path])
-        .status()
-        .map_err(|err| format!("run ssh-keygen: {err}"))?;
-    if !status.success() {
-        return Err(format!(
-            "ssh-keygen could not compile the KRL (spec left at {spec_path})"
-        ));
-    }
-    writeln!(
-        output,
-        "wrote {out} ({} device(s) revoked)",
-        ledger.devices().count()
-    )
-    .map_err(|error| error.to_string())?;
-    writeln!(
-        output,
-        "  deploy: copy to the host and name it in sshd_config's RevokedKeys"
-    )
-    .map_err(|error| error.to_string())?;
     Ok(())
 }
 

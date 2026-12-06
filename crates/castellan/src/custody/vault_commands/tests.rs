@@ -257,6 +257,23 @@ fn mint_certifies_a_public_key_file_and_refuses_a_stranger_principal() {
 }
 
 #[test]
+fn krl_serves_spec_text_and_never_writes_a_file() {
+    let (storage, id) = mint_fixture(&personae::ssh_face::FacePolicy::work("t"));
+    let run = |cmd: &str, args: &[&str]| {
+        let mut out = Vec::new();
+        let all: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        execute(&storage, &id, "InMemory", cmd, &all, &mut out).map(|_| String::from_utf8(out).unwrap())
+    };
+    assert!(run("krl", &[]).unwrap().contains("nothing is revoked"));
+    run("revoke", &["box.local"]).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("revoked.krl");
+    let text = run("krl", &["--out", out.to_str().unwrap()]).unwrap();
+    assert!(text.contains("serial:") && text.contains("ssh-keygen -k"), "{text}");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0, "the custodian writes no file");
+}
+
+#[test]
 fn mint_host_takes_its_days_from_the_setting_with_365_as_the_default() {
     let (storage, id) = mint_fixture(&personae::ssh_face::FacePolicy::work("t"));
     let dir = tempfile::tempdir().unwrap();

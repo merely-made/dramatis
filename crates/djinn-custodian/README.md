@@ -102,6 +102,10 @@ djinn-custodian wallet-root --config PATH --action remove --kid KID
 
 A start with no native box and no terminal to unlock with waits with identity pending: the resident gets the locked host. The owner unlocks with Djinn's own unlock command, which speaks `Operation::Unlock` to the custodian and so is the same principal as the resident. The custodian has no unlock command of its own.
 
+### Revocation lists
+
+The `krl` vault command serves the revocation spec as text and writes nothing: the custodian runs no program and creates no file. The caller compiles it on its own side. Save the spec and the CA's public key (the line `ca` prints for TrustedUserCAKeys), then run `ssh-keygen -k -s ca.pub -f revoked.krl spec.txt` and name `revoked.krl` in the host's `RevokedKeys`.
+
 ## Platform recipes and qualification
 
 The custodian is the owner's own process on every OS. Its qualification on Linux and Windows is still to run on those hosts.

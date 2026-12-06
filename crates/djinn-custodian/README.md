@@ -104,7 +104,7 @@ A start with no native box and no terminal to unlock with waits with identity pe
 
 ### Revocation lists
 
-The `krl` vault command serves the revocation spec as text and writes nothing: the custodian runs no program and creates no file. The caller compiles it on its own side. Save the spec and the CA's public key (the line `ca` prints for TrustedUserCAKeys), then run `ssh-keygen -k -s ca.pub -f revoked.krl spec.txt` and name `revoked.krl` in the host's `RevokedKeys`.
+The `krl` vault command serves the revocation spec as text and writes nothing (`--out` is refused with a message saying so): the custodian runs no program and creates no file. The caller compiles it on its own side. Save the spec and the CA's public key (the line `ca` prints for TrustedUserCAKeys), then run `ssh-keygen -k -s ca.pub -f revoked.krl spec.txt` and name `revoked.krl` in the host's `RevokedKeys`.
 
 ## Platform recipes and qualification
 

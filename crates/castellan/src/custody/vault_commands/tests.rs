@@ -268,7 +268,9 @@ fn krl_serves_spec_text_and_never_writes_a_file() {
     run("revoke", &["box.local"]).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("revoked.krl");
-    let text = run("krl", &["--out", out.to_str().unwrap()]).unwrap();
+    let refused = run("krl", &["--out", out.to_str().unwrap()]).unwrap_err();
+    assert!(refused.contains("krl takes no --out"), "{refused}");
+    let text = run("krl", &[]).unwrap();
     assert!(text.contains("serial:") && text.contains("ssh-keygen -k"), "{text}");
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0, "the custodian writes no file");
 }

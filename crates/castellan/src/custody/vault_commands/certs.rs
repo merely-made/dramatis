@@ -326,8 +326,11 @@ pub(crate) fn cmd_revoke(
 pub(crate) fn cmd_krl(
     output: &mut dyn Write,
     profile: &Profile,
-    _rest: &[String],
+    rest: &[String],
 ) -> Result<(), String> {
+    if rest.iter().any(|arg| arg == "--out") {
+        return Err("krl takes no --out: the custodian writes no files. Save its output and compile it with `ssh-keygen -k -s <ca.pub> -f <krl> <spec>`".into());
+    }
     let ledger = ssh_krl::load_ledger(profile).map_err(str_err)?;
     if ledger.is_empty() {
         writeln!(output, "nothing is revoked").map_err(|error| error.to_string())?;

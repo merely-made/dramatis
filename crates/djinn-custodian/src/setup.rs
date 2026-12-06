@@ -4,8 +4,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! `djinn-custodian setup`: the owner's configuration and client file, in
-//! the owner's profile (custody D11). Run under the owner's account; it
+//! `djinn-custodian setup`: the owner's configuration, in the owner's
+//! profile (custody D11). The client side needs no file: Djinn derives the
+//! endpoint and the expected server from the owner's account. Run under the owner's account; it
 //! needs no elevation and registers nothing with a service manager.
 //!
 //! An existing file is left as it is: the configuration is the owner's
@@ -64,15 +65,6 @@ fn grants() -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|e| format!("the packaged grants: {e}"))
 }
 
-/// The custody endpoint for `owner` under `root`.
-#[must_use]
-pub fn endpoint(root: &Path, owner: &Owner) -> String {
-    match owner {
-        Owner::Windows(sid) => format!(r"\\.\pipe\djinn-custodian-{sid}"),
-        Owner::Unix(_) => root.join("custody.sock").to_string_lossy().into_owned(),
-    }
-}
-
 fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
@@ -98,17 +90,6 @@ pub fn configuration(root: &Path, owner: &Owner, polkit: bool) -> Result<Value, 
     }))
 }
 
-/// What a client reads: the endpoint, and that the custodian is a process
-/// under the owner's own account.
-#[must_use]
-pub fn client(root: &Path, owner: &Owner) -> Value {
-    let server = match owner {
-        Owner::Windows(sid) => json!({"windows_sids": [sid]}),
-        Owner::Unix(uid) => json!({"unix_uids": [uid]}),
-    };
-    json!({"endpoint": endpoint(root, owner), "server": server})
-}
-
 /// Whether polkit declares the custody action (`pkaction` exits 0). A host
 /// with the service-era install already declares it.
 #[must_use]
@@ -127,7 +108,7 @@ pub fn polkit_declared() -> bool {
 /// Run it from the root of the Dramatis checkout (the source path is relative).
 pub const POLKIT_INSTALL: &str = "sudo install -m 644 crates/djinn-custodian/packaging/linux/com.merely.djinn.custody.policy.in /usr/share/polkit-1/actions/com.merely.djinn.custody.policy";
 
-/// Create the root's directories and write each file that is not there.
+/// Create the root's directories and write the configuration if it is not there.
 ///
 /// # Errors
 /// A directory or file could not be written, or the owner is not known.
@@ -172,10 +153,8 @@ pub fn write_with(root: &Path, owner: &Owner, polkit: bool) -> Result<Written, S
         private_dir(root, &dir)?;
     }
     let mut written = Written::default();
-    for (path, value) in [
-        (place::config_file(root), configuration(root, owner, polkit)?),
-        (place::client_file(root), client(root, owner)),
-    ] {
+    {
+        let (path, value) = (place::config_file(root), configuration(root, owner, polkit)?);
         if path.exists() {
             let flip = if polkit && matches!(owner, Owner::Unix(_)) && path == place::config_file(root) {
                 flip_deny(&path)?
@@ -190,11 +169,11 @@ pub fn write_with(root: &Path, owner: &Owner, polkit: bool) -> Result<Written, S
                 },
                 Flip::Left => written.kept.push(path),
             }
-            continue;
+        } else {
+            let bytes = serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?;
+            std::fs::write(&path, bytes).map_err(|e| format!("write {}: {e}", path.display()))?;
+            written.created.push(path);
         }
-        let bytes = serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?;
-        std::fs::write(&path, bytes).map_err(|e| format!("write {}: {e}", path.display()))?;
-        written.created.push(path);
     }
     Ok(written)
 }
@@ -333,25 +312,15 @@ mod tests {
     }
 
     #[test]
-    fn the_client_file_expects_the_owners_own_account_and_no_other() {
-        let root = Path::new("root");
-        let windows = client(root, &Owner::Windows("S-1-5-21-1-2-3-1001".into()));
-        assert_eq!(windows["server"], json!({"windows_sids": ["S-1-5-21-1-2-3-1001"]}));
-        let unix = client(root, &Owner::Unix(1000));
-        assert_eq!(unix["server"], json!({"unix_uids": [1000]}));
-        let parsed = crate::client_file::ClientFile::from_value(Path::new("client.json"), windows).unwrap();
-        assert_eq!(parsed.endpoint, r"\\.\pipe\djinn-custodian-S-1-5-21-1-2-3-1001");
-    }
-
-    #[test]
     fn setup_writes_once_and_keeps_what_the_owner_has() {
         let dir = tempfile::tempdir().unwrap();
         let owner = Owner::Unix(1000);
         let first = write_with(dir.path(), &owner, true).unwrap();
-        assert_eq!(first.created.len(), 2);
+        assert_eq!(first.created, vec![place::config_file(dir.path())], "setup writes no client file");
+        assert!(!place::client_file(dir.path()).exists());
         std::fs::write(place::config_file(dir.path()), b"the owner's edit").unwrap();
         let second = write_with(dir.path(), &owner, true).unwrap();
-        assert_eq!((second.created.len(), second.kept.len()), (0, 2));
+        assert_eq!((second.created.len(), second.kept.len()), (0, 1));
         assert_eq!(std::fs::read(place::config_file(dir.path())).unwrap(), b"the owner's edit");
         assert!(place::vault_dir(dir.path()).is_dir() && place::data_root(dir.path()).is_dir());
     }

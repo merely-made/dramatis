@@ -42,10 +42,44 @@ pub fn config_file(root: &Path) -> PathBuf {
     root.join("custodian.json")
 }
 
-/// What a client reads to find the custodian.
+/// What a client reads to find the custodian on macOS, where the server is
+/// told by its code signature. Linux and Windows derive it ([`derived_endpoint`]).
 #[must_use]
 pub fn client_file(root: &Path) -> PathBuf {
     root.join("client.json")
+}
+
+/// Linux and Windows: where the custodian under `root` listens. A Unix socket
+/// at a fixed name under the root, or a pipe named from the owner's SID and
+/// the root (two roots never share a pipe).
+///
+/// # Errors
+/// The OS would not name the owner.
+#[cfg(all(any(unix, windows), not(target_os = "macos")))]
+pub fn derived_endpoint(root: &Path) -> Result<String, String> {
+    #[cfg(unix)]
+    return Ok(root.join("custody.sock").to_string_lossy().into_owned());
+    #[cfg(windows)]
+    {
+        let sid = crate::peer::current_user_sid().map_err(|e| e.to_string())?;
+        let hash = blake3::hash(root.to_string_lossy().as_bytes()).to_hex();
+        Ok(format!(r"\\.\pipe\djinn-custodian-{sid}-{}", &hash[..16]))
+    }
+}
+
+/// Linux and Windows: the server a client accepts is the caller's own account.
+///
+/// # Errors
+/// The OS would not name the owner.
+#[cfg(all(any(unix, windows), not(target_os = "macos")))]
+pub fn own_account() -> Result<crate::ServerExpectation, String> {
+    #[cfg(unix)]
+    return Ok(crate::ServerExpectation { unix_uids: vec![crate::peer::effective_uid()], ..Default::default() });
+    #[cfg(windows)]
+    return Ok(crate::ServerExpectation {
+        windows_sids: vec![crate::peer::current_user_sid().map_err(|e| e.to_string())?],
+        ..Default::default()
+    });
 }
 
 /// The vault's directory.
@@ -92,6 +126,21 @@ mod tests {
             assert!(path.starts_with(root), "{}", path.display());
         }
         assert_ne!(vault_dir(root), data_root(root));
+    }
+
+    #[cfg(all(any(unix, windows), not(target_os = "macos")))]
+    #[test]
+    fn the_client_side_follows_from_the_account_and_the_root() {
+        let (a, b) = (derived_endpoint(Path::new("one")).unwrap(), derived_endpoint(Path::new("two")).unwrap());
+        assert_ne!(a, b, "two roots never share an endpoint");
+        assert_eq!(a, derived_endpoint(Path::new("one")).unwrap());
+        let server = own_account().unwrap();
+        assert_eq!(server.unix_uids.len() + server.windows_sids.len(), 1);
+        assert!(server.signed.is_empty());
+        #[cfg(unix)]
+        assert!(a.ends_with("one/custody.sock"), "{a}");
+        #[cfg(windows)]
+        assert!(a.starts_with(r"\\.\pipe\djinn-custodian-S-1-"), "{a}");
     }
 
     #[test]

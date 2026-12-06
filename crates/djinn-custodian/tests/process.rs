@@ -361,16 +361,16 @@ fn an_adopted_wallet_is_disclosed_over_the_wire_while_the_custodian_is_locked() 
     assert!(!text.contains(&seed.iter().map(|b| format!("{b:02x}")).collect::<String>()), "no seed in the disclosure");
 }
 
-/// The custodian with no flags: configuration and client file found under
-/// the owner's profile root, the endpoint bound as the client file names it.
+/// The custodian with no flags: configuration found under the owner's
+/// profile root, the endpoint bound where the client derives it.
+#[cfg(not(target_os = "macos"))]
 #[test]
-fn the_custodian_binds_the_endpoint_its_client_file_names() {
+fn the_custodian_binds_the_endpoint_derived_from_the_root() {
     let fixture = fixture(true);
     init(&fixture);
-    let client_file = fixture.root.join("client.json");
-    std::fs::write(&client_file, serde_json::to_vec(&serde_json::json!({
-        "endpoint": fixture.socket, "server": {"unix_uids": [uid()]}
-    })).unwrap()).unwrap();
+    let socket = PathBuf::from(custody_wire::place::derived_endpoint(&fixture.root).unwrap());
+    let client_file = custody_wire::place::client_file(&fixture.root);
+    assert!(!client_file.exists());
     let child = Command::new(binary())
         .env_clear()
         .env(custody_wire::place::HOME_ENV, &fixture.root)
@@ -381,11 +381,11 @@ fn the_custodian_binds_the_endpoint_its_client_file_names() {
         .unwrap();
     let _running = Running(child);
     let deadline = Instant::now() + WAIT;
-    while std::os::unix::net::UnixStream::connect(&fixture.socket).is_err() {
+    while std::os::unix::net::UnixStream::connect(&socket).is_err() {
         assert!(Instant::now() < deadline, "the custodian never listened");
         std::thread::sleep(Duration::from_millis(50));
     }
-    let client = client(&fixture);
+    let client = Client::open(&UnixSocketConnector::new(&socket), &custody_wire::place::own_account().unwrap()).unwrap();
     assert!(client.observed().locked, "every start is locked");
 }
 
@@ -399,8 +399,7 @@ fn setup_writes_the_owners_files_once_and_leaves_them() {
     let first = setup();
     assert!(first.status.success(), "{}", String::from_utf8_lossy(&first.stderr));
     let config = custody_wire::place::config_file(dir.path());
-    let client = custody_wire::place::client_file(dir.path());
-    assert!(config.is_file() && client.is_file());
+    assert!(config.is_file() && !custody_wire::place::client_file(dir.path()).exists(), "setup writes no client file");
     std::fs::write(&config, b"the owner's edit").unwrap();
     let second = setup();
     assert!(second.status.success());

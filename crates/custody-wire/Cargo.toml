@@ -11,6 +11,7 @@ description = "The custody contract between Djinn and its independently launched
 # castellan. The custodian links both.
 [dependencies]
 base64.workspace = true
+blake3.workspace = true
 # The public identity views and intents (secret-free; personae, gaz, serde).
 dramatis.workspace = true
 insigne = { workspace = true, features = ["digest"] }

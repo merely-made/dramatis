@@ -5,17 +5,17 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! The custodian process: a process under the owner's account, started by
-//! Djinn when none answers (custody D11). Its configuration, client file and
+//! Djinn when none answers (custody D11). Its configuration and
 //! state are the owner's files under `custody_wire::place::root`; `--config`
 //! names another configuration. It reads the configuration, holds the vault
 //! locked, applies this OS's confinement and only then accepts a connection
-//! on the endpoint its client file names (`--socket` binds another path on
-//! Unix). It asks the owner for consent itself: polkit, Windows Hello or
+//! on the endpoint derived from the owner's account and the root (macOS: the
+//! one its client file names; `--socket` binds another path on Unix). It asks the owner for consent itself: polkit, Windows Hello or
 //! macOS LocalAuthentication.
 //!
 //!   djinn-custodian [--config PATH] [--socket PATH]
 //!   djinn-custodian setup                     (write the owner's configuration
-//!       and client file where none exists; nothing is overwritten)
+//!       where none exists; nothing is overwritten)
 //!   djinn-custodian init  [--config PATH]      (passphrase twice on stdin)
 //!   djinn-custodian adopt [--config PATH] [--from VAULT-DIR] [--data-from DATA-ROOT] [--passphrase stdin]
 //!       --from: a passphrase vault (its passphrase on stdin) or an OS-rooted
@@ -184,8 +184,8 @@ fn serve(config: Config, args: &Args) -> Result<(), String> {
     service.serve(&*listener).map_err(|e| format!("serve: {e}"))
 }
 
-/// The custody listener: the endpoint the owner's client file names, which
-/// Djinn reads to find it.
+/// The custody listener: the endpoint derived from the owner's account and
+/// the root, which Djinn derives the same way (macOS: the client file's).
 fn listeners(config: &Config, args: &Args) -> Result<Box<dyn custody_wire::transport::Listener>, String> {
     #[cfg(unix)]
     {
@@ -195,7 +195,10 @@ fn listeners(config: &Config, args: &Args) -> Result<Box<dyn custody_wire::trans
         let signed = config.signed_identities();
         let path = match &args.socket {
             Some(path) => path.clone(),
+            #[cfg(target_os = "macos")]
             None => PathBuf::from(djinn_custodian::client_file::ClientFile::read(&custody_wire::place::client_file(&home()?))?.endpoint),
+            #[cfg(not(target_os = "macos"))]
+            None => PathBuf::from(custody_wire::place::derived_endpoint(&home()?)?),
         };
         let custody = UnixSocketListener::bind(&path).map_err(|e| format!("bind {}: {e}", path.display()))?;
         Ok(Box::new(custody.with_signed(signed)))
@@ -206,7 +209,7 @@ fn listeners(config: &Config, args: &Args) -> Result<Box<dyn custody_wire::trans
             return Err("--socket names a Unix socket; Windows serves a named pipe".into());
         }
         let owner = config.owner.windows_sid.as_deref().ok_or("owner.windows_sid is required on Windows")?;
-        let name = format!(r"\\.\pipe\djinn-custodian-{owner}");
+        let name = custody_wire::place::derived_endpoint(&home()?)?;
         // The owner's clients identify this process by opening it.
         custody_wire::transport::admit_identification(&[owner.to_string()]).map_err(|e| format!("admit the owner: {e}"))?;
         Ok(Box::new(custody_wire::transport::NamedPipeListener::new(&name, owner)))

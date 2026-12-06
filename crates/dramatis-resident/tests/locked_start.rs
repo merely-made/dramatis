@@ -66,7 +66,7 @@ fn unlock_client_process() {
     assert!(matches!(outcome, Outcome::Success { answer: WireAnswer::Unlocked { .. } }), "{outcome:?}");
 }
 
-/// Serve a locked custodian and point the resident's client file at it.
+/// Serve a locked custodian where the resident derives its endpoint.
 fn serve_locked(root: &Path, profiles: &[(&str, &str, [u8; 32])]) -> fixture::Fixture {
     let template = fixture::DJINN_GRANTS_TEMPLATE.replace("@CONSENT@", "none").replace("@SIGN_CONSENT@", "none");
     let served = fixture::start(
@@ -80,13 +80,10 @@ fn serve_locked(root: &Path, profiles: &[(&str, &str, [u8; 32])]) -> fixture::Fi
         },
     )
     .unwrap();
-    // The client file where the resident looks for it: the owner's place.
-    let home = root.join("home");
-    std::fs::create_dir_all(&home).unwrap();
-    std::fs::copy(&served.client_file, custody_wire::place::client_file(&home)).unwrap();
+    // The resident derives the endpoint from the root the fixture serves at.
     // SAFETY: the tests in this file take ENV_LOCK, and nothing else here
     // reads the variable concurrently.
-    unsafe { std::env::set_var(custody_wire::place::HOME_ENV, &home) };
+    unsafe { std::env::set_var(custody_wire::place::HOME_ENV, root.join("custodian")) };
     served
 }
 

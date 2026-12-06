@@ -7,10 +7,12 @@
 //! Djinn as a client of the custodian, a process under the owner's own
 //! account (custody D11).
 //!
-//! The custodian is found through the client file in the owner's profile
-//! (`custody_wire::place`). The file names the endpoint and the OS identity
-//! the custodian must present, which is the owner's own account; the client
-//! checks that identity before its hello. Every answer is typed. A lost or
+//! On Linux and Windows the client side follows from the owner's account and
+//! the root under `custody_wire::place`: the endpoint is derived, and the
+//! custodian must be the caller's own account. On macOS the client file in
+//! the owner's profile names the endpoint and the custodian's code
+//! signature. The client checks that identity before its hello. Every answer
+//! is typed. A lost or
 //! refusing custodian is reported as such and never replaced by an
 //! in-process key: identity stays pending.
 //!
@@ -22,7 +24,7 @@ use std::path::{Path, PathBuf};
 use custody_wire::ServerExpectation;
 use serde::Deserialize;
 
-/// The installed client file.
+/// Where to reach the custodian and who it must be.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InstalledCustodian {
@@ -34,14 +36,22 @@ pub struct InstalledCustodian {
 
 static FIXTURE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
-/// Where the client file lives for this user: in their own profile.
+/// The file whose presence says this user has a custodian: the configuration
+/// `djinn-custodian setup` wrote (macOS: the client file the installer wrote).
 pub fn installed_path() -> PathBuf {
-    custody_wire::place::root().map(|root| custody_wire::place::client_file(&root)).unwrap_or_default()
+    let Some(root) = custody_wire::place::root() else {
+        return PathBuf::new();
+    };
+    if cfg!(target_os = "macos") {
+        custody_wire::place::client_file(&root)
+    } else {
+        custody_wire::place::config_file(&root)
+    }
 }
 
 impl InstalledCustodian {
-    /// The client file, if this user has a custodian. A harness build may
-    /// name its own fixture file instead (`--custodian`).
+    /// The custodian this user has, if any. A harness build may name its own
+    /// fixture client file instead (`--custodian`).
     pub fn load() -> Result<Option<Self>, String> {
         if let Some(fixture) = FIXTURE.get() {
             return Self::from_path(fixture).map(Some);
@@ -55,7 +65,21 @@ impl InstalledCustodian {
         if !path.is_file() {
             return Ok(None);
         }
-        Self::from_path(&path).map(Some)
+        #[cfg(target_os = "macos")]
+        return Self::from_path(&path).map(Some);
+        #[cfg(not(target_os = "macos"))]
+        return Self::derive(&path).map(Some);
+    }
+
+    /// Linux and Windows: the endpoint and server follow from the owner's
+    /// account and the root the configuration sits in; no file is read.
+    #[cfg(all(any(unix, windows), not(target_os = "macos")))]
+    pub fn derive(config: &Path) -> Result<Self, String> {
+        let root = config.parent().ok_or("the configuration has no directory")?;
+        Ok(Self {
+            endpoint: custody_wire::place::derived_endpoint(root)?,
+            server: custody_wire::place::own_account()?,
+        })
     }
 
     /// Use a fixture client file in place of the installed one. Only builds
@@ -65,7 +89,7 @@ impl InstalledCustodian {
         let _ = FIXTURE.set(path);
     }
 
-    /// Read a client file. A form an earlier build wrote is refused by name.
+    /// Read a client file (macOS, fixtures). A form an earlier build wrote is refused by name.
     pub fn from_path(path: &Path) -> Result<Self, String> {
         let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;

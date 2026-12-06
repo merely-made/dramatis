@@ -47,11 +47,13 @@ pub struct Spec<'a> {
     pub mechanism: Option<Arc<dyn Mechanism>>,
 }
 
-/// Create the vault under `root` and serve it: on a socket there on Unix, on
-/// a named pipe of the fixture's own on Windows.
+/// Create the vault under `root` and serve it at the endpoint a client
+/// derives for that root (`DJINN_CUSTODIAN_HOME` set to `root`): the socket
+/// `custody.sock` there on Unix, a root-specific pipe on Windows. The
+/// configuration is written there too, as the mark that a custodian exists.
 #[cfg(any(unix, windows))]
 pub fn start(root: &Path, spec: Spec<'_>) -> Result<Fixture, String> {
-    start_inner(root, spec, true, root.join("run"), None)
+    start_inner(root, spec, true, None, None)
 }
 
 /// Open a marked receipt fixture on a fresh runtime directory. The caller
@@ -98,11 +100,11 @@ pub fn receipt(root: &Path, spec: Spec<'_>, create: bool) -> Result<Fixture, Str
         return Err("incomplete receipt fixture state".into());
     }
     let run = state.join(format!("run-{}", uuid::Uuid::new_v4()));
-    start_inner(&state, spec, create, run, Some(lock))
+    start_inner(&state, spec, create, Some(run), Some(lock))
 }
 
 #[cfg(any(unix, windows))]
-fn start_inner(root: &Path, spec: Spec<'_>, create: bool, run: PathBuf, lease: Option<Arc<std::fs::File>>) -> Result<Fixture, String> {
+fn start_inner(root: &Path, spec: Spec<'_>, create: bool, run: Option<PathBuf>, lease: Option<Arc<std::fs::File>>) -> Result<Fixture, String> {
     let vault = root.join("vault");
     let data_root = root.join("data");
     if create {
@@ -122,8 +124,12 @@ fn start_inner(root: &Path, spec: Spec<'_>, create: bool, run: PathBuf, lease: O
         "owner": account.owner(), "consent": spec.consent, "development": true,
         "principals": [{"name": "djinn", "match": account.principal(), "grants": spec.grants}]
     });
-    let config = Config::parse(&serde_json::to_vec(&config).map_err(|e| e.to_string())?).map_err(|e| e.0)?;
-    let (listener, endpoint) = account.listen(&run)?;
+    let bytes = serde_json::to_vec(&config).map_err(|e| e.to_string())?;
+    let config = Config::parse(&bytes).map_err(|e| e.0)?;
+    if run.is_none() {
+        std::fs::write(custody_wire::place::config_file(root), &bytes).map_err(|e| e.to_string())?;
+    }
+    let (listener, endpoint) = account.listen(run.as_deref(), root)?;
     let service = Arc::new(Service::new(Core::start(config).map_err(|r| r.to_string())?, spec.mechanism)
         .with_fixture_lease(lease));
     let serving = Arc::clone(&service);
@@ -163,11 +169,16 @@ impl Account {
     fn server(&self) -> serde_json::Value {
         serde_json::json!({"unix_uids": [self.0]})
     }
-    fn listen(&self, run: &Path) -> Result<(Box<dyn custody_wire::transport::Listener + Send>, PathBuf), String> {
+    fn listen(&self, run: Option<&Path>, root: &Path) -> Result<(Box<dyn custody_wire::transport::Listener + Send>, PathBuf), String> {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::create_dir(run).map_err(|e| e.to_string())?;
-        std::fs::set_permissions(run, std::fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
-        let socket = run.join("custody.sock");
+        let socket = match run {
+            Some(run) => {
+                std::fs::create_dir(run).map_err(|e| e.to_string())?;
+                std::fs::set_permissions(run, std::fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
+                run.join("custody.sock")
+            },
+            None => root.join("custody.sock"),
+        };
         let listener = custody_wire::transport::UnixSocketListener::bind(&socket).map_err(|e| e.to_string())?;
         Ok((Box::new(listener), socket))
     }
@@ -194,10 +205,10 @@ impl Account {
     fn server(&self) -> serde_json::Value {
         serde_json::json!({"windows_sids": [self.0]})
     }
-    /// The installed custodian's pipe and admission, under a name of the
-    /// fixture's own so it never meets an installed custodian.
-    fn listen(&self, _: &Path) -> Result<(Box<dyn custody_wire::transport::Listener + Send>, PathBuf), String> {
-        let name = format!(r"\\.\pipe\djinn-custodian-fixture-{}", uuid::Uuid::new_v4());
+    /// The pipe and admission a client derives for this root; another root
+    /// never meets an installed custodian.
+    fn listen(&self, _: Option<&Path>, root: &Path) -> Result<(Box<dyn custody_wire::transport::Listener + Send>, PathBuf), String> {
+        let name = custody_wire::place::derived_endpoint(root)?;
         custody_wire::transport::admit_identification(std::slice::from_ref(&self.0)).map_err(|e| format!("admit the owner: {e}"))?;
         Ok((Box::new(custody_wire::transport::NamedPipeListener::new(&name, &self.0)), name.into()))
     }

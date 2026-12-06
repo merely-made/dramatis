@@ -17,8 +17,8 @@
 //! - [`driver`]: serves the core over any `custody-wire` listener.
 //! - [`consent`]: consent mechanisms the custodian runs itself (polkit,
 //!   Windows Hello, macOS LocalAuthentication).
-//! - [`client_file`]: the owner's client file and the old forms refused.
-//! - [`setup`]: `djinn-custodian setup`, the owner's configuration and client file.
+//! - [`client_file`]: macOS's client file, and the old forms refused.
+//! - [`setup`]: `djinn-custodian setup`, the owner's configuration.
 //! - [`adoption`]: copying Djinn's existing vault into the passphrase vault.
 //! - [`delegation`]: the H1 signing consumer's purpose and audience check.
 //! - [`platform`]: one launcher, one peer-identity check and one confinement

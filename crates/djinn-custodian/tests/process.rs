@@ -201,12 +201,11 @@ fn wallet_place(fixture: &Fixture) -> PathBuf {
     personae::wallet_dir(&fixture.root.join("state/vault"))
 }
 
-/// The fixture's configuration with a data root and the snapshot grant.
+/// The fixture's configuration with a data root (snapshot is a built-in grant).
 fn wallet_config(fixture: &Fixture) -> PathBuf {
     let mut json: serde_json::Value = serde_json::from_slice(&std::fs::read(&fixture.config).unwrap()).unwrap();
     let data_root = fixture.root.join("state/data");
     json["vault"]["data_root"] = serde_json::json!(data_root);
-    json["principals"][0]["grants"].as_array_mut().unwrap().push(serde_json::json!({"operation": "snapshot"}));
     std::fs::write(&fixture.config, serde_json::to_vec_pretty(&json).unwrap()).unwrap();
     data_root
 }

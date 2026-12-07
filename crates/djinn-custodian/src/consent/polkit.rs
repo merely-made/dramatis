@@ -69,7 +69,8 @@ impl Polkit {
         Ok(connection)
     }
 
-    async fn check(&self, pidfd: std::os::fd::BorrowedFd<'_>, uid: u32) -> zbus::Result<bool> {
+    /// polkit's answer, or why it was not asked.
+    async fn check(&self, pidfd: std::os::fd::BorrowedFd<'_>, uid: u32) -> zbus::Result<Answer> {
         let proxy = AuthorityProxy::new(&self.connection().await?).await?;
         let owned = pidfd.try_clone_to_owned().map_err(zbus::Error::from)?;
         let subject = Subject::new_for_owner(owned, uid.cast_signed());
@@ -78,8 +79,7 @@ impl Polkit {
             .check_authorization(&subject, &self.action, &HashMap::new(), CheckAuthorizationFlags::ALLOW_USER_INTERACTION, &id)
             .await;
         match answer {
-            // A challenge with no agent to ask is a refusal, as is a dismissal.
-            Ok(result) => Ok(result.is_authorized && !result.is_challenge),
+            Ok(result) => Ok(Answer { authorized: result.is_authorized, challenge: result.is_challenge }),
             Err(error) => {
                 // The deadline surfaces here as a timed-out call; withdraw the dialog.
                 let _ = proxy.cancel_check_authorization(&id).await;
@@ -89,14 +89,32 @@ impl Polkit {
     }
 }
 
+struct Answer {
+    authorized: bool,
+    challenge: bool,
+}
+
+/// Every refusal says why on stderr, so a lost bus, a missing handle and an
+/// owner's no do not look alike in the log.
+fn refused(why: &str) -> bool {
+    eprintln!("djinn-custodian: polkit consent refused: {why}");
+    false
+}
+
 impl Mechanism for Polkit {
     fn present(&self, prompt: &Prompt) -> bool {
         let custody_wire::Peer::Unix { uid, .. } = &prompt.requester else {
-            return false;
+            return refused("the requester is not a local Unix peer");
         };
         let Some(pidfd) = prompt.process.fd() else {
-            return false;
+            return refused("the requester has no process handle (SO_PEERPIDFD)");
         };
-        zbus::block_on(self.check(pidfd, *uid)).unwrap_or(false)
+        match zbus::block_on(self.check(pidfd, *uid)) {
+            Ok(Answer { authorized: true, challenge: false }) => true,
+            // A challenge with no agent to ask is a refusal, as is a dismissal.
+            Ok(Answer { challenge: true, .. }) => refused("polkit asked for a challenge no agent answered"),
+            Ok(Answer { .. }) => refused("polkit answered not authorized"),
+            Err(error) => refused(&format!("polkit was not asked or did not answer: {error}")),
+        }
     }
 }

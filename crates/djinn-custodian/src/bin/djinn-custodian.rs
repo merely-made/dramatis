@@ -167,6 +167,7 @@ fn serve(config: Config, args: &Args) -> Result<(), String> {
         state: config.vault.directory.clone(),
         data_root: config.vault.data_root.clone(),
         config: args.config()?,
+        carried_from: config.vault.old_wallets.clone(),
         required: !development,
         envelope: config.envelope.is_some(),
     };

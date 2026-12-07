@@ -31,6 +31,8 @@ pub struct Confinement {
     pub data_root: Option<PathBuf>,
     /// The configuration file: read only.
     pub config: PathBuf,
+    /// Old wallet directories a persona may be carried from: read only.
+    pub carried_from: Vec<PathBuf>,
     /// Refuse to run unless every mechanism applied.
     pub required: bool,
     /// The configuration names a data-protection Keychain envelope (macOS).

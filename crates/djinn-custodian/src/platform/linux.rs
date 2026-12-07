@@ -94,6 +94,10 @@ fn landlock(plan: &Confinement) -> Result<RulesetStatus, String> {
         places.push((root, state));
     }
     places.push((&plan.config, make_bitflags!(AccessFs::{ReadFile})));
+    // A carry only reads; an old wallet that is absent now has nothing to carry.
+    for old in plan.carried_from.iter().filter(|dir| dir.is_dir()) {
+        places.push((old, make_bitflags!(AccessFs::{ReadFile | ReadDir})));
+    }
     for (path, access) in places {
         let fd = PathFd::new(path).map_err(|e| format!("open {}: {e}", path.display()))?;
         created = created

@@ -105,3 +105,6 @@ pub use delegation::{CheckedCertificate, CheckedRevocation};
 pub use key::{KeyAlgorithm, KeyParseError, TypedKey};
 #[cfg(feature = "persona-id")]
 pub use persona_id::persona_uuid;
+/// The type of a persona's id, so a caller names it without its own `uuid`.
+#[cfg(feature = "persona-id")]
+pub use uuid::Uuid;

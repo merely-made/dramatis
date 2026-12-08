@@ -63,6 +63,12 @@ pub fn install_remote_auth_pairing_bundle(
     bundle: &RemoteAuthPairingBundle,
     pairing: &ConfirmedPairing,
 ) -> io::Result<Vec<String>> {
+    if pairing.ticket().closed(unix_time_ms()?) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "the pairing is past its deadline",
+        ));
+    }
     let body = pairing
         .open_bundle(bundle)
         .map_err(|error| io::Error::new(io::ErrorKind::PermissionDenied, error))?;
@@ -447,6 +453,13 @@ mod tests {
         issue_remote_auth_device_grant(&first_root, &wide, &masters()[..]).unwrap();
         let wide = build_remote_auth_enrollment_bundle(&first_root, local.device_id).unwrap();
         refused(&first.seal_bundle(wide, Vec::new()).unwrap(), &second);
+
+        // A pairing whose deadline passed before its bundle arrived (D42).
+        let mut short = request.clone();
+        short.pair_by_ms = short.issued_at_ms + 1;
+        let (late_first, late_second) = confirmed_pairing(&short, claims());
+        let enrollment = second.open_bundle(&bundle).unwrap().enrollment;
+        refused(&late_first.seal_bundle(enrollment, Vec::new()).unwrap(), &late_second);
 
         // The control: the bundle as sent installs.
         install_remote_auth_pairing_bundle(&second_root, &bundle, &second).unwrap();

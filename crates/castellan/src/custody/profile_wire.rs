@@ -28,8 +28,13 @@ use crate::custody::vault::{
 pub(crate) struct PlaintextProfile {
     #[zeroize(skip)]
     pub(crate) display_name: String,
-    /// 32-byte master signing-key seed.
-    pub(crate) master_seed: [u8; 32],
+    /// 32-byte master signing-key seed. Absent in a profile whose persona's
+    /// master is on another machine (D41).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) master_seed: Option<[u8; 32]>,
+    /// That persona's master public key, when the seed is absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) persona_master: Option<[u8; 32]>,
     /// Slots, encoded.
     pub(crate) slots: Vec<PlaintextSlot>,
 }

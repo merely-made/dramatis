@@ -74,7 +74,7 @@ impl std::error::Error for WrappedEpochError {}
 /// Why a pairing exchange stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PairingError {
-    /// The ticket's time has passed.
+    /// The pairing's deadline has passed.
     Expired,
     /// A ticket of a schema version this code does not read.
     Version,
@@ -95,7 +95,7 @@ pub enum PairingError {
 impl fmt::Display for PairingError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::Expired => "the pairing ticket has expired",
+            Self::Expired => "the pairing's deadline has passed",
             Self::Version => "the pairing ticket is of another version",
             Self::WrongTicket => "the message names another pairing ticket",
             Self::Commitment => "the revealed key does not match the ticket's commitment",

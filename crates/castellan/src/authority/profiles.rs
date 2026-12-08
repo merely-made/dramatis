@@ -149,7 +149,7 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
     /// master seed is returned.
     pub fn sign_with_master(&self, message: &[u8]) -> Result<([u8; 32], [u8; 64]), IdentityError> {
         let vault = self.vault.lock().unwrap();
-        let master = &vault.current_profile()?.master;
+        let master = vault.current_profile()?.master.held()?;
         Ok((
             master.public_key().to_bytes(),
             master.sign(message).to_bytes(),
@@ -213,14 +213,61 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         Ok(())
     }
 
+    /// Whether the open profile holds its persona's master, or only stands
+    /// for a persona whose master is on another machine (D41).
+    ///
+    /// # Errors
+    ///
+    /// [`IdentityError::Locked`] while locked.
+    pub fn holds_master(&self) -> Result<bool, IdentityError> {
+        let vault = self.vault.lock().unwrap();
+        Ok(matches!(
+            vault.current_profile()?.master,
+            ProfileMaster::Held(_)
+        ))
+    }
+
+    /// Make the profile that stands here for a persona whose master is on
+    /// another machine (D41), without switching to it. Its wallet persona
+    /// record is the one its enrolment installed, never a fresh one.
+    ///
+    /// # Errors
+    ///
+    /// [`IdentityError::Locked`], an id that is not a profile id, or
+    /// [`roster::enroll_profile`]'s refusals.
+    pub fn enroll_profile(
+        &self,
+        id: &ProfileId,
+        display_name: &str,
+        persona_master: Ed25519PublicKey,
+    ) -> Result<(), IdentityError> {
+        if self.is_locked() {
+            return Err(IdentityError::Locked);
+        }
+        let valid = !id.0.is_empty()
+            && id.0.chars().count() <= 64
+            && id
+                .0
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        if !valid {
+            return Err(IdentityError::Backend("not a profile id".into()));
+        }
+        let vault = self.vault.lock().unwrap();
+        roster::enroll_profile(vault.storage(), id, display_name, persona_master).map(|_| ())
+    }
+
     /// Make the open profile's wallet persona record if it has none (D22).
-    /// Done at every open; a second time changes nothing.
+    /// Done at every open; a second time changes nothing. A profile whose
+    /// master is elsewhere has the record its enrolment installed (D41).
     pub fn ensure_open_persona_record(&self) {
         let (id, master, profiles) = {
             let vault = self.vault.lock().unwrap();
             match vault.current_profile() {
-                Ok(profile) => (profile.id.clone(), profile.master.public_key(), profile_count(vault.storage())),
-                Err(_) => return,
+                Ok(profile) if matches!(profile.master, ProfileMaster::Held(_)) => {
+                    (profile.id.clone(), profile.master.public_key(), profile_count(vault.storage()))
+                },
+                _ => return,
             }
         };
         self.ensure_record(&id, &master, profiles);
@@ -349,10 +396,7 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
             return Err(IdentityError::Locked);
         }
         let vault = self.vault.lock().unwrap();
-        let profile = vault.storage().load_profile(id)?;
-        Ok(personae::InMemoryProvider::from_seed(
-            profile.master.to_seed(),
-        ))
+        vault.storage().load_profile(id)?.master.provider()
     }
 
     /// Apply one typed action a card offered (graphshell's
@@ -407,9 +451,10 @@ impl<S: IdentityStorage + 'static> crate::custody::wallet::PersonaMasters for Pe
         for summary in vault.storage().list_profiles().map_err(refused)? {
             let profile = vault.storage().load_profile(&summary.id).map_err(refused)?;
             if personae::PersonaId::for_master(&profile.master.public_key().to_bytes()) == persona {
-                return Ok(personae::InMemoryProvider::from_seed(
-                    profile.master.to_seed(),
-                ));
+                // A profile whose master is elsewhere signs nothing (D41).
+                if let Ok(provider) = profile.master.provider() {
+                    return Ok(provider);
+                }
             }
         }
         Err(crate::custody::wallet::no_master(persona))

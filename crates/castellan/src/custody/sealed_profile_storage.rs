@@ -47,10 +47,13 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::custody::profile_wire::{PlaintextProfile, plaintext_to_slot, slot_to_plaintext};
+use crate::custody::vault::ProfileMaster;
 use crate::custody::unlock::{UnlockMethod, UnlockMethods};
 use crate::custody::vault::{IdentityStorage, Profile, ProfileId, ProfileSummary};
 use personae::sealed_record_storage::SealedRecordStorage;
-use personae::{Ed25519Keypair, IdentityError};
+#[cfg(test)]
+use personae::Ed25519Keypair;
+use personae::IdentityError;
 
 const PROFILE_DIR: &str = "profiles";
 /// The `AutoOs` root's file inside a vault directory.
@@ -162,17 +165,22 @@ impl IdentityStorage for SealedProfileStorage {
         Ok(Profile {
             id: id.clone(),
             display_name: std::mem::take(&mut record.profile.display_name),
-            master: Ed25519Keypair::from_seed(record.profile.master_seed),
+            master: ProfileMaster::from_stored(
+                record.profile.master_seed,
+                record.profile.persona_master,
+            )?,
             slots,
         })
     }
 
     fn save_profile(&self, profile: &Profile) -> Result<(), IdentityError> {
+        let (master_seed, persona_master) = profile.master.to_stored();
         let record = SealedProfileRecord {
             id: profile.id.0.clone(),
             profile: PlaintextProfile {
                 display_name: profile.display_name.clone(),
-                master_seed: profile.master.to_seed(),
+                master_seed,
+                persona_master,
                 slots: profile
                     .slots
                     .iter()

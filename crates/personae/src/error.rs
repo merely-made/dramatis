@@ -31,4 +31,9 @@ pub enum IdentityError {
     /// plan, ruling 29).
     #[error("the vault is locked")]
     Locked,
+
+    /// The open profile holds no master key: its persona's master is on
+    /// another machine (persona document D41).
+    #[error("this profile holds no master key")]
+    NoMaster,
 }

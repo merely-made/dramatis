@@ -59,14 +59,22 @@ fn utc_seconds(time: SystemTime) -> Option<String> {
 #[must_use]
 pub fn system_clock(held: Option<&str>) -> Option<String> {
     let mut now = utc_seconds(SystemTime::now())?;
-    if held == Some(now.as_str()) {
+    // The sleep runs on another clock than the one read, so the second may
+    // not have turned when it returns: look again, a bounded number of times.
+    for _ in 0..SAME_SECOND_LOOKS {
+        if held != Some(now.as_str()) {
+            break;
+        }
         let into = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
         let left = 1_000_000_000_u32.saturating_sub(into.subsec_nanos());
-        std::thread::sleep(Duration::from_nanos(left.into()));
+        std::thread::sleep(Duration::from_nanos(left.into()).max(Duration::from_millis(1)));
         now = utc_seconds(SystemTime::now())?;
     }
     held.is_none_or(|held| now.as_str() > held).then_some(now)
 }
+
+/// How often [`system_clock`] looks again while the second has not turned.
+const SAME_SECOND_LOOKS: usize = 64;
 
 /// This machine's tag and document key for `persona`, or `None` when it has
 /// no device identity. A `device_label` mints the identity when none.
@@ -121,7 +129,7 @@ pub fn held(root: &Path, persona: PersonaId) -> Result<(Option<String>, Vec<Stri
 }
 
 /// The stored persona document of `master`, if it verifies under it.
-fn held_persona(root: &Path, master: &[u8; 32]) -> Result<Option<Dated<PersonaDocument>>, Refusal> {
+pub(super) fn held_persona(root: &Path, master: &[u8; 32]) -> Result<Option<Dated<PersonaDocument>>, Refusal> {
     let path = persona_document_path(root, PersonaId::for_master(master));
     let text = load_document(&path).map_err(storage)?;
     Ok(text
@@ -147,20 +155,37 @@ pub fn publish_persona(
     clock: Clock<'_>,
     sign: impl FnOnce(&[u8; 64]) -> Result<[u8; 64], Refusal>,
 ) -> Result<(PersonaDocument, Published), Refusal> {
+    publish_persona_listing(root, master, purposes, device.as_slice(), clock, sign)
+}
+
+/// As [`publish_persona`], with every device to list or replace named: this
+/// machine's own, and one being enrolled (D17, phase E3).
+///
+/// # Errors
+///
+/// As [`publish_persona`].
+pub fn publish_persona_listing(
+    root: &Path,
+    master: &[u8; 32],
+    purposes: &[(&str, [u8; 32])],
+    devices: &[(&str, [u8; 32])],
+    clock: Clock<'_>,
+    sign: impl FnOnce(&[u8; 64]) -> Result<[u8; 64], Refusal>,
+) -> Result<(PersonaDocument, Published), Refusal> {
     let held = held_persona(root, master)?;
     let mut wanted = PersonaDocument::new(*master);
     for (name, key) in purposes {
         wanted = wanted.with_purpose_key(name, *key).map_err(invalid)?;
     }
     // A device leaves only by being dropped on purpose: the ones listed stay.
-    let own = device.map(|(tag, _)| tag);
+    let named: BTreeSet<&str> = devices.iter().map(|(tag, _)| *tag).collect();
     for (tag, key) in held.iter().flat_map(|held| held.document().devices()) {
-        if Some(tag.as_str()) != own {
+        if !named.contains(tag.as_str()) {
             wanted = wanted.with_device(tag, *key).map_err(invalid)?;
         }
     }
-    if let Some((tag, key)) = device {
-        wanted = wanted.with_device(tag, key).map_err(invalid)?;
+    for (tag, key) in devices {
+        wanted = wanted.with_device(tag, *key).map_err(invalid)?;
     }
     if held.as_ref().is_some_and(|held| held.document() == &wanted) {
         return Ok((wanted, Published::Unchanged));
@@ -176,6 +201,48 @@ pub fn publish_persona(
     let path = persona_document_path(root, PersonaId::for_master(master));
     save_document(&path, &serde_json::Value::Object(signed).to_string()).map_err(storage)?;
     Ok((wanted, Published::Signed))
+}
+
+/// Take the persona document a pairing bundle carried, on the machine it
+/// enrolled (phase E3). The document must verify, be `persona`'s, and list
+/// `tag` with `key`. It is stored unless the one held is as new (D36), and
+/// this machine's device document is then signed under whichever stands.
+///
+/// # Errors
+///
+/// `document-invalid`, `persona-not-enrolled` for another persona's
+/// document, `device-not-listed`, `clock-behind` (D36), or a storage
+/// refusal. A refusal before the store writes nothing.
+pub fn adopt_persona(
+    root: &Path,
+    persona: PersonaId,
+    text: &str,
+    tag: &str,
+    key: &DeviceDocumentKey,
+    clock: Clock<'_>,
+) -> Result<Published, Refusal> {
+    let brought = PersonaDocument::parse_signed(text).map_err(invalid)?;
+    let master = *brought.document().controller();
+    if PersonaId::for_master(&master) != persona {
+        return Err(Refusal("persona-not-enrolled"));
+    }
+    let own = key.public_key().to_bytes();
+    let lists = |document: &PersonaDocument| document.device_key(tag) == Some(&own);
+    if !lists(brought.document()) {
+        return Err(Refusal("device-not-listed"));
+    }
+    let listed = match held_persona(root, &master)? {
+        Some(held) if held.created() >= brought.created() => held.into_document(),
+        _ => {
+            save_document(&persona_document_path(root, persona), text).map_err(storage)?;
+            brought.into_document()
+        },
+    };
+    if !lists(&listed) {
+        return Err(Refusal("device-not-listed"));
+    }
+    publish_device(root, &listed, tag, key, |held| Ok(held.clone()), clock)
+        .map(|(_, published)| published)
 }
 
 /// Bring this machine's device document under `listed` to what `change`

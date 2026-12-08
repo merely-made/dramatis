@@ -67,7 +67,7 @@ fn identities(storage: &dyn IdentityStorage) -> Vec<(String, [u8; 32], Vec<u8>)>
             };
             (
                 p.id.0.clone(),
-                p.master.to_seed(),
+                p.master.held().unwrap().to_seed(),
                 payload.as_slice().to_vec(),
             )
         })

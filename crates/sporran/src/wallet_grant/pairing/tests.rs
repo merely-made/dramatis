@@ -41,7 +41,7 @@ fn both_machines_reach_one_code_and_one_wrapping_key() {
     let offer = offer();
     let answer = PairingAnswer::new(scanned(&offer), claims("Pocket"), NOW).unwrap();
     let (reveal, first) = offer.accept(answer.response(), NOW).unwrap();
-    let second = answer.reveal(&reveal).unwrap();
+    let second = answer.reveal(&reveal, NOW).unwrap();
     assert_eq!(first.code(), second.code());
     // Three numbers of four digits, 1000 to 9191, as Matrix's `decimal` gives.
     let numbers: Vec<u16> = first
@@ -65,7 +65,11 @@ fn two_pairings_never_share_a_key_or_a_commitment() {
     let pair = |offer: PairingOffer| {
         let answer = PairingAnswer::new(scanned(&offer), claims("Pocket"), NOW).unwrap();
         let (reveal, _) = offer.accept(answer.response(), NOW).unwrap();
-        answer.reveal(&reveal).unwrap().confirm().wrapping_key()
+        answer
+            .reveal(&reveal, NOW)
+            .unwrap()
+            .confirm()
+            .wrapping_key()
     };
     assert_ne!(pair(one), pair(two));
 }
@@ -76,7 +80,10 @@ fn a_key_that_is_not_the_committed_one_is_refused() {
     let answer = PairingAnswer::new(scanned(&offer), claims("Pocket"), NOW).unwrap();
     let (mut reveal, _) = offer.accept(answer.response(), NOW).unwrap();
     reveal.exchange_key = Sas::new().public_key().to_bytes();
-    assert_eq!(answer.reveal(&reveal).err(), Some(PairingError::Commitment));
+    assert_eq!(
+        answer.reveal(&reveal, NOW).err(),
+        Some(PairingError::Commitment)
+    );
 }
 
 #[test]
@@ -86,7 +93,10 @@ fn a_ticket_changed_on_the_way_fails_its_commitment() {
     ticket.scopes.push("device.admin".into());
     let answer = PairingAnswer::new(ticket, claims("Pocket"), NOW).unwrap();
     let (reveal, _) = offer.accept(answer.response(), NOW).unwrap();
-    assert_eq!(answer.reveal(&reveal).err(), Some(PairingError::Commitment));
+    assert_eq!(
+        answer.reveal(&reveal, NOW).err(),
+        Some(PairingError::Commitment)
+    );
 }
 
 #[test]
@@ -97,7 +107,7 @@ fn a_changed_response_gives_another_code_and_another_key() {
     let mut changed = answer.response().clone();
     changed.documents[0].key = [8; 32];
     let (reveal, first) = offer.accept(&changed, NOW).unwrap();
-    let second = answer.reveal(&reveal).unwrap();
+    let second = answer.reveal(&reveal, NOW).unwrap();
     assert_ne!(first.code(), second.code());
     assert_ne!(
         first.confirm().wrapping_key(),
@@ -115,13 +125,13 @@ fn a_machine_in_the_middle_leaves_the_two_screens_with_different_codes() {
     let mut forged = answer.response().clone();
     forged.exchange_key = middle.public_key().to_bytes();
     let (reveal, first) = offer.accept(&forged, NOW).unwrap();
-    let second = answer.reveal(&reveal).unwrap();
+    let second = answer.reveal(&reveal, NOW).unwrap();
     assert_ne!(first.code(), second.code());
 }
 
 #[test]
 fn an_expired_ticket_another_tickets_messages_and_another_version_are_refused() {
-    let late = 4_102_444_800_001;
+    let late = sample_pairing_ticket_request().pair_by_ms;
     let offer_one = offer();
     assert_eq!(
         PairingAnswer::new(scanned(&offer_one), claims("Pocket"), late).err(),
@@ -143,8 +153,16 @@ fn an_expired_ticket_another_tickets_messages_and_another_version_are_refused() 
     let answer_three = PairingAnswer::new(scanned(&three), claims("Pocket"), NOW).unwrap();
     let (reveal_three, _) = three.accept(answer_three.response(), NOW).unwrap();
     assert_eq!(
-        answer_two.reveal(&reveal_three).err(),
+        answer_two.reveal(&reveal_three, NOW).err(),
         Some(PairingError::WrongTicket)
+    );
+    // The first machine's reveal arrives after the deadline.
+    let four = offer();
+    let answer_four = PairingAnswer::new(scanned(&four), claims("Pocket"), NOW).unwrap();
+    let (reveal_four, _) = four.accept(answer_four.response(), NOW).unwrap();
+    assert_eq!(
+        answer_four.reveal(&reveal_four, late).err(),
+        Some(PairingError::Expired)
     );
     let mut old = scanned(&two);
     old.schema_version = 1;
@@ -160,7 +178,10 @@ fn a_confirmed_pairings_mac_passes_only_its_own_bytes_between_its_own_machines()
         let offer = offer();
         let answer = PairingAnswer::new(scanned(&offer), claims("Pocket"), NOW).unwrap();
         let (reveal, first) = offer.accept(answer.response(), NOW).unwrap();
-        (first.confirm(), answer.reveal(&reveal).unwrap().confirm())
+        (
+            first.confirm(),
+            answer.reveal(&reveal, NOW).unwrap().confirm(),
+        )
     };
     let (first, second) = confirmed();
     let mac = first.mac(b"bundle");

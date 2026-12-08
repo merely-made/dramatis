@@ -172,6 +172,7 @@ mod tests {
 
         let request = |issued_at_ms| RemoteAuthPairingTicketRequest {
             issued_at_ms,
+            pair_by_ms: 4_102_444_800_000,
             expires_at_ms: Some(4_102_444_800_000),
             personas: vec![fixture_persona()],
             scopes: vec!["identity.act".into(), "private.read".into()],
@@ -312,6 +313,7 @@ mod tests {
 
         let request = |issued_at_ms| RemoteAuthPairingTicketRequest {
             issued_at_ms,
+            pair_by_ms: 4_102_444_800_000,
             expires_at_ms: Some(4_102_444_800_000),
             personas: vec![fixture_persona()],
             scopes: vec!["identity.act".into(), "private.read".into()],

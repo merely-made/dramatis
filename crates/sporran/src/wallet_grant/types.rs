@@ -79,6 +79,10 @@ pub struct PrivateEpochPlaintext {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemoteAuthPairingTicketRequest {
     pub issued_at_ms: u64,
+    /// When the pairing closes: both machines refuse every step after it
+    /// (persona document D42).
+    pub pair_by_ms: u64,
+    /// When the grant the pairing issues expires.
     pub expires_at_ms: Option<u64>,
     pub personas: Vec<PersonaId>,
     pub scopes: Vec<String>,
@@ -92,6 +96,9 @@ pub struct RemoteAuthPairingTicket {
     pub schema_version: u32,
     pub ticket_id: Uuid,
     pub issued_at_ms: u64,
+    /// When the pairing closes (D42).
+    pub pair_by_ms: u64,
+    /// When the grant the pairing issues expires.
     #[serde(default)]
     pub expires_at_ms: Option<u64>,
     #[serde(default)]

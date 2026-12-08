@@ -68,7 +68,7 @@ fn storage_round_trip<S: IdentityStorage>(storage: S, seed: [u8; 32], payload: &
     drop(profile);
     phase(2);
     let mut vault = IdentityVault::open(storage, &ProfileId("work".into())).unwrap();
-    assert_eq!(vault.current_profile().unwrap().master.to_seed(), seed);
+    assert_eq!(vault.current_profile().unwrap().master.held().unwrap().to_seed(), seed);
     phase(3);
     vault.switch_profile(&ProfileId("work".into())).unwrap();
     label_allocation(
@@ -187,7 +187,7 @@ fn sealed_lock(report: &mut Report, root: &std::path::Path, seed: [u8; 32], payl
         overflow,
     );
     vault.unlock(UnlockMethod::Passphrase(b"lock")).unwrap();
-    assert_eq!(vault.current_profile().unwrap().master.to_seed(), seed);
+    assert_eq!(vault.current_profile().unwrap().master.held().unwrap().to_seed(), seed);
     drop(vault);
     forget_canary(2);
 }

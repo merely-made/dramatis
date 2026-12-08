@@ -24,7 +24,8 @@ pub struct InMemoryStorage {
 /// implementing serde plumbing yet.
 struct ProfileBytes {
     display_name: String,
-    master_seed: [u8; 32],
+    master_seed: Option<[u8; 32]>,
+    persona_master: Option<[u8; 32]>,
     slots: HashMap<ProtocolKey, SerializedSlot>,
 }
 
@@ -113,7 +114,7 @@ impl IdentityStorage for InMemoryStorage {
         Ok(Profile {
             id: id.clone(),
             display_name: bytes.display_name.clone(),
-            master: Ed25519Keypair::from_seed(bytes.master_seed),
+            master: ProfileMaster::from_stored(bytes.master_seed, bytes.persona_master)?,
             slots,
         })
     }
@@ -124,11 +125,13 @@ impl IdentityStorage for InMemoryStorage {
         for (k, s) in &profile.slots {
             slot_map.insert(k.clone(), serialize_slot(s));
         }
+        let (master_seed, persona_master) = profile.master.to_stored();
         guard.insert(
             profile.id.clone(),
             ProfileBytes {
                 display_name: profile.display_name.clone(),
-                master_seed: profile.master.to_seed(),
+                master_seed,
+                persona_master,
                 slots: slot_map,
             },
         );

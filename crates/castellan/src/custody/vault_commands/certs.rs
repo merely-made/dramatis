@@ -29,7 +29,7 @@ use ssh_key::public::PublicKey;
 
 /// The authority for this profile, derived from its master key.
 pub(crate) fn authority(profile: &Profile) -> Result<SshCertAuthority, String> {
-    let provider = InMemoryProvider::from_seed(profile.master.to_seed());
+    let provider = profile.master.provider().map_err(|e| e.to_string())?;
     SshCertAuthority::derive(&provider).map_err(|err| format!("derive the CA: {err}"))
 }
 
@@ -272,7 +272,7 @@ pub(crate) fn cmd_revoke(
         .load_profile(id)
         .map_err(|err| format!("load profile: {err}"))?;
     let device = device_id_for_host(&name);
-    let provider = InMemoryProvider::from_seed(profile.master.to_seed());
+    let provider = profile.master.provider().map_err(|e| e.to_string())?;
     let policy = ssh_face::effective_policy(&profile).map_err(str_err)?;
     let now = now_ms();
 

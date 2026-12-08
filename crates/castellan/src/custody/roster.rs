@@ -26,8 +26,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::custody::bootstrap::{self, Unlock};
-use crate::custody::vault::{IdentityStorage, IdentityVault, Profile, ProfileId};
-use personae::{Ed25519Keypair, IdentityError};
+use crate::custody::vault::{IdentityStorage, IdentityVault, Profile, ProfileId, ProfileMaster};
+use personae::{Ed25519Keypair, Ed25519PublicKey, IdentityError};
 
 /// Environment variable naming the profile to use, overriding the remembered
 /// choice.
@@ -177,6 +177,49 @@ pub fn import_profile(
         )));
     }
     let profile = Profile::new(id.clone(), display_name, master);
+    storage.save_profile(&profile)?;
+    Ok(profile)
+}
+
+/// Make the profile that stands on this machine for a persona whose master
+/// is on another (persona document D41). It holds the master's public key
+/// and no master. Made again for the same persona under the same id, it is
+/// left as it is.
+///
+/// Refuses an id another persona has, a persona this vault already stands
+/// for under another id, and a persona whose master this vault holds.
+pub fn enroll_profile(
+    storage: &dyn IdentityStorage,
+    id: &ProfileId,
+    display_name: impl Into<String>,
+    persona_master: Ed25519PublicKey,
+) -> Result<Profile, IdentityError> {
+    for summary in storage.list_profiles()? {
+        let held = storage.load_profile(&summary.id)?;
+        let same = held.master.public_key() == persona_master;
+        match (&summary.id == id, same, &held.master) {
+            (true, true, ProfileMaster::Elsewhere(_)) => return Ok(held),
+            (_, true, ProfileMaster::Held(_)) => {
+                return Err(IdentityError::Backend(
+                    "this vault holds that persona's master".into(),
+                ));
+            },
+            (false, true, _) => {
+                return Err(IdentityError::Backend(format!(
+                    "that persona is already enrolled as {:?}",
+                    summary.id.0
+                )));
+            },
+            (true, false, _) => {
+                return Err(IdentityError::Backend(format!(
+                    "persona {:?} already exists",
+                    id.0
+                )));
+            },
+            (false, false, _) => {},
+        }
+    }
+    let profile = Profile::elsewhere(id.clone(), display_name, persona_master);
     storage.save_profile(&profile)?;
     Ok(profile)
 }

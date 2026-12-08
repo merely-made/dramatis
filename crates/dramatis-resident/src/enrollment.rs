@@ -199,7 +199,7 @@ mod tests {
             ))
             .unwrap();
         let vault = IdentityVault::open(storage, &id).unwrap();
-        assert_eq!(vault.current_profile().unwrap().master.to_seed(), [4; 32]);
+        assert_eq!(vault.current_profile().unwrap().master.held().unwrap().to_seed(), [4; 32]);
         assert!(
             enroll_passphrase_native(dir.path(), &ui)
                 .unwrap_err()
@@ -261,7 +261,7 @@ mod tests {
         vault.lock().unwrap();
         assert!(vault.unlock(UnlockMethod::Passphrase(b"wrong")).is_err());
         vault.unlock(UnlockMethod::Passphrase(b"typed")).unwrap();
-        assert_eq!(vault.current_profile().unwrap().master.to_seed(), [4; 32]);
+        assert_eq!(vault.current_profile().unwrap().master.held().unwrap().to_seed(), [4; 32]);
     }
 
     #[test]

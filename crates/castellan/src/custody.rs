@@ -62,7 +62,8 @@ pub use startup_unlock::{
 };
 pub use unlock::{OsPresence, UnlockMethod, UnlockMethods};
 pub use vault::{
-    IdentitySlot, IdentityStorage, IdentityVault, InMemoryStorage, Profile, SecretBytes, SlotMap,
+    IdentitySlot, IdentityStorage, IdentityVault, InMemoryStorage, Profile, ProfileMaster,
+    SecretBytes, SlotMap,
 };
 
 pub use unlock::PassphraseChangeError;

@@ -36,6 +36,7 @@ struct TicketTerms<'a> {
     schema_version: u32,
     ticket_id: Uuid,
     issued_at_ms: u64,
+    pair_by_ms: u64,
     expires_at_ms: Option<u64>,
     personas: &'a [PersonaId],
     scopes: &'a [String],
@@ -48,6 +49,7 @@ fn terms(ticket: &RemoteAuthPairingTicket) -> Result<Vec<u8>, PairingError> {
         schema_version: ticket.schema_version,
         ticket_id: ticket.ticket_id,
         issued_at_ms: ticket.issued_at_ms,
+        pair_by_ms: ticket.pair_by_ms,
         expires_at_ms: ticket.expires_at_ms,
         personas: &ticket.personas,
         scopes: &ticket.scopes,
@@ -79,6 +81,13 @@ pub fn decode_remote_auth_pairing_ticket(
     decode_cbor(bytes).map_err(|_| PairingTicketError::Decode)
 }
 
+impl RemoteAuthPairingTicket {
+    /// Whether the pairing's deadline has passed at `now_ms` (D42).
+    pub fn closed(&self, now_ms: u64) -> bool {
+        self.pair_by_ms <= now_ms
+    }
+}
+
 /// The first machine's side of a pairing: its ticket and the exchange key
 /// the ticket commits to, held until the second machine answers.
 pub struct PairingOffer {
@@ -100,6 +109,7 @@ impl PairingOffer {
             schema_version: REMOTE_AUTH_PAIRING_TICKET_SCHEMA_VERSION,
             ticket_id: Uuid::new_v4(),
             issued_at_ms: request.issued_at_ms,
+            pair_by_ms: request.pair_by_ms,
             expires_at_ms: request.expires_at_ms,
             personas: request.personas.clone(),
             scopes: request.scopes.clone(),
@@ -121,14 +131,14 @@ impl PairingOffer {
     ///
     /// # Errors
     ///
-    /// An expired ticket, a response for another ticket, or a key the
-    /// exchange refuses.
+    /// A pairing past its deadline, a response for another ticket, or a
+    /// key the exchange refuses.
     pub fn accept(
         self,
         response: &RemoteAuthPairingResponse,
         now_ms: u64,
     ) -> Result<(RemoteAuthPairingReveal, Paired), PairingError> {
-        if is_expired(self.ticket.expires_at_ms, now_ms) {
+        if self.ticket.closed(now_ms) {
             return Err(PairingError::Expired);
         }
         if response.ticket_id != self.ticket.ticket_id {
@@ -176,7 +186,7 @@ impl PairingAnswer {
     ///
     /// # Errors
     ///
-    /// A ticket of another schema version, or an expired one.
+    /// A ticket of another schema version, or one past its deadline.
     pub fn new(
         ticket: RemoteAuthPairingTicket,
         claims: PairingClaims,
@@ -185,7 +195,7 @@ impl PairingAnswer {
         if ticket.schema_version != REMOTE_AUTH_PAIRING_TICKET_SCHEMA_VERSION {
             return Err(PairingError::Version);
         }
-        if is_expired(ticket.expires_at_ms, now_ms) {
+        if ticket.closed(now_ms) {
             return Err(PairingError::Expired);
         }
         let sas = Sas::new();
@@ -215,9 +225,16 @@ impl PairingAnswer {
     ///
     /// # Errors
     ///
-    /// A reveal for another ticket, a key that is not the committed one, or
-    /// a key the exchange refuses.
-    pub fn reveal(self, reveal: &RemoteAuthPairingReveal) -> Result<Paired, PairingError> {
+    /// A pairing past its deadline, a reveal for another ticket, a key that
+    /// is not the committed one, or a key the exchange refuses.
+    pub fn reveal(
+        self,
+        reveal: &RemoteAuthPairingReveal,
+        now_ms: u64,
+    ) -> Result<Paired, PairingError> {
+        if self.ticket.closed(now_ms) {
+            return Err(PairingError::Expired);
+        }
         if reveal.ticket_id != self.ticket.ticket_id {
             return Err(PairingError::WrongTicket);
         }

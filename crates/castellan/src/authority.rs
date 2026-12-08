@@ -35,6 +35,7 @@ use personae::{
 use sporran::WalletEpochSealer;
 
 use crate::custody::wallet::{epoch_sealer_for_persona, revoke_remote_auth_device};
+use crate::custody::vault::ProfileMaster;
 use crate::custody::{IdentityStorage, IdentityVault, UnlockMethod, roster};
 use tokio::sync::watch;
 
@@ -195,8 +196,7 @@ impl<S: IdentityStorage + 'static> ResidentLock<S> {
         for holder in &holders {
             let restored = match holder.key_profile() {
                 Some(id) => vault.storage().load_profile(id).and_then(|profile| {
-                    let provider = personae::InMemoryProvider::from_seed(profile.master.to_seed());
-                    holder.unlock(&provider)
+                    holder.unlock(&profile.master.provider()?)
                 }),
                 None => holder.unlock(&*vault),
             };

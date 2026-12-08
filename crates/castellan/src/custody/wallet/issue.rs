@@ -11,7 +11,7 @@ use std::io;
 use std::path::Path;
 
 use personae::carry::{DeviceGrantSet, issue_device_grant_set};
-use personae::{IdentityProvider, InMemoryProvider};
+use personae::InMemoryProvider;
 
 use super::masters::{PersonaMasters, signing_with};
 use super::*;
@@ -148,10 +148,11 @@ pub fn issue_remote_auth_device_grant_for_pairing<M: PersonaMasters + ?Sized>(
     masters: &M,
 ) -> io::Result<DeviceGrantSet> {
     let (ticket, response) = (pairing.ticket(), pairing.response());
-    if is_expired(ticket.expires_at_ms, unix_time_ms()?) {
+    let now_ms = unix_time_ms()?;
+    if ticket.closed(now_ms) || is_expired(ticket.expires_at_ms, now_ms) {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
-            format!("remote-auth pairing ticket {} is expired", ticket.ticket_id),
+            format!("remote-auth pairing {} is past its deadline", ticket.ticket_id),
         ));
     }
     validate_pairing_epochs(data_root, ticket, private_epochs)?;
@@ -413,9 +414,10 @@ mod tests {
         assert_eq!(issue(&first, &stray), io::ErrorKind::InvalidInput);
         assert_eq!(tree(&root), before);
 
-        // Expired: the ticket ran out between the compare and the issue.
+        // Expired: the deadline passed between the compare and the issue
+        // (D42), though the grant it would issue runs to 2100.
         let mut short = request.clone();
-        short.expires_at_ms = Some(short.issued_at_ms + 1);
+        short.pair_by_ms = short.issued_at_ms + 1;
         let (expired, _) = confirmed_pairing(&short, sample_pairing_claims());
         assert_eq!(issue(&expired, &fixture_epochs()), io::ErrorKind::PermissionDenied);
         assert_eq!(tree(&root), before);

@@ -179,9 +179,10 @@ pub struct Profile {
     pub id: ProfileId,
     /// User-facing display name.
     pub display_name: String,
-    /// Master keypair. Used for Mere-native derivation
-    /// ([`IdentityProvider::derive_keypair`]) and for transport identity.
-    pub master: Ed25519Keypair,
+    /// The persona's master key: the keypair, used for Mere-native
+    /// derivation ([`IdentityProvider::derive_keypair`]), or its public key
+    /// alone on a machine the master's own machine enrolled (D41).
+    pub master: ProfileMaster,
     /// Per-protocol slots keyed by [`ProtocolKey`], wiped whole when freed
     /// (vault lock ruling 71).
     pub slots: SlotMap,
@@ -193,7 +194,22 @@ impl Profile {
         Self {
             id,
             display_name: display_name.into(),
-            master,
+            master: master.into(),
+            slots: SlotMap::new(),
+        }
+    }
+
+    /// Build a profile for a persona whose master is on another machine
+    /// (D41), with no slots.
+    pub fn elsewhere(
+        id: ProfileId,
+        display_name: impl Into<String>,
+        persona_master: Ed25519PublicKey,
+    ) -> Self {
+        Self {
+            id,
+            display_name: display_name.into(),
+            master: ProfileMaster::Elsewhere(persona_master),
             slots: SlotMap::new(),
         }
     }
@@ -467,25 +483,30 @@ impl<S: IdentityStorage> IdentityVault<S> {
 }
 
 /// The master public key stays answerable while locked; derivation and
-/// attestation need the master secret and return [`IdentityError::Locked`].
+/// attestation need the master secret and return [`IdentityError::Locked`],
+/// or [`IdentityError::NoMaster`] in a profile whose master is elsewhere.
 impl<S: IdentityStorage> IdentityProvider for IdentityVault<S> {
     fn master_public_key(&self) -> Ed25519PublicKey {
         self.public.master_public_key
     }
 
     fn derive_keypair(&self, salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {
-        Ok(self.current_profile()?.master.derive_child(salt))
+        Ok(self.current_profile()?.master.held()?.derive_child(salt))
     }
 
     fn attest_derived_key(&self, salt: &[u8]) -> Result<DerivedKeyAttestation, IdentityError> {
         Ok(personae::attest_derived_key(
-            &self.current_profile()?.master,
+            self.current_profile()?.master.held()?,
             salt,
         ))
     }
 }
 
 // ─── In-memory storage (test fixture) ─────────────────────────────────────
+
+mod profile_master;
+
+pub use profile_master::ProfileMaster;
 
 mod retained_public_profile;
 
@@ -497,6 +518,9 @@ pub use slot_map::SlotMap;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod enrolled_profile_tests;
 
 #[cfg(test)]
 mod lock_tests;

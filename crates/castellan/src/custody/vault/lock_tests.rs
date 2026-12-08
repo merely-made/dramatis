@@ -233,7 +233,7 @@ fn a_passphrase_unlock_restores_the_same_slots_and_signatures() {
     let mut vault = sealed_vault(dir.path());
     let message = b"the same words, signed twice";
     let slots_before = slot_bytes(&vault);
-    let master_signature = vault.current_profile().unwrap().master.sign(message);
+    let master_signature = vault.current_profile().unwrap().master.held().unwrap().sign(message);
     let derived_signature = vault.derive_keypair(b"knot").unwrap().sign(message);
 
     vault.lock().unwrap();
@@ -242,7 +242,7 @@ fn a_passphrase_unlock_restores_the_same_slots_and_signatures() {
 
     assert!(!vault.is_locked());
     assert_eq!(slot_bytes(&vault), slots_before);
-    let master = vault.current_profile().unwrap().master.clone();
+    let master = vault.current_profile().unwrap().master.held().unwrap().clone();
     assert_eq!(master.sign(message), master_signature);
     assert!(vault.master_public_key().verify(message, &master_signature));
     let derived = vault.derive_keypair(b"knot").unwrap();
@@ -279,7 +279,7 @@ fn os_presence_reads_the_root_back_from_the_os_store() {
         .unlock(UnlockMethod::OsPresence(OsPresence::mint()))
         .unwrap();
     let back = storage.load_profile(&ProfileId("work".into())).unwrap();
-    assert_eq!(back.master.to_seed(), [0x33; 32]);
+    assert_eq!(back.master.held().unwrap().to_seed(), [0x33; 32]);
 }
 
 #[test]
@@ -511,7 +511,7 @@ fn a_persisted_lock_holds_the_auto_os_root_until_a_user_act() {
     assert!(locked.is_locked());
     locked.unlock(UnlockMethod::Passphrase(PASSPHRASE)).unwrap();
     let back = locked.load_profile(&ProfileId("work".into())).unwrap();
-    assert_eq!(back.master.to_seed(), [0x55; 32]);
+    assert_eq!(back.master.held().unwrap().to_seed(), [0x55; 32]);
 
     // Presence passes the marker too.
     let by_presence = SealedProfileStorage::open_locked(dir.path());

@@ -52,9 +52,12 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::custody::profile_wire::{PlaintextProfile, plaintext_to_slot, slot_to_plaintext};
+use crate::custody::vault::ProfileMaster;
 use crate::custody::unlock::{UnlockMethod, UnlockMethods};
 use crate::custody::vault::{IdentityStorage, Profile, ProfileId, ProfileSummary};
-use personae::{Ed25519Keypair, IdentityError};
+#[cfg(test)]
+use personae::Ed25519Keypair;
+use personae::IdentityError;
 
 const ARGON2_SALT_LEN: usize = 16;
 const NONCE_LEN: usize = 12;
@@ -303,7 +306,7 @@ impl IdentityStorage for PassphraseEncryptedStorage {
         Ok(Profile {
             id: id.clone(),
             display_name: std::mem::take(&mut plain.display_name),
-            master: Ed25519Keypair::from_seed(plain.master_seed),
+            master: ProfileMaster::from_stored(plain.master_seed, plain.persona_master)?,
             slots,
         })
     }
@@ -311,9 +314,11 @@ impl IdentityStorage for PassphraseEncryptedStorage {
     fn save_profile(&self, profile: &Profile) -> Result<(), IdentityError> {
         let _operation = self.operations.lock().unwrap();
         self.ensure_unlocked()?;
+        let (master_seed, persona_master) = profile.master.to_stored();
         let plain = PlaintextProfile {
             display_name: profile.display_name.clone(),
-            master_seed: profile.master.to_seed(),
+            master_seed,
+            persona_master,
             slots: profile
                 .slots
                 .iter()

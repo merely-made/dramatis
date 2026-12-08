@@ -56,6 +56,8 @@ fn changing_a_legacy_file_authenticates_and_upgrades_every_profile() {
                 .load_profile(&ProfileId(id.into()))
                 .unwrap()
                 .master
+                .held()
+                .unwrap()
                 .to_seed(),
             [byte; 32]
         );
@@ -73,7 +75,8 @@ fn saving_a_legacy_vault_upgrades_every_profile_without_changing_keys() {
     for (id, seed) in [("first", [0x71; 32]), ("second", [0x72; 32])] {
         let plain = PlaintextProfile {
             display_name: id.into(),
-            master_seed: seed,
+            master_seed: Some(seed),
+            persona_master: None,
             slots: Vec::new(),
         };
         let bytes = personae::zeroizing_json::to_vec(&plain).unwrap();

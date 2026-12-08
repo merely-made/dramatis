@@ -13,27 +13,32 @@ use personae::{IdentityProvider as _, PersonaId};
 
 use super::{HostCustody, Refusal, identity, persona_id, storage};
 use crate::wallet::documents::{Published, system_clock};
-use crate::wallet::publish::{self, Documents, Master};
+use crate::wallet::publish::{self, Documents, Master, Signer};
 
 impl HostCustody {
-    /// Run `with` over the open persona's master, lent for the call.
-    fn with_master<T>(&self, with: impl FnOnce(&Master<'_>) -> T) -> Result<T, Refusal> {
+    /// Run `with` over whoever stands behind the open persona here: its
+    /// master, lent for the call, or the master's public key alone (D41).
+    pub(super) fn with_signer<T>(&self, with: impl FnOnce(&Signer<'_>) -> T) -> Result<T, Refusal> {
         let host = self.unlocked()?;
-        Ok(with(&Master {
-            public_key: host.master_public_key().to_bytes(),
+        let public_key = host.master_public_key().to_bytes();
+        if !host.holds_master().map_err(identity)? {
+            return Ok(with(&Signer::Elsewhere(public_key)));
+        }
+        Ok(with(&Signer::Master(Master {
+            public_key,
             derived: &|salt| {
                 let key = host.derive_keypair(salt).map_err(identity)?;
                 Ok(key.public_key().to_bytes())
             },
             sign: &|hash| Ok(host.sign_with_master(hash).map_err(identity)?.1),
-        }))
+        })))
     }
 
     /// At unlock (D37). Unlock never waits on this; what was signed or
     /// refused is one line on stderr.
     pub(super) fn publish_at_unlock(&self) {
         let outcome = self
-            .with_master(|master| publish::at_unlock(&self.wallet, master, &system_clock))
+            .with_signer(|signer| publish::at_unlock(&self.wallet, signer, &system_clock))
             .and_then(|outcome| outcome);
         match outcome {
             Ok((Published::Unchanged, Published::Unchanged)) | Err(Refusal("no-persona")) => {},
@@ -87,9 +92,9 @@ impl HostCustody {
         entries: &[DeviceEntry],
     ) -> Result<Documents, Refusal> {
         let persona = persona_id(persona)?;
-        self.with_master(|master| {
+        self.with_signer(|signer| {
             let root = &self.wallet;
-            publish::entries(root, master, persona, device_label, entries, &system_clock)
+            publish::entries(root, signer, persona, device_label, entries, &system_clock)
         })?
     }
 }

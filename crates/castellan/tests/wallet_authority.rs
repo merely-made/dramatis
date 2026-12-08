@@ -197,6 +197,7 @@ mod revocation {
             let issued_at_ms = 1_770_000_000_000;
             let offer = PairingOffer::mint(&RemoteAuthPairingTicketRequest {
                 issued_at_ms,
+                pair_by_ms: 4_102_444_800_000,
                 expires_at_ms: Some(4_102_444_800_000),
                 personas: vec![persona],
                 scopes: vec![

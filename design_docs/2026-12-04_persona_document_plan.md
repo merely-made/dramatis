@@ -276,12 +276,12 @@ custodian refuses both.
   operation is declared in Armillary.
 - K4. castellan-client and dramatis-resident carry the call.
 
-**E. Enrolling a second machine** (dramatis_repo D16, D17, D38, D40, D41). Done when, in Dramatis:
+**E. Enrolling a second machine** (dramatis_repo D16, D17, D38, D40, D41, D42). Done when, in Dramatis:
 - E1, the exchange. A ticket carries the 128-bit secret and the first machine's commitment; the
   second machine answers with its key; the first reveals its own; both compute one code through
   vodozemac. A key that does not match its commitment is refused, and a changed ticket, response
   or key gives a different code (negative controls). `derive_remote_auth_pairing_material` is
-  gone.
+  gone. Every step after the ticket's deadline is refused (D42).
 - E2, the issue. The grant and the wrapping key are saved only after the first machine's owner
   confirms the code; a pairing refused, abandoned or expired leaves the wallet byte-unchanged.
   `issue_remote_auth_device_grant_from_pairing` and `_from_ticket` are gone and the tests that
@@ -988,7 +988,38 @@ have its own persona open and hold the first by grant. Mark: **"A profile withou
 - Not taken: the persona held by grant and named by each app; the master copied to the second
   machine.
 
+- *Mine, to be judged (as built, E4):*
+  - A profile's master is `ProfileMaster::Held` (the keypair) or `Elsewhere` (the persona
+    master's public key). Stored, a profile carries `master_seed` or `persona_master`; a profile
+    that holds its master is written byte for byte as before, and a vault written before reads
+    unchanged.
+  - Whatever needs the master refuses as `no-master` (`IdentityError::NoMaster`).
+  - Enrolment makes the profile and does not switch to it, as creating a profile does not; the
+    owner opens it with the ordinary profile switch. The installing call names its id and
+    display name.
+  - Made again for the same persona under the same id it is left as it is. An id another
+    persona has, a persona already enrolled under another id and a persona whose master this
+    vault holds are refused.
+  - Its wallet persona record is the one the bundle installed; opening it never makes a fresh
+    one.
+
 Links: area custody · refines persona document D17, persona document D32 · draws on persona document D21 · plans E · summary Enrolment gives the second machine a profile that stands for the enrolled persona and holds no master; master operations refuse there.
+
+### persona document D42. A pairing ticket carries its own deadline (2026-12-08)
+
+*Read:* the ticket's `expires_at_ms` did two jobs. The first machine refused to issue after it
+(`castellan/src/custody/wallet/issue.rs`), and it became the grant's expiry. Dramatis fixtures
+set it to 2100-01-01 and Graphshell's commissioning test to seven days, so a ticket shown on a
+screen stayed answerable for as long as its grant would last. Mark: **"Ticket carries its own
+deadline (Recommended)"**.
+- The ticket and its request carry `pair_by_ms`, set by whoever opens the pairing. Custody has
+  no default length.
+- Both machines refuse every step after it: answering the ticket, taking the response, taking
+  the reveal, issuing, installing the bundle. `expires_at_ms` is the grant's expiry alone.
+- The deadline is among the ticket's terms, so the commitment and the compared code cover it.
+- Not taken: a window kept only by the first machine's custodian; one time for both.
+
+Links: area custody · refines persona document D38 · plans E · summary A pairing ticket carries pair_by_ms; both machines refuse every step after it, and expires_at_ms is only the grant's expiry.
 
 ### Choices of mine, to be judged
 
@@ -1255,6 +1286,32 @@ Not rulings. Each is what the P2 lane was briefed to build.
   `host/ports/mere-resident/tests/all/carriage_commissioning.rs` calls the removed
   `issue_remote_auth_device_grant_from_pairing` in two tests and will not compile against
   this commit. *Not run:* any Linux or Mac machine; E3 to E6.
+- 2026-12-08. Two forks put as cards and ruled: the pairing deadline (D42), and Graphshell's
+  two commissioning tests, which Mark cleared me to move in that one file ("I move the two
+  tests (Recommended)").
+- 2026-12-08. D42, E3's documents and E4's profile built on this laptop, Windows alone.
+  *D42:* `pair_by_ms` on the ticket, among its terms; a response, a reveal, an issue and an
+  install after it are each refused, with a control (sporran's pairing tests 9 passed,
+  castellan's library 208).
+  *E3:* `publish::enrol` lists a second machine's tag and key in the persona document and
+  refuses a tag that is this machine's or is listed under another key; `adopt_persona` stores
+  a carried persona document only if it verifies, is the ticket's persona's and lists this
+  machine under its own key, keeps a newer stored one (D36), and signs this machine's device
+  document under whichever stands. Three tests on bare roots, each refusal leaving no file
+  (the custodian's document tests 9 passed). `enrol` and `install` themselves, which read the
+  device identity and borrow the master, wait for E5's two custodians.
+  *E4:* castellan's `ProfileMaster`, the stored form, `roster::enroll_profile` and the
+  authority's `enroll_profile` and `holds_master` (four new tests: both kinds round trip in
+  all three storages, a held master's stored bytes are unchanged, an open profile without a
+  master names its persona and refuses to derive or attest, each shadowing enrolment is
+  refused). The custodian's publishing takes a `Signer` that is the master or its public key
+  alone. *Not run:* a custodian opened on a profile without a master; that is E5's test.
+  *Found:* `system_clock` slept out the second on one clock and read another, so the second
+  had sometimes not turned and the next document was refused as not newer (one failure in
+  six runs of the resident's `device_keys`). It now looks again until the second turns.
+  Gates: the custodian's library 115 passed, castellan with `wallet,test-support` 208, 3 and
+  6, the resident with `in-process-custody` 17, 1 and 7, castellan-client with `client` 27.
+  *Not run:* any Linux or Mac machine; E5, E6.
 
 ## Sources
 

@@ -76,6 +76,7 @@ fn storage(_: impl std::fmt::Display) -> Refusal {
 fn identity(error: personae::IdentityError) -> Refusal {
     match error {
         personae::IdentityError::Locked => Refusal("locked"),
+        personae::IdentityError::NoMaster => Refusal("no-master"),
         _ => Refusal("identity-refused"),
     }
 }

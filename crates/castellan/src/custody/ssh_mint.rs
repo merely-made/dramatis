@@ -53,7 +53,7 @@ pub fn mint_user_certificate(
         ));
     }
     let ledger = ssh_krl::load_ledger(profile).map_err(|e| e.to_string())?;
-    let provider = InMemoryProvider::from_seed(profile.master.to_seed());
+    let provider = profile.master.provider().map_err(|e| e.to_string())?;
     let grant = personae::ssh_ca::self_grant(
         &provider,
         device_id_for_host(input.device_name),
@@ -89,7 +89,7 @@ pub fn mint_host_certificate(
         return Err("a host certificate needs at least one day".into());
     }
     let valid_for_ms = days.checked_mul(86_400_000).ok_or("--days is too large")?;
-    let provider = InMemoryProvider::from_seed(profile.master.to_seed());
+    let provider = profile.master.provider().map_err(|e| e.to_string())?;
     let ca = SshCertAuthority::derive(&provider).map_err(|err| format!("derive the CA: {err}"))?;
     ca.mint_host_cert(
         &HostCertRequest { subject, principals: hosts.to_vec(), valid_for_ms },

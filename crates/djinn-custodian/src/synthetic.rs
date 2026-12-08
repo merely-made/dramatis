@@ -391,7 +391,7 @@ impl Custodian {
                     .map_err(storage_error)?;
                 Ok(
                     json!({"ok":true,"publicKey":STANDARD.encode(profile.master.public_key().to_bytes()),
-                    "signature":STANDARD.encode(profile.master.sign(challenge.as_bytes()).to_bytes()),"instance":self.instance}),
+                    "signature":STANDARD.encode(profile.master.held().map_err(storage_error)?.sign(challenge.as_bytes()).to_bytes()),"instance":self.instance}),
                 )
             },
             Action::OpenSession(uses) => {

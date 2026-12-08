@@ -11,10 +11,11 @@ persona taken from custody's open profile. D33 has the document list the SSH cer
 authority's key. Decisions D1 to D33 are in section 6; D17 makes the
 record two documents. Also on `main`: the proof envelope (P1a), the two document types (P1b), device
 keys through custody, its client and the resident (P2). Graphshell (`c4108e27`) and Knot
-(`a7c0fef`) follow phase R and build against this `main`; Retinue (one file) does not yet. Not built:
-publishing (custody making and signing the documents, the tag, a device's document key and
-key-agreement key), a production path for enrolling a second device, resolution (P3), the
-consumers (P4), the signing rule on the wire (P5).
+(`a7c0fef`) follow phase R and build against this `main`; Retinue (one file) does not yet.
+2026-12-07: publishing's four forks are ruled (D34 to D37) and it is a phase with done-conditions
+(Pub, section 5), being built. Not built: publishing, a device's key-agreement key, a production
+path for enrolling a second device (dramatis_repo D16's flow), resolution (P3), the consumers
+(P4), the signing rule on the wire (P5).
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -210,10 +211,31 @@ not the expected UUID, a tag or label outside its grammar, and a key under both
 is gone and every existing `did:key` text is byte-identical under `bs58`. The types take a
 device's tag as given text.
 
-**Publishing** (not yet a phase; see Findings). Custody on a seed-copy device signs the persona
-document at enrolment; custody on each device answers its tag and its document key's public
-half, and signs that device's document. None of this is built, and what an app may put in a
-device's document (addresses, labels) is not decided.
+**Pub. Publishing** (D13, D17, D18, D30, D33, D34 to D37). Done when, in Dramatis:
+- Pub1, insigne. A persona document lists purpose keys by plain name under `assertionMethod`
+  beside its devices' keys and round-trips; a purpose name of a tag's form, and a key listed
+  twice, are refused; a device document whose proof names a purpose key is refused. Both
+  documents are signed with `created` and refused without it or with it in any form but UTC whole
+  seconds. Of two verified documents the later `created` wins; equal times with different content
+  are refused.
+- Pub2, personae. A device's tag is 16 lowercase base32 characters from its own seed and the
+  persona, pinned by a fixed vector; two personas on one device and two devices of one persona get
+  different tags and different document keys; the document key signs and is never returned.
+- Pub3, the custodian at unlock. On a root that holds the profile master, unlock leaves a signed
+  persona document that verifies, lists this device's tag and document key and the
+  `carriage-lease` and `ssh-ca` keys (each equal to the key custody signs with under that
+  purpose), and a signed device document that verifies through it. A second unlock with nothing
+  changed writes no byte. A clock behind the stored document's `created` signs nothing and says
+  so.
+- Pub4, the wire. An app sets the entries of labels its grant names: custody derives each author
+  and carrier key, takes the addresses as given, signs and stores. One label outside the grant
+  refuses the whole call and changes nothing; labels the call does not name are untouched. Both
+  documents are readable while locked. Armillary declares the operation.
+- Pub5, the client and the resident. castellan-client and dramatis-resident carry both calls,
+  admitted against the app's declared device labels as P2's are.
+Not in this phase: a device's key-agreement key (what makes an X25519 key on the device is a
+fork not yet put), and any device but this one in the persona document, which waits on
+enrolment.
 
 **R. One persona, one key** (D21 to D25). Done when, in Dramatis:
 - R1. A profile's wallet persona id is the version 5 UUID over its master's `did:key`, equal to
@@ -774,6 +796,70 @@ persona document lists it, Mark: **"List it (Recommended)"**.
 
 Links: area custody · refines persona document D30, custody D19 · plans P4 · summary The persona document lists the SSH certificate authority's key beside the lease key; nothing is built until publishing.
 
+### persona document D34. Custody assembles a device's document from labels the app names (2026-12-07)
+
+*Read:* custody makes a device key on demand from a label and keeps no list of labels in use
+(`djinn-custodian/src/wallet/device.rs`, 75 lines, no store). An app handed custody's signature
+over a document it wrote could list a key of its own as the device's (Findings, 2026-12-04).
+Asked who assembles a device's document, Mark: **"Custody derives, app names (Recommended)"**.
+- An app names its labels and its addresses. Custody derives every author and carrier key
+  itself, checks each label against the app's granted device labels (D6), merges the entries into
+  the stored document, signs it with the device's document key and stores it.
+- Armillary declares the operation, as D7 did for the device keys. This clears Armillary for
+  that change and no other.
+- Not taken: custody listing a label the first time its key is asked for; the app submitting a
+  whole document for custody to check.
+- *Mine, to be judged:* one call sets the entries of the labels it names (roles and services)
+  and leaves every other label alone; a label named with no role and no service is removed.
+
+Links: area custody · refines persona document D6, persona document D17 · draws on persona document D7 · plans Pub · summary An app names labels and addresses; custody derives the keys, checks the labels against the app's grant, signs and stores the device's document.
+
+### persona document D35. Purpose keys sit under assertionMethod, by name (2026-12-07)
+
+D30 and D33 put the carriage lease key and the SSH certificate authority's key in the persona
+document and left the relationship open. *Read:* the document type had 5 members and listed only
+device keys, under `assertionMethod`, by 16-character tag (`insigne/src/document/persona.rs`).
+Mark: **"assertionMethod, by name (Recommended)"**.
+- Both keys are listed under `assertionMethod`, as `#carriage-lease` and `#ssh-ca`. Each signs
+  statements others check, the reading D19 took for a device's key.
+- A purpose name is a plain name (D15) that does not have a tag's form. A device's document is
+  accepted only under a tag, so a purpose key cannot sign one.
+- Not taken: the authority's key under `capabilityInvocation`.
+- *Mine, to be judged:* the two names; the type takes any plain name, and custody's table of
+  purposes (name and derivation) is in the custodian's binary beside Djinn's grants.
+
+Links: area custody · refines persona document D30, persona document D33 · draws on persona document D15, persona document D19 · plans Pub · summary The lease key and the SSH authority's key are listed in the persona document under assertionMethod as #carriage-lease and #ssh-ca; a name never has a tag's form.
+
+### persona document D36. Newest is the proof's created time (2026-12-07)
+
+D1 left open what "newest" compares. *Read:* the proof carries an optional `created`, validated
+as an XML Schema `dateTimeStamp` (`insigne/src/document/datetime.rs`); a counter member would
+need a context of ours, which D12 declined. Mark: **"The proof's created time (Recommended)"**.
+- `created` is required on both documents. The later time wins; an equal time with different
+  content is refused. Custody does not sign a time earlier than its last document's.
+- Known cost: a device with a wrong clock can win or lose wrongly.
+- Not taken: a version counter; the log's own order.
+- *Mine, to be judged:* both documents carry `created` in one form, UTC to the whole second with
+  `Z`, and a reader refuses any other, so two times compare as text and no date arithmetic is
+  ours.
+
+Links: area custody · refines persona document D1 · draws on persona document D12 · plans Pub, P3 · summary Both documents must carry the proof's created time; the later one wins and equal times with different content are refused.
+
+### persona document D37. Custody signs the persona document at unlock, when it changed (2026-12-07)
+
+*Read:* the persona document's content is custody's own (this device, enrolled devices, the
+lease and authority keys); app-requested master signatures take consent per operation
+(`Purpose::Delegation`). Asked when custody signs it, Mark: **"At unlock, when it changed
+(Recommended)"**.
+- After unlock custody rebuilds the document and, if it differs from the stored one, signs it
+  with the profile master and no prompt. The passphrase is the owner's presence. Adding a device
+  stays a consented enrolment step.
+- Not taken: signing only on the owner's command; a consent prompt each time it changes.
+- *Mine, to be judged:* the device's own document is made the same way at unlock, empty until
+  an app names entries, so the tag and the document key are public from the first unlock.
+
+Links: area custody · refines persona document D21 · plans Pub · summary Custody rebuilds the persona document at unlock and signs it with the master, unprompted, only when its content changed.
+
 ### Choices of mine, to be judged
 
 Not rulings. Each is what the P2 lane was briefed to build.
@@ -958,6 +1044,10 @@ Not rulings. Each is what the P2 lane was briefed to build.
   machine but this laptop. Not built: a custodian policy grant naming the lease salt, without
   which an installed custodian refuses to sign leases, and the lease key's entry in the persona
   document, which waits on publishing. Retinue still does not build.
+- 2026-12-07. Publishing's four forks put as cards and ruled (D34 to D37); the phase Pub written
+  with done-conditions. *Read for it:* pairing has no caller outside its own crates and tests,
+  and its replacement is already ruled (dramatis_repo D16, a QR plus a compared code through
+  vodozemac's SAS); no X25519 crate is in the workspace.
 
 ## Sources
 

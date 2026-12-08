@@ -24,8 +24,9 @@ to D47) and P3 is written in four parts. Built: P3a, the directory in insigne; P
 and admission; P3c, custody taking a newer persona document; P3d, the refresh after a rotation
 (D48 to D50). P4's five forks are ruled (D51 to D55) and P4 is written in five parts. Built: P4a, the
 documents at the door in Murm; P4b, the signer and the persona lookup in Eidetic's stickleback;
-the first stage of P4c, Distillery's mesh crate. Four forks of P4c's second stage are ruled (D56
-to D59). Not built: the rest of P4c, P4d, P4e, P5.
+the first two stages of P4c in Distillery, the mesh crate and dialling by carrier key. Five more
+forks of P4c are ruled (D56 to D60). Not built: the rest of P4c (keys from custody and the
+headless host, the door and the rule on sync, the inference run journal), P4d, P4e, P5.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -370,7 +371,12 @@ tests pass. In five parts (D51 to D55):
   devices of one persona run at once and exchange operations; the twin of
   `a_device_answering_as_its_master_is_refused` passes; the existing remote and sync tests pass;
   the personal mesh is named from the persona's id, so a machine with no master finds it (D56);
-  each mesh has its rule of accepted personas, asked at the door and by sync (D57).
+  each mesh has its rule of accepted personas, asked at the door and by sync (D57); a host
+  whose custodian is locked keeps running and signs nothing (D60). Built in stages: the mesh
+  crate (`3afe2ed`); dialling and admitting at carrier keys (`547b76e`); a listed device's keys
+  from custody, with the headless host; the door and the rule on sync; the inference run
+  journal, which every device of a persona signs today with the one persona-wide key
+  (`inference/durable.rs:135, 294`).
 - P4d, Graphshell with Mere. Done when: personal sync binds this machine's carrier key and
   writes under its author key, per graph; `paired_nodes` and the device segment are answered by
   the directory; two devices of one persona run at once and exchange operations; operations
@@ -1198,6 +1204,24 @@ and admits nobody by a lookup. Mark: **"Murm, once (Recommended)"**.
     authenticated no peer for is refused. Closing a refused session is the caller's.
   - `admit` answers by carrier key alone and `admit_of` within a named persona (D46).
 
+- *Mine, to be judged (as built, P4c's second stage, Distillery `547b76e`):*
+  - One helper, `mesh_host::carrier` (`carrier_of`, `author_at`, `is_carrier`), is where every
+    dial and admission site asks. An attested author's carrier is its own key (D58); a listed
+    author's comes from `transport::directory::route_of` within the persona its operations
+    name.
+  - The mesh crate has no transport, so its remote admission reads the carrier from insigne's
+    directory itself (`DeviceDirectory::carrier_of`). A test holds the two lookups to one
+    answer.
+  - Dials connect by key alone. Murm's `dial` would first hand the transport a device's
+    published addresses; no Distillery device publishes any.
+  - A stage service or planner whose board does not yet give its own author this transport's
+    key as carrier admits, offers and plans nothing, and says why. Before, a transport key
+    other than the author key was refused when the service was built.
+  - Stage resources, leases and offers stay keyed by author; only the dial and the claim's
+    server peer are the carrier.
+  - The local delivery record names the carrier that served a blob, not its author.
+  - A reservation whose peer stops resolving before it is released lapses at its deadline.
+
 Links: area custody · draws on persona document D44 · plans P3, P4 · summary Murm's transport crate turns a directory answer into a dial and an admission, once, for every consumer.
 
 ### persona document D46. A key two personas list answers nobody by key alone (2026-12-08)
@@ -1462,6 +1486,22 @@ on the board until they lapse: when heartbeats stop, and at most 24 hours after 
   reason.
 
 Links: area custody · draws on persona document D50 · plans P4 · summary A device dropped by a newer persona document stops resolving at once and its leases lapse as a silent device's do.
+
+### persona document D60. A host whose custodian is locked keeps running and signs nothing (2026-12-08)
+
+*Read:* with the mesh author key signing in custody (D4, D52), a locked custodian refuses
+every signature, so the host can author no claim, heartbeat or result. Today the resident's
+mesh lane holds the keypair and signs through a lock; only inference stages pause
+(`graphshell/host/ports/mere-resident/src/resident_distillery.rs:86-110`). The custodian has
+no idle lock: it locks on the owner's call or when it exits. Knot's sync host stops when
+custody locks (`knot_sync_host.rs:229`). Mark: **"Keeps running, signs nothing
+(Recommended)"**.
+- Transport and sync stay up and the host keeps reading the board. Each attempt to author is
+  refused and reported. Its heartbeats stop, so its leases lapse and its jobs are reclaimed.
+- It authors again at unlock with no restart.
+- Not taken: the host shutting down with the lock, as Knot's does.
+
+Links: area custody · draws on persona document D4, persona document D52, persona document D59 · plans P4 · summary A Distillery host keeps its transport and sync through a custody lock, signs nothing while locked and authors again at unlock.
 
 ### Choices of mine, to be judged
 
@@ -1934,6 +1974,23 @@ Not rulings. Each is what the P2 lane was briefed to build.
   `probe/remote-fixture` was edited and not built. The same day the next stage's four forks
   were ruled as cards (D56 to D59). T-PC's Dramatis checkout was brought current (235
   commits; its two dirty files were already upstream in `05183e8`).
+- 2026-12-08. P4c, second stage, built in Distillery (`547b76e`), by one lane in the main
+  checkout and checked there before the commit, on this laptop, Windows alone.
+  `mesh_host/carrier.rs`; blob sources are every known device at its carrier key; the stage
+  service, its discovery and the automatic planner resolve the author behind a connected
+  carrier and wait for the board to list their own; `MeshHost::new` and `StagePlanner::new`
+  take a `MeshAuthor`; mesh gains a `fixtures` feature for the tests. Tests, with listed
+  devices whose author and carrier keys differ: the helper agrees with the mesh crate's
+  lookup and gives an unlisted author no carrier; a blob is fetched from a listed poster at
+  its carrier over iroh (the lane saw it fail when sources were pointed at author keys); a
+  listed client's claim is admitted on its carrier and refused on its author; a service whose
+  transport is not its author's carrier admits nothing; a planner dials a listed peer only
+  once its own author is listed. Gates: mesh with `admitted-ingress` 135 and 3; distillery lib
+  36 and its integration tests; with `remote,inference-stages` 91, 1 and 5; the all-features
+  check. Castellan-client gained `documents` and `publish_device_entries` on the custody
+  identity (Dramatis `90a630b`, 32 tests) for the next stage. D60 ruled as a card. *Left
+  broken until P4d:* Graphshell's resident builds `StagePlanner` and `MeshHost` with the
+  old signatures and will not compile against this Distillery once its lock moves.
 - 2026-12-08. P4b built in Eidetic (`4d255cc`, merged as `2ec8bf4`) and Mere (`3e58165c4`),
   on this laptop, Windows alone. stickleback: `sign_elsewhere` and `SigningRefusal`
   (`signer.rs`); `NamesPersona`; behind the new `directory` feature, `listed_writer`,

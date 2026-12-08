@@ -1754,6 +1754,15 @@ off (Recommended)"**.
 - The refusing host still counts and reports each attempt it sees.
 - This clears Murm's `crates/sync` for this change.
 - Not taken: the host's receipt naming a refused peer once; no change.
+- *Mine, to be judged (as built, Murm `44d6a5c`):*
+  - The ceiling is the gate's: `SpaceGate::redial_ceiling`, default `REDIAL_CEILING` (ten
+    minutes), set on a `DocumentGate` with `with_redial_ceiling`.
+  - The wait doubles after any door that did not admit, short of this end's own gate
+    refusing (which stops the dialler as before): the other end closing the stream, a
+    timeout, a frame this end will not take. So the first dial after a refusal comes 10
+    seconds on, not 5.
+  - A dial that fails before the door keeps whatever wait the dialler had. An ungated lane
+    is unchanged. A ceiling under 5 seconds holds the wait at 5.
 
 Links: area custody · refines persona document D64 · plans P4 · summary A dialler refused at a gated door doubles its wait up to a settable ceiling and resets once admitted.
 
@@ -1923,7 +1932,7 @@ Not rulings. Each is what the P2 lane was briefed to build.
   busy ("workers recorded at start", 2 against 4) and not in a quiet run. Not changed.
 - A device its persona dropped dials again every 5 seconds and is refused and counted each
   time, so a host's `DoorActivity` receipt repeats on every maintenance pass for as long as
-  that device keeps trying. Ruled in D71; not yet built.
+  that device keeps trying. Ruled in D71 and built (Murm `44d6a5c`).
 
 ## 7. Not verified
 

@@ -23,7 +23,8 @@ of the first two were ruled (D38 to D41) and written as phases K and E.
 to D47) and P3 is written in four parts. Built: P3a, the directory in insigne; P3b, Murm's dial
 and admission; P3c, custody taking a newer persona document; P3d, the refresh after a rotation
 (D48 to D50). P4's five forks are ruled (D51 to D55) and P4 is written in five parts. Built: P4a, the
-documents at the door in Murm. Not built: P4b to P4e, P5.
+documents at the door in Murm; P4b, the signer and the persona lookup in Eidetic's stickleback.
+Not built: P4c to P4e, P5.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -1359,6 +1360,23 @@ Graphshell). Mark: **"Eidetic's stickleback (Recommended)"**.
 - This clears Eidetic for that change and no other.
 - Not taken: the seam staying in catchment with Distillery taking Mere; a copy in each consumer.
 
+- *Mine, to be judged (as built, P4b):*
+  - `sign_elsewhere(builder, extensions, writer, sign)` takes a plain function from the bytes
+    to a signature or a reason. It is synchronous, as p2mere's `Signer` is; a caller on an
+    async runtime decides how its call to custody blocks.
+  - The signature is checked inside the signer, over the bytes the builder hands it, and a
+    wrong one leaves no header.
+  - `NamesPersona` is a trait each app's header extension implements. stickleback defines no
+    field; where the 32 bytes sit in a header is each app's.
+  - The lookup is behind stickleback's `directory` feature, off by default, as D5 kept
+    insigne's document tree out of the default build.
+  - A writer is `NotYet` listed when no held document lists it, whether or not the named
+    persona is held, and `ByAnother` when only another persona lists it; `Contested` when the
+    named persona lists it twice; `Unnamed` when the header names nobody. Each has a refusal
+    code. The stable subject is the persona's master key, as for an attested writer.
+  - Catchment keeps its `DomainSigner` trait, whose salt and attestation are its own; only the
+    signing of the header moved.
+
 Links: area custody · draws on persona document D53 · plans P4 · summary Eidetic's stickleback holds the one signer that takes a signature made in custody and the one lookup of an operation's persona through a directory.
 
 ### Choices of mine, to be judged
@@ -1489,6 +1507,15 @@ Not rulings. Each is what the P2 lane was briefed to build.
   gone and the built-in grants in `policy/djinn.rs` name the device purpose under any label.
 - No test runs from the client through a door to the custodian; Dramatis has no door server. The
   path is tested in two halves (client to a test host; resident to a served custodian).
+- p2mere-core 0.13.0's `Header::verify` answers true outside its own test builds
+  (`operation/header.rs:185-194`: "Header was always created by us and has a valid
+  signature"). Mere's catchment relied on it to catch a custody signature that was not the
+  attested writer's, so that check never refused anything in a shipped build. P4b's signer
+  checks the signature itself and catchment now uses it (`3e58165c4`). p2mere is unchanged.
+- In Mere, `cargo update -p stickleback` moved insigne and personae to the new Dramatis
+  revision and left sporran's lock entry at the old one with its old dependency list, while
+  the new source was compiled: `sha2`, `vodozemac` and `zeroize` came up unresolved.
+  `cargo update -p sporran` moved the rest.
 
 ## 7. Not verified
 
@@ -1798,6 +1825,19 @@ Not rulings. Each is what the P2 lane was briefed to build.
 - 2026-12-08. P4 assessed against Distillery `c7a794e`, Graphshell `e6b59400`, Mere
   `a1f9ea883`, Knot `c6e0aca`, Eidetic `e88e616` and Murm; its five forks ruled as cards (D51
   to D55) and P4 written in five parts.
+- 2026-12-08. P4b built in Eidetic (`4d255cc`, merged as `2ec8bf4`) and Mere (`3e58165c4`),
+  on this laptop, Windows alone. stickleback: `sign_elsewhere` and `SigningRefusal`
+  (`signer.rs`); `NamesPersona`; behind the new `directory` feature, `listed_writer`,
+  `operation_writer`, `ListedWriter`, `WriterUnlisted` (`writer/listed.rs`). Tests: a
+  signature made elsewhere gives the header the key itself would, byte for byte, asked once;
+  a refusal, another key's signature and a writer that is no key each give no header; a
+  writer binds to the persona its operation names, on the right device and label, waits
+  while unlisted, binds to nobody unnamed, is `ByAnother` under another persona's name
+  whether or not that persona is held, and still answers by name when a second persona lists
+  its key; a writer one persona lists twice is contested. Catchment's replica signing uses
+  `sign_elsewhere`. Gates: stickleback 106 and 5, with `directory` 108 and 5; Eidetic's
+  workspace checks; catchment with `replication` 21, 5 and 6; both repos' hooks. *Not run:*
+  any Linux or Mac machine; a signature from a real custodian; any consumer of the lookup.
 - 2026-12-08. P4a built in Murm (`edbe9ce`), on this laptop, Windows alone:
   `transport::directory::door` (`Presented`, `DoorLimits`, `DoorError`, `send_presented`,
   `read_presented`, `take_presented`, `accept_at_door`, `dial_at_door`). Four tests on the

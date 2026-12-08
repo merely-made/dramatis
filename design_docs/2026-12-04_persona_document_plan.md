@@ -276,7 +276,7 @@ custodian refuses both.
   operation is declared in Armillary.
 - K4. castellan-client and dramatis-resident carry the call.
 
-**E. Enrolling a second machine** (dramatis_repo D16, D17, D38, D40, D41, D42). Done when, in Dramatis:
+**E. Enrolling a second machine** (dramatis_repo D16, D17, D38, D40, D41, D42, D43). Done when, in Dramatis:
 - E1, the exchange. A ticket carries the 128-bit secret and the first machine's commitment; the
   second machine answers with its key; the first reveals its own; both compute one code through
   vodozemac. A key that does not match its commitment is refused, and a changed ticket, response
@@ -296,7 +296,8 @@ custodian refuses both.
   as before.
 - E5, the wire (D40). Custody operations make and take each message as opaque bytes and hold
   the state between steps; two custodians on temporary roots complete an enrolment with the
-  test passing the bytes; a second pairing begun while one is open is refused.
+  test passing the bytes; a second pairing begun while one is open is refused. Confirming
+  raises the custodian's own prompt on both, naming the code (D43).
 - E6. castellan-client and dramatis-resident carry the calls.
 Not in this phase: moving the bytes between machines and the screens that show the QR and the
 code (the app's, D40); sending a newer persona document to a device after enrolment (P3).
@@ -1021,6 +1022,48 @@ deadline (Recommended)"**.
 
 Links: area custody · refines persona document D38 · plans E · summary A pairing ticket carries pair_by_ms; both machines refuse every step after it, and expires_at_ms is only the grant's expiry.
 
+### persona document D43. Confirming a pairing always raises custody's own prompt, with the code (2026-12-08)
+
+*Read:* Djinn's built-in `wallet` grant asks once per unlock
+(`djinn-custodian/src/policy/djinn.rs:84`), and station grants and device revocation ride it.
+If confirming a pairing rode it too, an app holding that grant could open, accept and confirm a
+pairing after an unlock with no owner present, and the compared code would appear only on the
+app's own screen (D40). The custodian's own prompt prints the operation, the profile and one
+more line (`core/consent.rs:28`). Mark: **"Always, with the code (Recommended)"**.
+- On both machines, confirming raises the custodian's own prompt for every pairing, whatever
+  the grant says, and the prompt shows the code.
+- The other steps (open, answer, accept, reveal, install, cancel) follow the wallet grant.
+- Not taken: the first machine alone asking every time; confirming admitted like a station
+  grant, once per unlock.
+
+- *Mine, to be judged (as built, E5):*
+  - One custody operation, `Pairing`, carries a step (open, answer, accept, reveal, confirm,
+    install, cancel) and answers a message to carry, a code to compare, either or neither. A
+    custodian holds one pairing at a time, in memory.
+  - A pairing is for one persona, the open one, whose master must be on the first machine
+    (`no-master` otherwise). A ticket that names none or several is not answered, nor one for a
+    persona whose master the answering vault holds (`pairing-own-persona`).
+  - Opening refuses what issuing would refuse, before a code exists: a grant with no expiry or
+    one not after the deadline, scopes that name no action a persona grants, `private.read`
+    with no current epoch. Scopes and attenuations run to 16 of 64 bytes each.
+  - The prompt's third line is `code 1234-5678-9012`. A code the custodian does not hold is
+    refused before the owner is asked, and the pairing stays; cancelling asks nobody.
+  - Lock, a profile switch, the deadline, and a response or reveal the exchange refuses each
+    drop the pairing. A step out of turn leaves it, and so does a refused bundle or a refused
+    profile id, so the right one can still come before the deadline.
+  - Confirmed, the first machine lists the second in the persona document, then issues, then
+    makes the bundle. A machine listed and issued nothing resolves to nothing, and pairing it
+    again lists it the same.
+  - Installing checks the whole bundle and tries the profile id before anything is written:
+    the pairing's MAC, one persona document that verifies, is the ticket's persona's and lists
+    this machine under its own key. The profile's display name runs to 128 bytes.
+  - The second machine says `exposed` or not in its answer; nothing on the first machine
+    reviews that beyond the code.
+  - Why an issue, an install or a profile was refused goes to the custodian's stderr; the
+    caller gets the name (`pairing-issue`, `pairing-install`, `profile-refused`).
+
+Links: area custody · refines persona document D40 · draws on custody D20 · plans E · summary Confirming a pairing raises the custodian's own prompt on both machines every time, showing the code; the other pairing steps follow the wallet grant.
+
 ### Choices of mine, to be judged
 
 Not rulings. Each is what the P2 lane was briefed to build.
@@ -1312,6 +1355,42 @@ Not rulings. Each is what the P2 lane was briefed to build.
   Gates: the custodian's library 115 passed, castellan with `wallet,test-support` 208, 3 and
   6, the resident with `in-process-custody` 17, 1 and 7, castellan-client with `client` 27.
   *Not run:* any Linux or Mac machine; E5, E6.
+- 2026-12-08. One fork put as a card and ruled: who asks the owner to confirm a pairing (D43).
+  Graphshell's follow-on to E1 and E2 (its two commissioning tests, and two readers of a
+  profile's master that E4 changed, cleared as "Fix both lines (Recommended)") is written and
+  not landed: `host/` does not resolve on this laptop while another session's staged manifests
+  ask `genet-presenter` for a feature its pushed main lacks. The patch is kept at
+  `Code\testing\graphshell\2026-12-08_pairing_tests.patch`.
+- 2026-12-08. E5 built on this laptop, Windows alone. custody-wire carries
+  `Operation::Pairing { step }` and `Answer::Pairing { message, code }`; sporran's four
+  pairing messages become canonical CBOR bytes (`PairingMessage`); castellan gains
+  `enrollable` beside `enroll_profile`; the custodian holds the pairing (`host/pairing.rs`),
+  with its wallet acts (`wallet/pairing.rs`) and its admission (`core/pairing.rs`).
+  Three tests, each on two custodians with temporary roots and a prompting consent mode
+  (`tests/pairing_tests.rs`):
+  - An enrolment end to end, the test carrying the bytes. Both custodians raise a petition at
+    confirm and it names the code; a second pairing while one is open is refused; a changed
+    bundle and a taken profile id are each refused with no file changed (control: the install
+    that follows changes files). The second machine then holds the first's persona document,
+    which lists both; its device document verifies through it; the first's roster lists it;
+    its epoch key equals the first's. Switched to, the enrolled profile is the open persona:
+    a master derivation and a pairing `open` refuse `no-master`, a carrier key answers,
+    published entries are signed under the unchanged persona document, and a relock leaves
+    that document as it came. This is the custodian proof E3 and E4 waited for.
+  - Refusals: no wallet grant, locked, scopes no persona grants, a deadline already past,
+    every later step with no pairing, a ticket for a persona whose master is here, a response
+    to another ticket and a reveal that is not the committed key (each spends the pairing: the
+    true message is then out of turn), a lock, and a deadline that passes while held.
+  - A code the custodian does not hold is refused with no petition; a denied petition leaves
+    the pairing open; cancelled, both wallets are byte-unchanged; a profile switch drops it.
+  Gates: the custodian's library 118 passed, custody-wire 13, sporran 76, castellan with
+  `wallet,test-support` 208, 3 and 6; the workspace, castellan-client with `client` and the
+  resident with `in-process-custody` compile.
+  *Seen in a run, not asserted:* a first machine with no device identity of its own enrols a
+  second and its persona document lists the second alone.
+  *Not run:* any Linux or Mac machine; a real consent prompt (polkit, Windows Hello, the Mac
+  dialog) showing the code, since the tests decide the petition through the test mechanism;
+  E6.
 
 ## Sources
 

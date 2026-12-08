@@ -9,7 +9,7 @@
 
 use super::*;
 use crate::custody::profile_wire::PlaintextProfile;
-use crate::custody::roster::{create_profile, enroll_profile};
+use crate::custody::roster::{create_profile, enroll_profile, enrollable};
 use crate::custody::{PassphraseEncryptedStorage, SealedProfileStorage};
 
 fn persona_master() -> Ed25519PublicKey {
@@ -112,7 +112,17 @@ fn enrolling_is_refused_wherever_it_would_shadow_a_persona() {
         .unwrap()
         .master
         .public_key();
+    // Asking whether it would be taken says so and writes nothing.
+    assert!(matches!(
+        enrollable(&storage, &id("enrolled"), persona_master()),
+        Ok(None)
+    ));
+    assert_eq!(storage.list_profiles().unwrap().len(), 1);
     enroll_profile(&storage, &id("enrolled"), "Enrolled", persona_master()).unwrap();
+    assert!(matches!(
+        enrollable(&storage, &id("enrolled"), persona_master()),
+        Ok(Some(_))
+    ));
     // Again for the same persona under the same id: left as it is.
     enroll_profile(&storage, &id("enrolled"), "Renamed", persona_master()).unwrap();
     assert_eq!(
@@ -127,6 +137,10 @@ fn enrolling_is_refused_wherever_it_would_shadow_a_persona() {
         ("mine", own),               // this vault holds that persona's master
         ("own", own),
     ] {
+        assert!(
+            enrollable(&storage, &id(profile), master).is_err(),
+            "{profile}"
+        );
         assert!(
             enroll_profile(&storage, &id(profile), "x", master).is_err(),
             "{profile}"

@@ -56,7 +56,8 @@ pub enum Signer<'a> {
 }
 
 impl Signer<'_> {
-    fn public_key(&self) -> &[u8; 32] {
+    /// The persona master's public key, held here or not.
+    pub fn public_key(&self) -> &[u8; 32] {
         match self {
             Self::Master(master) => &master.public_key,
             Self::Elsewhere(public_key) => public_key,
@@ -145,6 +146,23 @@ pub fn at_unlock(
     Ok((persona, device))
 }
 
+/// Whether `tag` with `key` can be listed in the open persona's document:
+/// the tag is not this machine's, and is not listed under another key.
+///
+/// # Errors
+///
+/// `device-tag-taken`, or a storage refusal.
+pub fn listable(root: &Path, signer: &Signer<'_>, tag: &str, key: [u8; 32]) -> Result<(), Refusal> {
+    let persona = PersonaId::for_master(signer.public_key());
+    let own = device_face(root, persona, None)?.is_some_and(|(own, _)| own == tag);
+    let other = held_persona(root, signer.public_key())?
+        .is_some_and(|held| held.document().device_key(tag).is_some_and(|held| held != &key));
+    match own || other {
+        true => Err(Refusal("device-tag-taken")),
+        false => Ok(()),
+    }
+}
+
 /// List a second machine in the open persona's document (D17, phase E3):
 /// its tag and document key as its pairing response gave them. Returns the
 /// signed document as text, for the bundle.
@@ -162,12 +180,7 @@ pub fn enrol(
     clock: Clock<'_>,
 ) -> Result<String, Refusal> {
     let persona = PersonaId::for_master(signer.public_key());
-    let own = device_face(root, persona, None)?.is_some_and(|(own, _)| own == tag);
-    let other = held_persona(root, signer.public_key())?
-        .is_some_and(|held| held.document().device_key(tag).is_some_and(|held| held != &key));
-    if own || other {
-        return Err(Refusal("device-tag-taken"));
-    }
+    listable(root, signer, tag, key)?;
     let (listed, _, _) = publish_open(root, signer, None, Some((tag, key)), clock)?;
     if listed.device_key(tag) != Some(&key) {
         return Err(Refusal("clock-behind"));

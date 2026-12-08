@@ -52,7 +52,7 @@ pub use wallet_grant::{
     BlindedSlotId, DEVICE_GRANT_SCHEMA_VERSION, DeviceGrantError, EnrollmentBundleError,
     ConfirmedPairing, GrantStanding, Paired, PairingAnswer, PairingBundleBody, PairingClaims,
     PairingDeviceDocument,
-    PairingError, PairingOffer, PairingTicketError, PrivateEpochPlaintext,
+    PairingError, PairingMessage, PairingOffer, PairingTicketError, PrivateEpochPlaintext,
     REMOTE_AUTH_ENROLLMENT_BUNDLE_SCHEMA_VERSION, REMOTE_AUTH_PAIRING_MAC_INFO,
     REMOTE_AUTH_PAIRING_SAS_INFO,
     REMOTE_AUTH_PAIRING_SECRET_LEN, REMOTE_AUTH_PAIRING_TICKET_SCHEMA_VERSION,

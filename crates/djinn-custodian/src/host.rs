@@ -29,8 +29,11 @@ use zeroize::Zeroizing;
 use crate::Refusal;
 
 mod device;
+mod pairing;
 mod publish;
 mod unassociated;
+
+pub use pairing::Step as PairingMade;
 
 pub use crate::wallet::publish::Documents;
 
@@ -67,6 +70,8 @@ pub struct HostCustody {
     known_master: Option<[u8; 32]>,
     /// Old wallet directories a persona may be carried from (D25).
     old_wallets: Vec<PathBuf>,
+    /// The pairing open here, if any (D40).
+    pairing: Option<pairing::Pairing>,
 }
 
 fn storage(_: impl std::fmt::Display) -> Refusal {
@@ -103,6 +108,7 @@ impl HostCustody {
             known_profile: None,
             known_master: None,
             old_wallets: Vec::new(),
+            pairing: None,
         })
     }
 
@@ -233,6 +239,7 @@ impl HostCustody {
     /// Lock the host and every holder; `true` when the restart barrier was
     /// written and synced. Memory locks either way.
     pub fn lock(&mut self) -> bool {
+        self.pairing = None;
         match &self.host {
             Some(host) => {
                 let durable = host.lock_vault().is_ok();
@@ -348,9 +355,15 @@ impl HostCustody {
         }
         let host = Arc::clone(self.host.as_ref().ok_or("vault is locked")?);
         host.apply_intent(intent, payload).map_err(|error| error.to_string())?;
-        // A switch changes who speaks: the status and `current` grants follow.
-        self.known_profile = Some(host.current_profile_id());
-        self.known_master = Some(host.master_public_key().to_bytes());
+        // A switch changes who speaks: the status and `current` grants follow,
+        // and a pairing opened as the other persona is dropped.
+        let profile = Some(host.current_profile_id());
+        let master = Some(host.master_public_key().to_bytes());
+        if (&profile, &master) != (&self.known_profile, &self.known_master) {
+            self.pairing = None;
+        }
+        self.known_profile = profile;
+        self.known_master = master;
         Ok(())
     }
 

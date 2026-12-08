@@ -194,11 +194,30 @@ pub fn enroll_profile(
     display_name: impl Into<String>,
     persona_master: Ed25519PublicKey,
 ) -> Result<Profile, IdentityError> {
+    if let Some(held) = enrollable(storage, id, persona_master)? {
+        return Ok(held);
+    }
+    let profile = Profile::elsewhere(id.clone(), display_name, persona_master);
+    storage.save_profile(&profile)?;
+    Ok(profile)
+}
+
+/// Whether [`enroll_profile`] would take `id` for `persona_master`, writing
+/// nothing: `Some` is the profile already enrolled so, `None` a free id.
+///
+/// # Errors
+///
+/// [`enroll_profile`]'s refusals.
+pub fn enrollable(
+    storage: &dyn IdentityStorage,
+    id: &ProfileId,
+    persona_master: Ed25519PublicKey,
+) -> Result<Option<Profile>, IdentityError> {
     for summary in storage.list_profiles()? {
         let held = storage.load_profile(&summary.id)?;
         let same = held.master.public_key() == persona_master;
         match (&summary.id == id, same, &held.master) {
-            (true, true, ProfileMaster::Elsewhere(_)) => return Ok(held),
+            (true, true, ProfileMaster::Elsewhere(_)) => return Ok(Some(held)),
             (_, true, ProfileMaster::Held(_)) => {
                 return Err(IdentityError::Backend(
                     "this vault holds that persona's master".into(),
@@ -219,9 +238,7 @@ pub fn enroll_profile(
             (false, false, _) => {},
         }
     }
-    let profile = Profile::elsewhere(id.clone(), display_name, persona_master);
-    storage.save_profile(&profile)?;
-    Ok(profile)
+    Ok(None)
 }
 
 /// Open the vault at `dir` on a named persona, minting it when absent.

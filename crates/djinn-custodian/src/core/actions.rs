@@ -261,6 +261,7 @@ impl Core {
             | Operation::DeviceAuthorKey { .. }
             | Operation::DeviceAuthorSign { .. }
             | Operation::PublishDeviceEntries { .. }) => self.perform_device(operation),
+            Operation::Pairing { step } => self.perform_pairing(step),
             Operation::Status {}
             | Operation::Lock {}
             | Operation::Unlock { .. }

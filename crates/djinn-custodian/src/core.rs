@@ -447,4 +447,5 @@ mod admission;
 
 mod actions;
 mod device;
+mod pairing;
 mod consent;

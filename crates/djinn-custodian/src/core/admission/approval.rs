@@ -221,6 +221,7 @@ impl Core {
             | Operation::DeviceAuthorKey { .. }
             | Operation::DeviceAuthorSign { .. }
             | Operation::PublishDeviceEntries { .. } => self.authorize_device(principal, operation),
+            Operation::Pairing { step } => self.authorize_pairing(principal, step),
             Operation::Unassociated { action } => {
                 let (name, key, bytes): (&'static str, String, &[u8]) = match action {
                     UnassociatedAction::Create {} => ("unassociated-create", String::new(), &[]),

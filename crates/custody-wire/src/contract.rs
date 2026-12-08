@@ -183,6 +183,9 @@ pub enum Operation {
         device_label: Option<String>,
         entries: Vec<DeviceEntry>,
     },
+    /// One step of enrolling a second machine (persona document D40);
+    /// answered as [`Answer::Pairing`].
+    Pairing { step: crate::pairing::PairingStep },
 }
 
 /// What one label lists in a device's document. `label` is a plain name
@@ -444,6 +447,12 @@ pub enum Answer {
     Payload {
         bytes: Bytes,
         marker: Option<serde_json::Value>,
+    },
+    /// What one pairing step made: the message to carry to the other
+    /// machine, and the code to compare once both keys are in hand.
+    Pairing {
+        message: Option<Bytes>,
+        code: Option<String>,
     },
 }
 

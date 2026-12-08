@@ -241,6 +241,22 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         display_name: &str,
         persona_master: Ed25519PublicKey,
     ) -> Result<(), IdentityError> {
+        self.enrollable(id, persona_master)?;
+        let vault = self.vault.lock().unwrap();
+        roster::enroll_profile(vault.storage(), id, display_name, persona_master).map(|_| ())
+    }
+
+    /// Whether [`Self::enroll_profile`] would take `id` for
+    /// `persona_master`, writing nothing.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::enroll_profile`].
+    pub fn enrollable(
+        &self,
+        id: &ProfileId,
+        persona_master: Ed25519PublicKey,
+    ) -> Result<(), IdentityError> {
         if self.is_locked() {
             return Err(IdentityError::Locked);
         }
@@ -254,7 +270,7 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
             return Err(IdentityError::Backend("not a profile id".into()));
         }
         let vault = self.vault.lock().unwrap();
-        roster::enroll_profile(vault.storage(), id, display_name, persona_master).map(|_| ())
+        roster::enrollable(vault.storage(), id, persona_master).map(|_| ())
     }
 
     /// Make the open profile's wallet persona record if it has none (D22).

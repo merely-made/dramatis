@@ -24,6 +24,7 @@ pub mod client;
 pub mod contract;
 pub mod face;
 pub mod frame;
+pub mod pairing;
 pub mod peer;
 pub mod place;
 pub mod secret;
@@ -36,6 +37,7 @@ pub use contract::{
     FactCause, Limits, LockReport, Operation, Outcome, PayloadOperation, Petition, Purpose,
     ReleasedEpochKey, ReleasedKey, ServerMessage, Session, Source, Status,
 };
+pub use pairing::PairingStep;
 pub use peer::{Peer, ServerExpectation, SignedIdentity};
 pub use secret::{Bytes, Secret};
 

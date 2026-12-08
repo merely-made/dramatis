@@ -88,6 +88,29 @@ impl RemoteAuthPairingTicket {
     }
 }
 
+/// A pairing message as the bytes an app carries between machines (persona
+/// document D40): canonical CBOR.
+pub trait PairingMessage: Serialize + serde::de::DeserializeOwned {
+    /// # Errors
+    ///
+    /// [`PairingError::Encode`] if the message does not encode.
+    fn to_bytes(&self) -> Result<Vec<u8>, PairingError> {
+        encode_cbor(self).map_err(|_| PairingError::Encode)
+    }
+
+    /// # Errors
+    ///
+    /// [`PairingError::Encode`] for bytes that are not this message.
+    fn from_bytes(bytes: &[u8]) -> Result<Self, PairingError> {
+        decode_cbor(bytes).map_err(|_| PairingError::Encode)
+    }
+}
+
+impl PairingMessage for RemoteAuthPairingTicket {}
+impl PairingMessage for RemoteAuthPairingResponse {}
+impl PairingMessage for RemoteAuthPairingReveal {}
+impl PairingMessage for RemoteAuthPairingBundle {}
+
 /// The first machine's side of a pairing: its ticket and the exchange key
 /// the ticket commits to, held until the second machine answers.
 pub struct PairingOffer {
@@ -215,6 +238,11 @@ impl PairingAnswer {
         })
     }
 
+    /// The ticket this answers.
+    pub fn ticket(&self) -> &RemoteAuthPairingTicket {
+        &self.ticket
+    }
+
     /// The response to send the first machine.
     pub fn response(&self) -> &RemoteAuthPairingResponse {
         &self.response
@@ -299,6 +327,15 @@ impl Paired {
     /// method gives them.
     pub fn code(&self) -> &str {
         &self.code
+    }
+
+    /// The ticket and the response this exchange is bound to.
+    pub fn ticket(&self) -> &RemoteAuthPairingTicket {
+        &self.confirmed.ticket
+    }
+
+    pub fn response(&self) -> &RemoteAuthPairingResponse {
+        &self.confirmed.response
     }
 
     /// The owner compared the codes and they match.

@@ -169,7 +169,7 @@ pub use errors::{
 };
 pub use old_grant::legacy_grant_hint;
 pub use pairing::{
-    ConfirmedPairing, Paired, PairingAnswer, PairingClaims, PairingOffer,
+    ConfirmedPairing, Paired, PairingAnswer, PairingClaims, PairingMessage, PairingOffer,
     decode_remote_auth_pairing_ticket, encode_remote_auth_pairing_ticket,
 };
 pub use revocation::{

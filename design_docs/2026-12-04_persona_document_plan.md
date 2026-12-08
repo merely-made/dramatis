@@ -1577,6 +1577,69 @@ run time. Mark: **"Binary requires the feature (Recommended)"**.
 
 Links: area custody · draws on persona document D52 · plans P4 · summary distillery-host builds only with the custodian feature; the distillery library's default dependencies are unchanged.
 
+### persona document D64. The door runs in Murm's sync lane (2026-12-08)
+
+*Read:* murm-sync's admission hook is given the peer's key and the topic and never the stream
+(`sync/src/space/lane.rs:345`), so it cannot run D51's door. The door's functions
+(`transport/src/directory/door.rs`, 227 lines) have no production caller. The stream is in
+hand at both points where the hook runs: after a dial (`lane.rs:390`) and before an inbound
+session is claimed (`sync/src/space/host.rs:254`). Mark: **"In Murm's sync lane
+(Recommended)"**.
+- A space is joined with a gate: this end's documents, its directory and its rule. The lane
+  runs the door on the sync session's own stream, after the transport proves the peer and
+  before the session is claimed.
+- A gated end and an ungated end use different lane keys, so they never meet mid-protocol.
+- Built once in Murm. Distillery's mesh uses it in P4c, its run journal with the journal's
+  stage, Graphshell and Knot in P4d and P4e. This clears Murm's `crates/sync` and the door for
+  this change.
+- Not taken: a door service beside sync in Murm, with the hook waiting on it; the same in
+  Distillery with no Murm change.
+
+Links: area custody · refines persona document D51, persona document D57 · draws on persona document D45 · plans P4 · summary Murm's sync lane runs the door on the session's own stream before the session is claimed, for any space joined with a gate.
+
+### persona document D65. The headless host names the personas it accepts by did:key (2026-12-08)
+
+*Read:* D57 gives the headless host a list in its settings. A persona's identifier in its
+documents is its did:key (D1), which insigne prints and parses (`document/did_key.rs:33`,
+`:75`). The custodian prints the master key as 64 hex (`djinn-custodian.rs:272`) and the
+settings file takes peer keys as 64 hex. Mark: **"did:key (Recommended)"**.
+- `accept_personas = ["did:key:z6Mk..."]`. Hex is refused with a message naming the form.
+- The host prints its own persona's did:key on its listening line, and the custodian's
+  "created profile" line gains it beside the hex. The host's own persona is always accepted.
+- Not taken: the master key in hex; either spelling.
+
+Links: area custody · refines persona document D57 · draws on persona document D1 · plans P4 · summary distillery-host's settings list accepted personas as did:key identifiers, and the host and the custodian print a persona that way.
+
+### persona document D66. An attested device presents its attestation at a gated door (2026-12-08)
+
+*Read:* an attested device has no documents to present (D58 keeps it until P5). Its
+attestation is signed by the master and names its own author key, which is also its transport
+key (`mesh/src/directory.rs:9-31`), so a door can check what the board checks; a copied
+attestation gains nothing, since the transport proves the key. Graphshell's resident is on the
+master path until P4d, so a second install is an attested device new to the mesh. Mark:
+**"Presents its attestation (Recommended)"**.
+- The door takes a second kind of frame carrying a proof in place of documents, and the app's
+  rule judges it: admitted when the master is accepted, the signature verifies and the
+  attested key is the session's peer. Murm learns nothing about attestations.
+- Removed with the attested path in P5.
+- Not taken: admitted only when this end's board already holds the attestation; refused at a
+  gated door.
+
+Links: area custody · refines persona document D58 · draws on persona document D64 · plans P4, P5 · summary Until P5 an attested device enters a gated mesh by presenting its master-signed attestation, judged by the app's rule.
+
+### persona document D67. A dropped device's live session is closed when the document arrives (2026-12-08)
+
+*Read:* the gate judges a peer at session start, and lane sessions are long-lived. A newer
+persona document already removes a dropped device from the directory
+(`insigne/src/document/directory.rs:94`), so the board stops taking its operations at the next
+fold; it would go on reading until its session ended. The lane holds each session's close
+handle. Mark: **"Closed when the document arrives (Recommended)"**.
+- A space judges its live sessions again when its directory takes a newer document. A carrier
+  no longer listed is closed, and refused when it dials again.
+- Not taken: judged at session start only.
+
+Links: area custody · refines persona document D57 · draws on persona document D50, persona document D59, persona document D64 · plans P4 · summary When a newer persona document drops a device, a gated space closes that device's live sync session and refuses its next one.
+
 ### Choices of mine, to be judged
 
 Not rulings. Each is what the P2 lane was briefed to build.

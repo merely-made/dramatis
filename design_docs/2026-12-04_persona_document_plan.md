@@ -21,7 +21,8 @@ consumers (P4), the signing rule on the wire (P5). No app publishes yet. The sam
 of the first two were ruled (D38 to D41) and written as phases K and E.
 2026-12-08: phases K and E are built (D42, D43 ruled on the way). P3's four forks are ruled (D44
 to D47) and P3 is written in four parts. Built: P3a, the directory in insigne; P3b, Murm's dial
-and admission; P3c, custody taking a newer persona document. Not built: P3d, P4, P5.
+and admission; P3c, custody taking a newer persona document; P3d, the refresh after a rotation
+(D48 to D50). Not built: P4, P5.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -329,13 +330,17 @@ carrier key absent from every verified document is refused at admission. In part
   listed tag and key); a machine it no longer lists is told so and signs none. Armillary
   declares the operation; castellan-client and dramatis-resident carry it. *Corrected
   2026-12-08:* this said the device document "is signed again"; nothing needs signing.
-- P3d, custody, after a rotation (D47). An enrolled machine keeps its pairing's wrapping key,
-  sealed under its own device store. The first machine's custodian makes a refresh message for
-  one device, the newest persona document and the rewrapped epochs, authenticated under that
-  device's wrapping key; the second's custodian opens it and then reads under the new epoch. A
-  message for another device, a changed one, and one older than what is held are each refused
-  with nothing written. Armillary declares the two operations; the client and the resident
-  carry them.
+- P3d, custody, after a rotation (D47 to D50). An enrolled machine keeps its pairing's wrapping
+  key, sealed under its own device store. A persona's wallet manifest counts its rotations. At
+  enrolment the first machine records the second's tag beside its device id; revoking a device
+  signs a persona document without it. The first machine's custodian makes a refresh message for
+  one device: the newest persona document, the rotation count, and the head epoch wrapped for
+  that device, sealed whole under that device's wrapping key. The second's custodian opens it and
+  then reads under the new epoch. A message for another device, a changed one, and one whose
+  count is not above what is held are each refused with nothing written. Armillary declares the
+  two operations; the client and the resident carry them. *Corrected 2026-12-08:* this said the
+  message carries the manifest; it carries the count and the head epoch, and the second machine
+  moves those two fields of its own manifest.
 
 **P4. The consumers split** (Distillery, Graphshell with Mere, Knot). Done when, in each: no
 transport is built from a key that signs operations; the sites in section 3 read the document; two
@@ -1190,6 +1195,51 @@ Mark: **"Keep the key, app carries (Recommended)"**.
 
 Links: area custody · refines persona document D40 · draws on persona document D38 · plans P3 · summary An enrolled machine keeps its pairing wrapping key under its device store; after a rotation the first machine's custodian makes a refresh message an app carries.
 
+### persona document D48. A refresh is ordered by a count of rotations (2026-12-08)
+
+*Read:* an epoch id is a random UUID with no order (`KeyEpochId::new`), and a refresh says which
+epoch is the head only in the manifest's `private_epoch_head`, which nothing authenticates
+outside a pairing. A replayed old refresh would move an enrolled machine's head back to an epoch
+the revoked device holds, and what that machine sealed next the revoked device could read. Only
+a revocation rotates (`castellan/src/custody/wallet/revoke.rs:149`). Mark: **"A rotation count
+(Recommended)"**.
+- A persona's wallet manifest gains a count, one more at each rotation, read as 0 when absent.
+- A refresh carries it; the second machine refuses a count not above its own.
+- Not taken: the refresh's own `created` time (D36's rule, resting on the first machine's
+  clock); ordering by the persona document the refresh carries.
+
+Links: area custody · refines persona document D47 · plans P3 · summary A persona's wallet manifest counts its rotations and an enrolled machine takes a refresh only when its count is above the one it holds.
+
+### persona document D49. The kept wrapping key vouches for a refresh (2026-12-08)
+
+*Read:* the pairing's MAC is vodozemac's and ends with the pairing; the 32-byte wrapping key is
+what is kept (D47). Each rewrapped epoch is sealed with XChaCha20-Poly1305 under that key
+(`sporran/src/wallet_grant/epochs.rs:100`); the manifest and the rest of a refresh are not.
+Mark: **"The kept wrapping key (Recommended)"**.
+- The whole refresh body is sealed with the same XChaCha20-Poly1305 under the wrapping key, with
+  its own label.
+- Only the first machine and that one device hold the key, so the seal also says which device
+  the message is for, and the app that carries it reads nothing inside.
+- Not taken: a statement signed by the master; both.
+
+Links: area custody · refines persona document D47 · draws on persona document D38 · plans P3 · summary A refresh message is sealed whole with XChaCha20-Poly1305 under the device's kept wrapping key; no signature and no new primitive.
+
+### persona document D50. Revoking a device drops it from the persona document (2026-12-08)
+
+*Read:* `RevokeDevice` rotates the epoch and rewraps it for the rest
+(`castellan/src/custody/wallet/revoke.rs:85`); the persona document goes on listing the revoked
+device's tag, so peers go on dialing and admitting it, and nothing built produces the newer
+document P3a and P3b stop on. The first machine keeps no link from a device id to its tag: the
+tag arrives in the pairing response (`sporran/src/wallet_grant/types.rs:138`) and the roster
+record has no field for it (`personae/src/carry/mod.rs:398`). Mark: **"Revoke drops it
+(Recommended)"**.
+- At enrolment the first machine records the second's tag for the persona beside its device id.
+- `RevokeDevice` signs a persona document without that tag in the same act; each remaining
+  device's refresh carries it.
+- Not taken: a separate operation that unlists by tag; both.
+
+Links: area custody · refines persona document D37, persona document D47 · plans P3 · summary The first machine records an enrolled device's tag, and revoking that device signs a persona document without it in the same act.
+
 ### Choices of mine, to be judged
 
 Not rulings. Each is what the P2 lane was briefed to build.
@@ -1268,6 +1318,38 @@ Not rulings. Each is what the P2 lane was briefed to build.
   and its profile; its next publish refuses `device-not-listed`. A machine that holds the master
   takes one as any other does; by the code, not by a test, it lists itself again at its next
   unlock (D37). Taking raises no prompt of its own. The in-process host takes one too.
+- For P3d, the refresh after a rotation:
+  - The operations are `MakeRefresh`, naming a device id, for the open persona, and
+    `InstallRefresh`, taking the bytes. Both are admitted by the wallet grant with its consent
+    and both need custody unlocked. The first machine makes one on demand, for one device;
+    nothing sends it, and the first keeps no record of who took one.
+  - D49's seal uses a key derived from the wrapping key with BLAKE3 under its own context, as
+    the blinding key is, so a refresh and a wrapped epoch are never sealed under one key. The
+    associated data names the schema version, the persona and the device. The nonce is 24
+    random bytes. The body is CBOR, as the other enrolment messages are.
+  - The second machine keeps the wrapping key per persona in
+    `identity/kept-wrapping-keys.json`, sealed by the wallet's local secret store, written when
+    the pairing bundle is installed. A machine enrolled before this kept none and answers
+    `refresh-not-enrolled`; it enrols again.
+  - D48's count is the manifest's `rotation`, raised where the revocation rotates. A count
+    equal to the one held is refused whole (`refresh-not-newer`), even when the document inside
+    is later; that document can still be taken alone (P3c).
+  - Installing moves the head and the count of the second machine's manifest and nothing else
+    in it. The epoch it read under before stays staged.
+  - The persona document inside is weighed as P3c weighs one, before anything is written: one
+    that does not verify, or verifies under another master, refuses the whole refresh
+    (`document-invalid`). An earlier or equal one is left out and the epoch still moves; the
+    answer says which (`stored`), and whether the document now held lists this machine.
+  - For D50: the tags sit on the roster's device record (`document_tags`, by persona), written
+    when the grant is issued for the pairing. Whenever a persona document is rebuilt, a revoked
+    device's tag is left out. `RevokeDevice` rebuilds the open persona's at once and its answer
+    gains `persona_document` (`signed`, `unchanged`, `clock-behind` or a refusal's name); the
+    revocation never fails on it. A device enrolled for more than one persona leaves the others'
+    documents at their next unlock. A device enrolled before this has no tag recorded and stays
+    listed.
+  - Making a refresh for a revoked device answers `device-revoked`.
+  - The resident's `Revoked` answer does not pass `persona_document` on. Its in-process host
+    makes and takes no refresh.
 
 ### Found on the way
 
@@ -1591,6 +1673,44 @@ Not rulings. Each is what the P2 lane was briefed to build.
   with `client` 30, the resident with `in-process-custody` 17, 1, 9, 4, 1, 1 and 1, castellan
   with `wallet,test-support` 208, 3 and 6. *Not run:* any Linux or Mac machine; a grant whose
   consent prompts; any app carrying a document between machines.
+- 2026-12-08. P3d assessed; its three forks ruled as cards (D48 to D50).
+- 2026-12-08. P3d built on this laptop, Windows alone. personae: `rotation` on the persona's
+  wallet manifest, `document_tags` on a roster device record. sporran:
+  `wallet_grant::refresh` (`RemoteAuthRefresh`, its sealed body, seal, open, encode, decode).
+  castellan: the second machine keeps its wrapping key at pairing install
+  (`keep_wrapping_key`); the first records the tag when it issues the pairing's grant and
+  counts a rotation when it revokes; `make_remote_auth_refresh`,
+  `check_remote_auth_refresh`, `install_remote_auth_refresh`; `revoked_document_tags`. Wire:
+  `Operation::MakeRefresh`, `InstallRefresh`, `Answer::Refresh`, `Refreshed`. Custodian:
+  `wallet::refresh`, `HostCustody::make_refresh` and `install_refresh`; a rebuilt persona
+  document leaves out revoked tags; `revoke_device` republishes. Armillary declares
+  `make_refresh` and `install_refresh` (`add5759`). Client: `CustodyCall::MakeRefresh` and
+  `InstallRefresh`, `CustodyAnswer::Refresh` and `Refreshed`, `make_refresh` and
+  `install_refresh` on both clients. Resident: the host trait's two, in the remote host.
+  Tests: in sporran, a refresh opens for its device and survives its carried bytes; another
+  device, key, persona or byte does not open; a wrapped epoch does not open as a refresh. In
+  castellan, a refresh with no rotation behind it is refused; a revocation counts and names
+  the tag; a revoked device gets none; another device's and a changed one are refused; its own
+  is checked with no write, installed, and the earlier epoch stays staged; it is refused when
+  taken again and after a later rotation; a machine that kept no key takes none. In the
+  custodian (`refresh_tests.rs`), three machines: revoking the third answers
+  `persona_document: signed` and the first's document drops its tag; the second still reads
+  under the old epoch key, refuses an early, a foreign, a changed and a cut refresh with no
+  file changed, takes its own and reads under the new key with the first's document; a replay
+  is `refresh-not-newer`; locked, neither end answers; the first's next unlock does not list
+  the third again. In the client, the calls round trip and name their operations. In the
+  resident (`tests/pairing.rs`), three residents each to a served custodian: an undeclared
+  call is refused before custody; the revocation unlists the third; a refresh for it is
+  `device-revoked`; the third cannot open the second's; the second installs it (count 1,
+  stored, listed) and holds the first's document; a replay is `refresh-not-newer`. Gates:
+  personae 92 and 1, sporran 79, custody-wire 13, the custodian 121 and 1, castellan with
+  `wallet,test-support` 210, 3 and 6, castellan-client with `client` 31, the resident with
+  `in-process-custody` 17, 1, 9, 4, 1, 2 and 1. *Found:* the custodian test's changed-refresh
+  case first flipped a raw byte of the encoded message and failed on its second run, since byte
+  fields encode as CBOR arrays and a flipped byte can break the encoding before the seal is
+  tried; it now flips a sealed byte. *Not run:* any Linux or Mac machine; a real consent
+  prompt; any app carrying a refresh between machines; a device enrolled for two personas; a
+  machine enrolled before this change.
 
 ## Sources
 

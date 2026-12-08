@@ -190,6 +190,13 @@ pub enum Operation {
     /// already holds; the later of the two stands (D36). Answered as
     /// [`Answer::DocumentTaken`]. Public, and answerable while locked.
     TakePersonaDocument { document: String },
+    /// Make the refresh message for a device this machine enrolled, for the
+    /// open persona, after a rotation (persona document D47 to D49).
+    /// Answered as [`Answer::Refresh`]; an app carries it.
+    MakeRefresh { device_id: String },
+    /// Install a refresh message on the machine it was made for; answered
+    /// as [`Answer::Refreshed`].
+    InstallRefresh { message: Bytes },
 }
 
 /// What one label lists in a device's document. `label` is a plain name
@@ -462,6 +469,17 @@ pub enum Answer {
     /// held, and whether the one that stands lists this machine for the
     /// persona (absent while locked or with no device identity).
     DocumentTaken { stored: bool, listed: Option<bool> },
+    /// A refresh message, sealed for one device.
+    Refresh { message: Bytes },
+    /// What an installed refresh left: the persona, the rotation count now
+    /// held, and of the persona document it carried what
+    /// [`Answer::DocumentTaken`] says.
+    Refreshed {
+        persona: String,
+        rotation: u64,
+        stored: bool,
+        listed: Option<bool>,
+    },
 }
 
 /// One released epoch key: the request it answers and the derived secret,

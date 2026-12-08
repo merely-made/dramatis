@@ -177,8 +177,13 @@ pub fn publish_persona_listing(
     for (name, key) in purposes {
         wanted = wanted.with_purpose_key(name, *key).map_err(invalid)?;
     }
-    // A device leaves only by being dropped on purpose: the ones listed stay.
-    let named: BTreeSet<&str> = devices.iter().map(|(tag, _)| *tag).collect();
+    // A device leaves only by being dropped on purpose: the ones listed
+    // stay, but for a revoked device's (D50).
+    let persona = PersonaId::for_master(master);
+    let revoked = castellan::custody::wallet::revoked_document_tags(root, persona);
+    let revoked = revoked.map_err(storage)?;
+    let named = devices.iter().map(|(tag, _)| *tag);
+    let named: BTreeSet<&str> = named.chain(revoked.iter().map(String::as_str)).collect();
     for (tag, key) in held.iter().flat_map(|held| held.document().devices()) {
         if !named.contains(tag.as_str()) {
             wanted = wanted.with_device(tag, *key).map_err(invalid)?;
@@ -255,14 +260,25 @@ pub fn adopt_persona(
 /// `document-invalid` for one that does not verify, or that shares the held
 /// one's time with other content; `persona-not-held`; a storage refusal.
 pub fn take_persona(root: &Path, text: &str) -> Result<([u8; 32], bool), Refusal> {
+    let (master, stored) = weigh_persona(root, text)?;
+    if stored {
+        let path = persona_document_path(root, PersonaId::for_master(&master));
+        save_document(&path, text).map_err(storage)?;
+    }
+    Ok((master, stored))
+}
+
+/// What [`take_persona`] would do with `text`, writing nothing: the
+/// persona's master key, and whether the document would be stored.
+///
+/// # Errors
+///
+/// As [`take_persona`], but for storage on the write.
+pub fn weigh_persona(root: &Path, text: &str) -> Result<([u8; 32], bool), Refusal> {
     let brought = PersonaDocument::parse_signed(text).map_err(invalid)?;
     let master = *brought.document().controller();
-    let persona = PersonaId::for_master(&master);
     let held = held_persona(root, &master)?.ok_or(Refusal("persona-not-held"))?;
     let stored = brought.replaces(&held).map_err(invalid)?;
-    if stored {
-        save_document(&persona_document_path(root, persona), text).map_err(storage)?;
-    }
     Ok((master, stored))
 }
 

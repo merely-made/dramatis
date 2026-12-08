@@ -395,6 +395,8 @@ fn answer_name(answer: &CustodyAnswer) -> &'static str {
         CustodyAnswer::Documents(_) => "a persona's documents",
         CustodyAnswer::Pairing(_) => "a pairing step",
         CustodyAnswer::DocumentTaken(_) => "a taken document",
+        CustodyAnswer::Refresh { .. } => "a refresh message",
+        CustodyAnswer::Refreshed(_) => "an installed refresh",
     }
 }
 
@@ -522,5 +524,6 @@ mod connection_tests;
 mod blocking;
 mod documents;
 mod pairing;
+mod refresh;
 
 pub use blocking::BlockingCustodyClient;

@@ -19,6 +19,7 @@ mod device;
 pub mod documents;
 pub mod pairing;
 pub mod publish;
+pub mod refresh;
 pub mod root_admin;
 pub use adopt::{Adopted, adopt_files, carry_files, retire_files, wallet_files};
 pub use adopt_sealed::{PASSPHRASE_FLAG, adopt_wallet};

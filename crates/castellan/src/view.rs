@@ -187,6 +187,7 @@ mod tests {
                 exposure: DeviceExposure::HiddenClient,
                 carriage: sporran::CarriagePolicy::default(),
                 grant_ref: None,
+                document_tags: Default::default(),
             }],
             revoked: vec![device_id],
         };

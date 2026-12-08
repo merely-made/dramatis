@@ -179,6 +179,23 @@ impl Core {
                 .map_or_else(refuse, |(stored, listed)| {
                     success(Answer::DocumentTaken { stored, listed })
                 }),
+            Operation::MakeRefresh { device_id } => self
+                .vault
+                .make_refresh(&device_id)
+                .map_or_else(refuse, |message| {
+                    success(Answer::Refresh { message: Bytes(message) })
+                }),
+            Operation::InstallRefresh { message } => self
+                .vault
+                .install_refresh(&message.0)
+                .map_or_else(refuse, |(installed, listed)| {
+                    success(Answer::Refreshed {
+                        persona: installed.persona.as_uuid().to_string(),
+                        rotation: installed.rotation,
+                        stored: installed.stored,
+                        listed,
+                    })
+                }),
             Operation::PublicKey { source, profile } => self
                 .vault
                 .public_key(source, profile.as_deref())

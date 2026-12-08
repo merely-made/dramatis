@@ -28,7 +28,8 @@ use dramatis::intents::{CreateProfileIntentV1, SwitchProfileIntentV1};
 use castellan_client::custody::{
     CustodyRefusal, DeviceEntry, EpochKeyRequest, KeySource, PairingCall, PairingMade,
     PersonaDocuments, ReleasedDeviceKey,
-    ReleasedEpochKey, ReleasedKey, ResidentStatus, StationGrantRequest, TakenDocument,
+    RefreshInstalled, ReleasedEpochKey, ReleasedKey, ResidentStatus, StationGrantRequest,
+    TakenDocument,
 };
 use castellan_client::custody_payload::{PayloadRequest, PayloadResult};
 use dramatis::view::{IdentitySurfaceSnapshot, VaultLockView};
@@ -225,6 +226,26 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     }
     fn station_grant(&self, wallet_root: &Path, request: &StationGrantRequest, issuer: [u8; 32]) -> Result<personae::carry::DeviceGrantSet, CustodyRefusal>;
     fn revoke_device(&self, wallet_root: &Path, device: uuid::Uuid) -> Result<personae::carry::RemoteAuthRevocationOutcome, CustodyRefusal>;
+    /// The refresh message for a device this machine enrolled, for the open
+    /// persona (persona document D47 to D49). A host that keeps no
+    /// enrolments refuses.
+    ///
+    /// # Errors
+    ///
+    /// Locked, or the custodian's refusal by name.
+    fn make_refresh(&self, device: uuid::Uuid) -> Result<Vec<u8>, CustodyRefusal> {
+        let _ = device;
+        Err(CustodyRefusal::Refused { reason: "this custody host makes no refresh".into() })
+    }
+    /// Install a refresh message made for this machine.
+    ///
+    /// # Errors
+    ///
+    /// Locked, or the custodian's refusal by name.
+    fn install_refresh(&self, message: &[u8]) -> Result<RefreshInstalled, CustodyRefusal> {
+        let _ = message;
+        Err(CustodyRefusal::Refused { reason: "this custody host takes no refresh".into() })
+    }
     /// The wallet's public records: its persona index and device roster. A
     /// custodian discloses them; Djinn never opens a wallet file, which a
     /// custodian keeps beside the seed. Only an in-process host reads

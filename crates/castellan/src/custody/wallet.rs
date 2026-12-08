@@ -22,6 +22,7 @@ mod issue;
 mod masters;
 mod padlock_file;
 mod refresh;
+mod refresh_message;
 mod revoke;
 mod root;
 mod sealer;
@@ -30,6 +31,8 @@ mod wrapping;
 
 #[cfg(test)]
 mod carry_tests;
+#[cfg(test)]
+mod refresh_message_tests;
 #[cfg(test)]
 mod revocation_tests;
 #[cfg(test)]
@@ -61,7 +64,11 @@ pub use bootstrap::{
 };
 pub use devices::{
     ensure_local_device_identity, load_local_device_identity, load_remote_auth_wrapping_key_bridge,
-    save_local_device_identity, save_remote_auth_wrapping_key_bridge,
+    revoked_document_tags, save_local_device_identity, save_remote_auth_wrapping_key_bridge,
+};
+pub use refresh_message::{
+    OpenedRefresh, check_remote_auth_refresh, install_remote_auth_refresh,
+    make_remote_auth_refresh,
 };
 pub use enroll::{
     install_remote_auth_enrollment_bundle, install_remote_auth_enrollment_bundle_with_wrapping_key,
@@ -86,5 +93,6 @@ pub(crate) use refresh::{
     refresh_remote_auth_private_read_grants, upsert_persona_capability_slots,
 };
 pub(crate) use wrapping::{
-    load_remote_auth_wrapping_key, remove_remote_auth_wrapping_key, upsert_remote_auth_wrapping_key,
+    keep_wrapping_key, load_kept_wrapping_key, load_remote_auth_wrapping_key,
+    remove_remote_auth_wrapping_key, upsert_remote_auth_wrapping_key,
 };

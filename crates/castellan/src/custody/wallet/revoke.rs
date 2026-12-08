@@ -147,6 +147,11 @@ pub(crate) fn revoke_persona_grant_access(
         let next_epoch = if should_rotate {
             let next_epoch = KeyEpochId::new();
             wallet.private_epoch_head = next_epoch;
+            // An enrolled machine takes the new head only with a higher
+            // count (persona document D48).
+            wallet.rotation = wallet.rotation.checked_add(1).ok_or_else(|| {
+                io::Error::other(format!("persona {} exhausted its rotations", persona.as_uuid()))
+            })?;
             rotated_personas.push(persona);
             changed = true;
             Some(next_epoch)
@@ -376,6 +381,7 @@ mod tests {
             exposure: DeviceExposure::ExposedEgress,
             carriage: CarriagePolicy::default(),
             grant_ref: None,
+            document_tags: Default::default(),
         });
         crate::custody::wallet::save_device_roster(&root, &roster).unwrap();
 

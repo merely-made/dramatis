@@ -197,6 +197,12 @@ pub fn issue_remote_auth_device_grant_for_pairing<M: PersonaMasters + ?Sized>(
         Some(ticket.ticket_id),
         wrapping_key,
     )?;
+    let named = response.documents.iter();
+    let tags: Vec<_> = named
+        .filter(|document| ticket.personas.contains(&document.persona_id))
+        .map(|document| (document.persona_id, document.tag.clone()))
+        .collect();
+    super::devices::record_document_tags(data_root, response.device_id, &tags)?;
     Ok(grant)
 }
 

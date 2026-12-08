@@ -36,6 +36,7 @@ pub fn upsert_remote_auth_device_record(
         exposure: spec.exposure,
         carriage: CarriagePolicy::default(),
         grant_ref: Some(grant_ref),
+        document_tags: Default::default(),
     });
 }
 
@@ -83,5 +84,6 @@ pub fn upsert_local_remote_auth_record(
         exposure: DeviceExposure::HiddenClient,
         carriage: CarriagePolicy::default(),
         grant_ref: Some(grant_ref),
+        document_tags: Default::default(),
     });
 }

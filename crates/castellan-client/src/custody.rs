@@ -186,6 +186,14 @@ pub enum CustodyCall {
     /// document it holds; the later of the two stands (D36). Public, and
     /// answered while locked.
     TakePersonaDocument { document: String },
+    /// After a rotation, on the machine that enrolled `device_id`: that
+    /// device's refresh message, sealed for it (persona document D47).
+    MakeRefresh { device_id: Uuid },
+    /// On the enrolled machine: install a refresh message made for it.
+    InstallRefresh {
+        #[serde(with = "b64")]
+        message: Vec<u8>,
+    },
 }
 
 impl CustodyCall {
@@ -224,6 +232,8 @@ impl CustodyCall {
             Self::PublishDeviceEntries { .. } => CustodyOperation::PublishDeviceEntries,
             Self::Pairing(step) => step.operation(),
             Self::TakePersonaDocument { .. } => CustodyOperation::TakePersonaDocument,
+            Self::MakeRefresh { .. } => CustodyOperation::MakeRefresh,
+            Self::InstallRefresh { .. } => CustodyOperation::InstallRefresh,
             Self::AsProfile { .. } => unreachable!("unwrapped above"),
         }
     }
@@ -447,6 +457,13 @@ pub enum CustodyAnswer {
     Pairing(PairingMade),
     /// What custody did with a persona document handed to it.
     DocumentTaken(TakenDocument),
+    /// A refresh message for an app to carry; it reads nothing inside.
+    Refresh {
+        #[serde(with = "b64")]
+        message: Vec<u8>,
+    },
+    /// What an installed refresh left.
+    Refreshed(RefreshInstalled),
 }
 
 /// A released device key: a carrier key's public half and seed, or a
@@ -562,7 +579,9 @@ impl From<KeySource> for SaltSource {
 }
 
 mod documents;
-pub use documents::{DeviceEntry, DeviceService, PersonaDocuments, TakenDocument};
+pub use documents::{
+    DeviceEntry, DeviceService, PersonaDocuments, RefreshInstalled, TakenDocument,
+};
 
 mod pairing;
 pub use pairing::{PairingCall, PairingMade};

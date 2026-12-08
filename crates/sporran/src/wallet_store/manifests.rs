@@ -153,6 +153,7 @@ mod tests {
                 exposure: DeviceExposure::ExposedEgress,
                 carriage: CarriagePolicy::default(),
                 grant_ref: Some(CarryRef::of(b"grant")),
+                document_tags: Default::default(),
             }],
             revoked: vec![DeviceId::from_uuid(Uuid::from_u128(0x4444))],
             ..DeviceRoster::new()

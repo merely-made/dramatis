@@ -56,6 +56,21 @@ impl HostCustody {
         }
     }
 
+    /// After a revocation (D50): sign the open persona's document without
+    /// the revoked device, now. What that did, by name; a revocation never
+    /// fails on it, and another persona's document follows at its unlock.
+    pub(super) fn publish_after_revoke(&self) -> &'static str {
+        let outcome = self
+            .with_signer(|signer| publish::at_unlock(&self.wallet, signer, &system_clock))
+            .and_then(|outcome| outcome);
+        match outcome {
+            Ok((Published::Signed, _)) => "signed",
+            Ok((Published::ClockBehind, _)) => "clock-behind",
+            Ok((Published::Unchanged, _)) => "unchanged",
+            Err(refusal) => refusal.0,
+        }
+    }
+
     /// The stored documents of wallet `persona`; absent, the open persona,
     /// or the wallet's only one before the first unlock. Answerable locked.
     ///

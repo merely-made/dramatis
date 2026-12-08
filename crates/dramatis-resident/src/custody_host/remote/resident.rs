@@ -464,21 +464,7 @@ impl ResidentCustody for RemoteHost {
         request: &StationGrantRequest,
         issuer: [u8; 32],
     ) -> Result<personae::carry::DeviceGrantSet, CustodyRefusal> {
-        let wire = serde_json::json!({
-            "device_id": request.device_id,
-            "station_ed25519_public_key": request.station_ed25519_public_key,
-            "label": request.label,
-            "issued_at_ms": request.issued_at_ms,
-            "expires_at_ms": request.expires_at_ms,
-        });
-        let operation = Operation::StationGrant {
-            request: wire,
-            issuer_public_key: Bytes(issuer.to_vec()),
-        };
-        match self.call(operation, PROMPTED)? {
-            Answer::Value { value } => serde_json::from_value(value).map_err(|_| unexpected()),
-            _ => Err(unexpected()),
-        }
+        self.wallet_station_grant(request, issuer)
     }
 
     fn revoke_device(
@@ -486,15 +472,18 @@ impl ResidentCustody for RemoteHost {
         _wallet_root: &Path,
         device: uuid::Uuid,
     ) -> Result<personae::carry::RemoteAuthRevocationOutcome, CustodyRefusal> {
-        match self.call(
-            Operation::RevokeDevice {
-                device_id: device.to_string(),
-            },
-            PROMPTED,
-        )? {
-            Answer::Value { value } => serde_json::from_value(value).map_err(|_| unexpected()),
-            _ => Err(unexpected()),
-        }
+        self.wallet_revoke_device(device)
+    }
+
+    fn make_refresh(&self, device: uuid::Uuid) -> Result<Vec<u8>, CustodyRefusal> {
+        self.wallet_make_refresh(device)
+    }
+
+    fn install_refresh(
+        &self,
+        message: &[u8],
+    ) -> Result<castellan_client::custody::RefreshInstalled, CustodyRefusal> {
+        self.wallet_install_refresh(message)
     }
 
     fn wallet_public(&self, _wallet_root: &Path) -> Result<WalletPublic, CustodyRefusal> {

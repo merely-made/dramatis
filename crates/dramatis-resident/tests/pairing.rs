@@ -7,15 +7,19 @@
 //! Enrolling a second machine through two residents, each to its own served
 //! custodian (persona document plan, E6; D40, D43): the application's
 //! declaration admits each step, each custodian's own prompt names the
-//! code, and the bytes the test carries enrol the second machine.
+//! code, and the bytes the test carries enrol the second machine. Then a
+//! revocation on the first reaches the machine that stays as a refresh the
+//! test carries (D47 to D50).
 
 #![cfg(all(any(unix, windows), feature = "in-process-custody"))]
 
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use castellan::custody::wallet::load_local_device_identity;
 use castellan_client::custody::{
     CustodyAnswer, CustodyCall, CustodyRefusal, PairingCall, PairingMade, PersonaDocuments,
+    RefreshInstalled,
 };
 use djinn_custodian::consent::{Mechanism, message};
 use djinn_custodian::core::Prompt;
@@ -226,4 +230,137 @@ async fn two_residents_carry_an_enrolment_between_their_custodians() {
             .has_profile(&ProfileId("studio".into()))
             .unwrap()
     );
+}
+
+/// Enrol the machine behind `other` from `first`.
+async fn enrol(
+    first: &Arc<Keeper>,
+    issuing: &AppAuthority,
+    other: &Arc<Keeper>,
+    enrolling: &AppAuthority,
+) {
+    let ticket = step(first, issuing, open()).await.message.unwrap();
+    let answer = PairingCall::Answer {
+        ticket,
+        device_label: Some("enrolled machine".into()),
+        exposed: false,
+    };
+    let response = step(other, enrolling, answer).await.message.unwrap();
+    let accepted = step(first, issuing, PairingCall::Accept { response }).await;
+    let reveal = accepted.message.unwrap();
+    step(other, enrolling, PairingCall::Reveal { reveal }).await;
+    let code = accepted.code.expect("a code to compare");
+    let confirm = || PairingCall::Confirm { code: code.clone() };
+    let bundle = step(first, issuing, confirm()).await.message.unwrap();
+    step(other, enrolling, confirm()).await;
+    let install = PairingCall::Install {
+        bundle,
+        profile: ProfileId("studio".into()),
+        display_name: "Studio".into(),
+    };
+    step(other, enrolling, install).await;
+}
+
+/// The persona document a machine holds, and its own tag under it when it
+/// has one.
+async fn held(
+    keeper: &Arc<Keeper>,
+    authority: &AppAuthority,
+    persona: PersonaId,
+) -> (String, Option<String>) {
+    let documents = CustodyCall::Documents {
+        persona: Some(*persona.as_uuid()),
+    };
+    match ask(keeper, authority, documents).await {
+        Ok(CustodyAnswer::Documents(PersonaDocuments {
+            persona: Some(text),
+            tag,
+            ..
+        })) => (text, tag),
+        other => panic!("no documents for the persona: {other:?}"),
+    }
+}
+
+fn lists(text: &str, tag: &str) -> bool {
+    let listed = PersonaDocument::parse_signed(text).unwrap().into_document();
+    listed.device_key(tag).is_some()
+}
+
+fn refused_as(answer: &Result<CustodyAnswer, CustodyRefusal>, code: &str) -> bool {
+    matches!(answer, Err(CustodyRefusal::Refused { reason }) if reason.ends_with(code))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_revocation_reaches_the_machine_that_stays_as_a_carried_refresh() {
+    let roots = [(); 3].map(|()| tempfile::tempdir().unwrap());
+    let (first, _, _first_served) = machine(roots[0].path(), [7; 32]);
+    let (second, _, second_served) = machine(roots[1].path(), [8; 32]);
+    let (third, _, third_served) = machine(roots[2].path(), [9; 32]);
+    let revoking = [
+        CustodyOperation::Documents,
+        CustodyOperation::RevokeDevice,
+        CustodyOperation::MakeRefresh,
+    ];
+    let issuing = authority(&[FIRST, &revoking].concat());
+    let enrolled = authority(&[SECOND, &[CustodyOperation::InstallRefresh]].concat());
+    let persona =
+        PersonaId::for_master(&Ed25519Keypair::from_seed([7; 32]).public_key().to_bytes());
+    enrol(&first, &issuing, &second, &enrolled).await;
+    enrol(&first, &issuing, &third, &enrolled).await;
+    let device = |served: &fixture::Fixture| {
+        let local = load_local_device_identity(&served.wallet).unwrap();
+        *local.unwrap().device_id.as_uuid()
+    };
+    let (stays, gone) = (device(&second_served), device(&third_served));
+    let second_tag = held(&second, &enrolled, persona).await.1.unwrap();
+    let third_tag = held(&third, &enrolled, persona).await.1.unwrap();
+    let (before, _) = held(&first, &issuing, persona).await;
+    assert!(lists(&before, &second_tag) && lists(&before, &third_tag));
+
+    // A call the application did not declare is refused before custody.
+    let make = |device_id| CustodyCall::MakeRefresh { device_id };
+    let undeclared = ask(&second, &enrolled, make(stays)).await;
+    assert!(
+        matches!(undeclared, Err(CustodyRefusal::Undeclared { .. })),
+        "{undeclared:?}"
+    );
+
+    // Revoking the third drops it from the first machine's document.
+    let revoke = CustodyCall::RevokeDevice { device_id: gone };
+    let revoked = ask(&first, &issuing, revoke).await;
+    assert!(
+        matches!(revoked, Ok(CustodyAnswer::Revoked(_))),
+        "{revoked:?}"
+    );
+    let (after, _) = held(&first, &issuing, persona).await;
+    assert!(lists(&after, &second_tag) && !lists(&after, &third_tag));
+    let for_gone = ask(&first, &issuing, make(gone)).await;
+    assert!(refused_as(&for_gone, "device-revoked"), "{for_gone:?}");
+
+    // The first makes the refresh; the test carries it; the second takes
+    // it once, and the third cannot open it.
+    let Ok(CustodyAnswer::Refresh { message }) = ask(&first, &issuing, make(stays)).await else {
+        panic!("no refresh for the machine that stays")
+    };
+    let take = || CustodyCall::InstallRefresh {
+        message: message.clone(),
+    };
+    let elsewhere = ask(&third, &enrolled, take()).await;
+    assert!(
+        refused_as(&elsewhere, "refresh-not-for-this-device"),
+        "{elsewhere:?}"
+    );
+    let Ok(CustodyAnswer::Refreshed(installed)) = ask(&second, &enrolled, take()).await else {
+        panic!("the refresh was not installed")
+    };
+    let expected = RefreshInstalled {
+        persona: *persona.as_uuid(),
+        rotation: 1,
+        stored: true,
+        listed: Some(true),
+    };
+    assert_eq!(installed, expected);
+    assert_eq!(held(&second, &enrolled, persona).await.0, after);
+    let again = ask(&second, &enrolled, take()).await;
+    assert!(refused_as(&again, "refresh-not-newer"), "{again:?}");
 }

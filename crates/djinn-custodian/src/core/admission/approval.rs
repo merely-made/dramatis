@@ -279,6 +279,17 @@ impl Core {
                 |g| matches!(g, Grant::Snapshot),
                 ("take-persona-document", String::new(), String::new(), String::new()),
             ),
+            // A refresh is admitted as a pairing step and a revocation are.
+            Operation::MakeRefresh { device_id } => self.coarse(
+                principal,
+                |g| matches!(g, Grant::Wallet { .. }),
+                ("refresh-make", String::new(), device_id.clone(), String::new()),
+            ),
+            Operation::InstallRefresh { message } => self.coarse(
+                principal,
+                |g| matches!(g, Grant::Wallet { .. }),
+                ("refresh-install", String::new(), String::new(), digest(&message.0)),
+            ),
             Operation::PublicKey { source, profile } => {
                 let profile = profile.clone().unwrap_or_else(|| current.clone());
                 let found = grants().find_map(|(index, grant)| match grant {

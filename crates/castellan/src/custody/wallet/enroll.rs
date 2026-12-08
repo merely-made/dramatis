@@ -77,6 +77,10 @@ pub fn install_remote_auth_pairing_bundle(
         &body.enrollment,
         Some(pairing.wrapping_key()),
     )?;
+    // Kept for the refresh after a rotation (persona document D47).
+    for &persona in body.enrollment.grant.personas.keys() {
+        keep_wrapping_key(data_root, persona, pairing.wrapping_key())?;
+    }
     Ok(body.persona_documents)
 }
 

@@ -38,6 +38,7 @@ use crate::custody_host::VaultOutput;
 use crate::keeper::Keeper;
 mod device;
 mod pairing;
+mod refresh;
 pub(crate) mod payload;
 
 /// Which derived keys djinn releases, by root and salt (D11). Everything
@@ -362,6 +363,9 @@ pub(crate) async fn answer(
         | CustodyCall::Documents { .. }
         | CustodyCall::TakePersonaDocument { .. }
         | CustodyCall::PublishDeviceEntries { .. }) => device::answer(&keeper, &app, call).await,
+        call @ (CustodyCall::MakeRefresh { .. } | CustodyCall::InstallRefresh { .. }) => {
+            refresh::answer(&keeper, &app, call).await
+        },
         CustodyCall::Pairing(step) => pairing::answer(&keeper, &app, step).await,
         CustodyCall::WatchLock { seen } => {
             let mut lock = keeper.lock_state();
@@ -407,6 +411,8 @@ fn call_name(call: &CustodyCall) -> &'static str {
         CustodyCall::PublishDeviceEntries { .. } => "publish_device_entries",
         CustodyCall::Pairing(step) => step.operation().name(),
         CustodyCall::TakePersonaDocument { .. } => "take_persona_document",
+        CustodyCall::MakeRefresh { .. } => "make_refresh",
+        CustodyCall::InstallRefresh { .. } => "install_refresh",
     }
 }
 

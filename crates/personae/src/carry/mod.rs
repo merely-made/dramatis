@@ -301,6 +301,10 @@ pub struct PersonaWalletManifest {
     pub chain_root: PersonaChainRoot,
     /// The current private key epoch.
     pub private_epoch_head: KeyEpochId,
+    /// How many times the epoch has rotated. An enrolled machine takes a
+    /// newer head only with a count above its own (persona document D48).
+    #[serde(default)]
+    pub rotation: u64,
     /// Content ref of the sealed epoch history, when one exists.
     #[serde(default)]
     pub epoch_history_ref: Option<CarryRef>,
@@ -327,6 +331,7 @@ impl PersonaWalletManifest {
             persona_id,
             chain_root,
             private_epoch_head,
+            rotation: 0,
             epoch_history_ref: None,
             private_roots: PrivateRoots::default(),
             public_roots: PublicRoots::default(),
@@ -414,6 +419,10 @@ pub struct DeviceRecord {
     /// Content ref of the device's stored grant, when one exists.
     #[serde(default)]
     pub grant_ref: Option<CarryRef>,
+    /// The device's tag in each persona's document that lists it, so
+    /// revoking the device can unlist it (persona document D50).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub document_tags: BTreeMap<PersonaId, String>,
 }
 
 /// The local host's delegated-device identity bridge.

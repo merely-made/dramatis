@@ -31,6 +31,7 @@ use crate::Refusal;
 mod device;
 mod pairing;
 mod publish;
+mod refresh;
 mod unassociated;
 
 pub use pairing::Step as PairingMade;
@@ -418,7 +419,10 @@ impl HostCustody {
         let root = self.wallet().map_err(|r| r.0.to_string())?;
         let id = uuid::Uuid::parse_str(device_id).map_err(|_| "invalid device id")?;
         let outcome = crate::wallet::revoke_device(root, id, host.as_ref())?;
-        serde_json::to_value(outcome).map_err(|error| error.to_string())
+        let mut value = serde_json::to_value(outcome).map_err(|error| error.to_string())?;
+        // The open persona's document, signed now without the device (D50).
+        value["persona_document"] = self.publish_after_revoke().into();
+        Ok(value)
     }
 
     /// Seal or unseal one retained payload under the open persona's wallet

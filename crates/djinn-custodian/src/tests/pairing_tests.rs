@@ -220,7 +220,7 @@ pub(super) fn held(h: &mut Harness, session: SessionId, persona: &str) -> Held {
     }
 }
 
-fn epoch_key(h: &mut Harness, session: SessionId, persona: &str) -> Vec<u8> {
+pub(super) fn epoch_key(h: &mut Harness, session: SessionId, persona: &str) -> Vec<u8> {
     let keys = vec![EpochKeyRequest {
         context: "mere.test.epoch.v1".into(),
         device_bound: false,

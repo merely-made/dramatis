@@ -133,6 +133,7 @@ pub fn ensure_wallet_state(
                     exposure: DeviceExposure::HiddenClient,
                     carriage: CarriagePolicy::default(),
                     grant_ref: None,
+                    document_tags: Default::default(),
                 }],
                 revoked: Vec::new(),
             };

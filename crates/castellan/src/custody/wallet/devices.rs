@@ -18,7 +18,11 @@ use super::secrets::{
     io_backend_error, looks_like_sealed_record, wallet_local_secret_store, wallet_secret_store,
 };
 use super::{DeviceId, LocalDeviceIdentity, RemoteAuthWrappingKeyBridge};
-use sporran::wallet_store::{local_device_identity_path, remote_auth_wrapping_keys_path};
+use sporran::wallet_store::{
+    DeviceRecord, DeviceRoster, device_roster_ref, load_device_roster, load_identity_wallet,
+    local_device_identity_path, remote_auth_wrapping_keys_path, save_device_roster,
+    save_identity_wallet,
+};
 
 /// Load the local delegated-device identity, or `None` when absent.
 pub fn load_local_device_identity(data_root: &Path) -> io::Result<Option<LocalDeviceIdentity>> {
@@ -105,6 +109,45 @@ pub fn save_remote_auth_wrapping_key_bridge(
             bridge,
         )
         .map_err(io_backend_error)
+}
+
+/// Record a device's tag in each persona's document beside its roster
+/// record, so revoking the device can unlist it (persona document D50).
+pub(crate) fn record_document_tags(
+    data_root: &Path,
+    device_id: DeviceId,
+    tags: &[(personae::PersonaId, String)],
+) -> io::Result<()> {
+    if tags.is_empty() {
+        return Ok(());
+    }
+    let mut roster = load_device_roster(data_root)?.unwrap_or_else(DeviceRoster::new);
+    let record = roster.devices.iter_mut().find(|record| record.device_id == device_id);
+    let record = record.ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("device roster missing {}", device_id.as_uuid()),
+        )
+    })?;
+    record.document_tags.extend(tags.iter().cloned());
+    save_device_roster(data_root, &roster)?;
+    let mut identity_wallet = load_identity_wallet(data_root)?.unwrap_or_default();
+    identity_wallet.device_roster_ref = Some(device_roster_ref(&roster)?);
+    save_identity_wallet(data_root, &identity_wallet)
+}
+
+/// The tags of revoked devices in `persona`'s document: what a document
+/// signed from here on leaves out (persona document D50).
+pub fn revoked_document_tags(
+    data_root: &Path,
+    persona: personae::PersonaId,
+) -> io::Result<Vec<String>> {
+    let Some(roster) = load_device_roster(data_root)? else {
+        return Ok(Vec::new());
+    };
+    let revoked = |record: &&DeviceRecord| roster.revoked.contains(&record.device_id);
+    let tags = roster.devices.iter().filter(revoked);
+    Ok(tags.filter_map(|record| record.document_tags.get(&persona).cloned()).collect())
 }
 
 /// Ensure a stable delegated-device identity exists for this data root.

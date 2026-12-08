@@ -79,6 +79,7 @@ mod errors;
 mod old_grant;
 mod pairing;
 mod records;
+mod refresh;
 mod revocation;
 #[cfg(test)]
 mod test_support;
@@ -171,6 +172,11 @@ pub use old_grant::legacy_grant_hint;
 pub use pairing::{
     ConfirmedPairing, Paired, PairingAnswer, PairingClaims, PairingMessage, PairingOffer,
     decode_remote_auth_pairing_ticket, encode_remote_auth_pairing_ticket,
+};
+pub use refresh::{
+    REMOTE_AUTH_REFRESH_SCHEMA_VERSION, RefreshError, RemoteAuthRefresh, RemoteAuthRefreshBody,
+    decode_remote_auth_refresh, encode_remote_auth_refresh, open_remote_auth_refresh,
+    seal_remote_auth_refresh,
 };
 pub use revocation::{
     device_is_fully_revoked, fold_revocations, load_revocation_ledger, revocation_ledger_path,

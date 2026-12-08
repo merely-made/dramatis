@@ -53,3 +53,14 @@ pub struct TakenDocument {
     pub stored: bool,
     pub listed: Option<bool>,
 }
+
+/// What an installed refresh left (persona document D47 to D49): the
+/// persona, the rotation count now held, and of the persona document it
+/// carried what [`TakenDocument`] says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RefreshInstalled {
+    pub persona: uuid::Uuid,
+    pub rotation: u64,
+    pub stored: bool,
+    pub listed: Option<bool>,
+}

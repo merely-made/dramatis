@@ -271,3 +271,36 @@ fn taking_a_persona_document_round_trips_and_names_its_operation() {
         );
     }
 }
+
+#[test]
+fn the_refresh_calls_round_trip_and_name_their_operations() {
+    let make = CustodyCall::MakeRefresh {
+        device_id: Uuid::from_u128(9),
+    };
+    let install = CustodyCall::InstallRefresh {
+        message: vec![1, 2, 3],
+    };
+    assert_eq!(make.operation(), CustodyOperation::MakeRefresh);
+    assert_eq!(install.operation(), CustodyOperation::InstallRefresh);
+    for call in [make, install] {
+        assert!(!call.answers_as_profile());
+        let text = serde_json::to_string(&call).unwrap();
+        assert_eq!(serde_json::from_str::<CustodyCall>(&text).unwrap(), call);
+    }
+    let made = CustodyAnswer::Refresh {
+        message: vec![4, 5, 6],
+    };
+    let installed = CustodyAnswer::Refreshed(RefreshInstalled {
+        persona: Uuid::from_u128(7),
+        rotation: 2,
+        stored: true,
+        listed: Some(true),
+    });
+    for answer in [made, installed] {
+        let text = serde_json::to_string(&answer).unwrap();
+        assert_eq!(
+            serde_json::from_str::<CustodyAnswer>(&text).unwrap(),
+            answer
+        );
+    }
+}

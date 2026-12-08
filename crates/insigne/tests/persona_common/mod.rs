@@ -71,34 +71,51 @@ pub fn text(object: Map<String, Value>) -> String {
 }
 
 pub fn sign_persona(document: &PersonaDocument) -> String {
-    text(
-        document
-            .sign(Some(CREATED.into()), signer(&master()))
-            .expect("sign"),
-    )
+    sign_persona_at(document, CREATED)
+}
+
+pub fn sign_persona_at(document: &PersonaDocument, created: &str) -> String {
+    text(document.sign(created, signer(&master())).expect("sign"))
 }
 
 pub fn sign_device(document: &DeviceDocument) -> String {
     let key = device_signing_key(document.tag());
-    text(
-        document
-            .sign(Some(CREATED.into()), signer(&key))
-            .expect("sign"),
-    )
+    text(document.sign(CREATED, signer(&key)).expect("sign"))
 }
 
 /// Sign any object as a persona document, under `key`'s `did:key`.
 pub fn sign_object_as(key: &SigningKey, object: Map<String, Value>) -> String {
-    let options = ProofOptions::new(
+    sign_object_as_at(key, object, Some(CREATED))
+}
+
+/// As [`sign_object_as`], with any `created` or none.
+pub fn sign_object_as_at(
+    key: &SigningKey,
+    object: Map<String, Value>,
+    created: Option<&str>,
+) -> String {
+    let mut options = ProofOptions::new(
         did_key::verification_method(key.verifying_key().as_bytes()),
         "assertionMethod",
     );
+    options.created = created.map(Into::into);
     text(sign(object, &options, signer(key)).expect("sign"))
 }
 
 /// Sign any object under verification method `url`, with `key`.
 pub fn sign_object_under(url: &str, key: &SigningKey, object: Map<String, Value>) -> String {
-    let options = ProofOptions::new(url, "assertionMethod");
+    sign_object_under_at(url, key, object, Some(CREATED))
+}
+
+/// As [`sign_object_under`], with any `created` or none.
+pub fn sign_object_under_at(
+    url: &str,
+    key: &SigningKey,
+    object: Map<String, Value>,
+    created: Option<&str>,
+) -> String {
+    let mut options = ProofOptions::new(url, "assertionMethod");
+    options.created = created.map(Into::into);
     let public = key.verifying_key().to_bytes();
     text(sign_with_key(object, &options, &public, signer(key)).expect("sign"))
 }

@@ -29,7 +29,10 @@ use zeroize::Zeroizing;
 use crate::Refusal;
 
 mod device;
+mod publish;
 mod unassociated;
+
+pub use crate::wallet::publish::Documents;
 
 type Host = PersonaeHost<Box<dyn IdentityStorage>>;
 
@@ -160,9 +163,16 @@ impl HostCustody {
         Some(InMemoryProvider::from_seed(seed).master_public_key().to_bytes())
     }
 
-    /// Open with the passphrase: build the host at the first unlock, unlock
-    /// it in place afterwards. Any refusal leaves everything locked.
+    /// Open with the passphrase, then bring the open persona's documents up
+    /// to date (persona document D37). Any refusal leaves everything locked.
     pub fn unlock(&mut self, passphrase: &[u8]) -> Result<(), Refusal> {
+        self.open(passphrase)?;
+        self.publish_at_unlock();
+        Ok(())
+    }
+
+    /// Build the host at the first unlock, unlock it in place afterwards.
+    fn open(&mut self, passphrase: &[u8]) -> Result<(), Refusal> {
         if let Some(host) = &self.host {
             if !host.is_locked() {
                 return Err(Refusal("already-unlocked"));

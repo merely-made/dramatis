@@ -11,6 +11,11 @@
 //! a master holder cannot recompute it. A [`DeviceKeypair`] is a carrier key
 //! a transport binds; a [`DeviceAuthor`] signs log operations and never gives
 //! up its secret.
+//!
+//! Per persona and without a label, the same seed gives the device's
+//! [`device_tag`] (D13, D18), its name in the persona document, and its
+//! [`DeviceDocumentKey`] (D17), which signs the device's own document and
+//! never leaves.
 
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
@@ -21,6 +26,55 @@ use crate::{Ed25519Keypair, Ed25519PublicKey, Ed25519Signature, IdentityError, P
 pub const DEVICE_CARRIER_CONTEXT: &str = "dramatis.device.carrier.v1";
 /// The blake3 context of a device author key.
 pub const DEVICE_AUTHOR_CONTEXT: &str = "dramatis.device.author.v1";
+
+/// The blake3 context of the key that signs a device's document.
+pub const DEVICE_DOCUMENT_CONTEXT: &str = "dramatis.device.document.v1";
+/// The blake3 context of a device's tag.
+pub const DEVICE_TAG_CONTEXT: &str = "dramatis.device.tag.v1";
+
+/// `derive_key(context, device_seed ‖ persona)`.
+fn per_persona(context: &str, device: &LocalDeviceIdentity, persona: PersonaId) -> [u8; 32] {
+    let mut material = Zeroizing::new([0u8; 48]);
+    material[..32].copy_from_slice(&device.device_seed);
+    material[32..].copy_from_slice(persona.as_uuid().as_bytes());
+    blake3::derive_key(context, &*material)
+}
+
+/// This device's tag for `persona`: the first 80 bits of its derivation as
+/// 16 characters of lowercase base32 (RFC 4648, no padding). Public, stable
+/// for the persona, and unlinkable across personas on one machine.
+pub fn device_tag(device: &LocalDeviceIdentity, persona: PersonaId) -> String {
+    let derived = per_persona(DEVICE_TAG_CONTEXT, device, persona);
+    data_encoding::BASE32_NOPAD
+        .encode(&derived[..10])
+        .to_ascii_lowercase()
+}
+
+/// The key that signs this device's document for one persona: it answers
+/// its public key and signs, and offers no way to read its seed.
+pub struct DeviceDocumentKey(Ed25519Keypair);
+
+impl DeviceDocumentKey {
+    /// This device's document key for `persona`.
+    pub fn new(device: &LocalDeviceIdentity, persona: PersonaId) -> Self {
+        let mut seed = per_persona(DEVICE_DOCUMENT_CONTEXT, device, persona);
+        let keypair = Ed25519Keypair::from_seed(seed);
+        seed.zeroize();
+        Self(keypair)
+    }
+
+    /// The public key the persona document lists under the device's tag.
+    pub fn public_key(&self) -> Ed25519PublicKey {
+        self.0.public_key()
+    }
+
+    /// Sign `message`; the key stays here.
+    pub fn sign(&self, message: &[u8]) -> Ed25519Signature {
+        self.0.sign(message)
+    }
+}
+
+impl ZeroizeOnDrop for DeviceDocumentKey {}
 
 /// `derive_key(context, device_seed ‖ persona ‖ u32_le(label.len()) ‖ label)`.
 fn derive(
@@ -176,6 +230,9 @@ mod tests {
         LocalDeviceIdentity::new(DeviceId::new(), [seed; 32], "test".into())
     }
 
+    /// `device_tag` for seed `[7; 32]` and persona `[9; 16]`.
+    const PINNED_TAG: &str = "jo5qj6dxwmp6fckd";
+
     #[test]
     fn the_derivation_is_the_named_blake3_context_over_seed_persona_and_framed_label() {
         let (device, persona) = (device(7), PersonaId::new());
@@ -202,6 +259,75 @@ mod tests {
             carrier.public_key().to_bytes(),
             author.public_key().to_bytes()
         );
+    }
+
+    fn fixed_persona() -> PersonaId {
+        PersonaId::from_uuid(uuid::Uuid::from_bytes([9; 16]))
+    }
+
+    #[test]
+    fn a_tag_is_sixteen_lowercase_base32_characters_of_its_own_derivation() {
+        let (device, persona) = (device(7), fixed_persona());
+        let mut material = [7u8; 32].to_vec();
+        material.extend_from_slice(&[9; 16]);
+        let derived = blake3::derive_key(DEVICE_TAG_CONTEXT, &material);
+        let tag = device_tag(&device, persona);
+        assert_eq!(
+            tag,
+            data_encoding::BASE32_NOPAD
+                .encode(&derived[..10])
+                .to_ascii_lowercase()
+        );
+        assert_eq!(tag.len(), 16);
+        assert!(
+            tag.bytes()
+                .all(|c| c.is_ascii_lowercase() || (b'2'..=b'7').contains(&c))
+        );
+        // The encoding is RFC 4648's: section 10's vector for "fooba".
+        assert_eq!(data_encoding::BASE32_NOPAD.encode(b"fooba"), "MZXW6YTB");
+        // Pinned, so the derivation cannot move unnoticed.
+        assert_eq!(tag, PINNED_TAG);
+    }
+
+    #[test]
+    fn tags_and_document_keys_differ_by_device_and_by_persona() {
+        let (one, other) = (fixed_persona(), PersonaId::new());
+        let tags = [
+            device_tag(&device(1), one),
+            device_tag(&device(2), one),
+            device_tag(&device(1), other),
+        ];
+        assert_ne!(tags[0], tags[1], "two devices of one persona");
+        assert_ne!(tags[0], tags[2], "two personas on one device");
+        let key = |seed, persona| {
+            DeviceDocumentKey::new(&device(seed), persona)
+                .public_key()
+                .to_bytes()
+        };
+        assert_ne!(key(1, one), key(2, one));
+        assert_ne!(key(1, one), key(1, other));
+        assert_eq!(key(1, one), key(1, one));
+    }
+
+    #[test]
+    fn the_document_key_is_its_own_context_and_signs() {
+        let (device, persona) = (device(7), fixed_persona());
+        let mut material = [7u8; 32].to_vec();
+        material.extend_from_slice(&[9; 16]);
+        let expected =
+            Ed25519Keypair::from_seed(blake3::derive_key(DEVICE_DOCUMENT_CONTEXT, &material));
+        let key = DeviceDocumentKey::new(&device, persona);
+        assert_eq!(
+            key.public_key().to_bytes(),
+            expected.public_key().to_bytes()
+        );
+        let signature = key.sign(b"a device document's hash data");
+        assert!(
+            key.public_key()
+                .verify(b"a device document's hash data", &signature)
+        );
+        let carrier = DeviceKeypair::carrier(&device, persona, b"mesh").unwrap();
+        assert_ne!(key.public_key().to_bytes(), carrier.public_key().to_bytes());
     }
 
     #[test]

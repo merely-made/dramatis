@@ -169,6 +169,10 @@ impl Core {
                 .map_or_else(refuse, |(personas, roster)| {
                     success(Answer::WalletPublic { personas, roster })
                 }),
+            Operation::Documents { persona } => self
+                .vault
+                .documents(persona.as_deref())
+                .map_or_else(refuse, |held| success(device::documents_answer(held))),
             Operation::PublicKey { source, profile } => self
                 .vault
                 .public_key(source, profile.as_deref())
@@ -254,7 +258,8 @@ impl Core {
                 }),
             operation @ (Operation::DeviceCarrierKey { .. }
             | Operation::DeviceAuthorKey { .. }
-            | Operation::DeviceAuthorSign { .. }) => self.perform_device(operation),
+            | Operation::DeviceAuthorSign { .. }
+            | Operation::PublishDeviceEntries { .. }) => self.perform_device(operation),
             Operation::Status {}
             | Operation::Lock {}
             | Operation::Unlock { .. }

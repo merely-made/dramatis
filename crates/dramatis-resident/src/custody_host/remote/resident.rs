@@ -418,6 +418,24 @@ impl ResidentCustody for RemoteHost {
         self.wallet_device_sign(persona, device_label, label, message)
     }
 
+    fn documents(
+        &self,
+        _wallet_root: &Path,
+        persona: Option<PersonaId>,
+    ) -> Result<castellan_client::custody::PersonaDocuments, CustodyRefusal> {
+        self.wallet_documents(persona)
+    }
+
+    fn publish_device_entries(
+        &self,
+        _wallet_root: &Path,
+        persona: PersonaId,
+        device_label: Option<&str>,
+        entries: &[castellan_client::custody::DeviceEntry],
+    ) -> Result<castellan_client::custody::PersonaDocuments, CustodyRefusal> {
+        self.wallet_publish_entries(persona, device_label, entries)
+    }
+
     fn station_grant(
         &self,
         _wallet_root: &Path,

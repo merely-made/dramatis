@@ -24,10 +24,13 @@
 //!
 //! On the envelope sit two controlled identifier documents: the
 //! [`persona::PersonaDocument`], the master's list of its devices' signing
-//! keys, and the [`device::DeviceDocument`], one device's own keys and
-//! services, signed by the key the persona document lists for it.
+//! keys and its purpose keys, and the [`device::DeviceDocument`], one
+//! device's own keys and services, signed by the key the persona document
+//! lists for it. Each is read as a [`Dated`] document: its proof must say
+//! when it was made, and the later one stands (persona document D36).
 
 mod controlled;
+mod dated;
 mod datetime;
 pub mod device;
 pub mod did_key;
@@ -40,6 +43,7 @@ mod suite;
 mod verify;
 
 pub use controlled::{CONTEXT, PROOF_PURPOSE, uuid_urn};
+pub use dated::{Dated, is_utc_seconds};
 pub use datetime::is_date_time_stamp;
 pub use error::{DocumentError, SignError};
 pub use names::Role;

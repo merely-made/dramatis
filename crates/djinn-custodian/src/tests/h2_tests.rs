@@ -23,7 +23,7 @@ use super::{DJINN_UID, Harness, PASSPHRASE, code, djinn, prompt_in};
 use crate::core::Decider;
 use crate::policy::Config;
 
-const WORK: [u8; 32] = [0x31; 32];
+pub(super) const WORK: [u8; 32] = [0x31; 32];
 const HOME: [u8; 32] = [0x32; 32];
 
 /// A passphrase vault with `work` and `home`, and a data root beside it.
@@ -66,7 +66,7 @@ pub(super) fn base(extra: Value) -> Value {
     Value::Array(grants)
 }
 
-fn direct(dir: &Path, profile: &str) -> castellan::custody::IdentityVault<Box<dyn IdentityStorage>> {
+pub(super) fn direct(dir: &Path, profile: &str) -> castellan::custody::IdentityVault<Box<dyn IdentityStorage>> {
     let opened = bootstrap::open_storage(&dir.join("vault"), Unlock::passphrase(PASSPHRASE)).unwrap();
     castellan::custody::IdentityVault::open(opened.storage, &ProfileId(profile.into())).unwrap()
 }

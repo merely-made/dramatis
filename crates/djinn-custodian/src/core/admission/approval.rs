@@ -218,7 +218,8 @@ impl Core {
             },
             Operation::DeviceCarrierKey { .. }
             | Operation::DeviceAuthorKey { .. }
-            | Operation::DeviceAuthorSign { .. } => self.authorize_device(principal, operation),
+            | Operation::DeviceAuthorSign { .. }
+            | Operation::PublishDeviceEntries { .. } => self.authorize_device(principal, operation),
             Operation::Unassociated { action } => {
                 let (name, key, bytes): (&'static str, String, &[u8]) = match action {
                     UnassociatedAction::Create {} => ("unassociated-create", String::new(), &[]),
@@ -263,6 +264,12 @@ impl Core {
                 principal,
                 |g| matches!(g, Grant::Snapshot),
                 ("wallet-public", String::new(), String::new(), String::new()),
+            ),
+            // Signed public documents: the same class again.
+            Operation::Documents { persona } => self.coarse(
+                principal,
+                |g| matches!(g, Grant::Snapshot),
+                ("documents", persona.clone().unwrap_or_default(), String::new(), String::new()),
             ),
             Operation::PublicKey { source, profile } => {
                 let profile = profile.clone().unwrap_or_else(|| current.clone());

@@ -159,6 +159,45 @@ pub enum Operation {
         label: Bytes,
         message: Bytes,
     },
+    /// The signed documents custody holds for wallet `persona` (absent: the
+    /// open persona, or the wallet's only one): its persona document and
+    /// every device document, each the JSON text that was signed; answered
+    /// as [`Answer::Documents`]. Public, and answerable while locked.
+    Documents { persona: Option<String> },
+    /// Set this machine's entries in its device document for `persona`
+    /// (persona document D34): for each label named, custody derives the
+    /// author and carrier keys asked for and takes the services as given,
+    /// replacing what that label held; a label named with nothing is
+    /// removed, and labels not named are untouched. Custody signs and stores
+    /// the document; answered as [`Answer::Documents`].
+    PublishDeviceEntries {
+        persona: String,
+        device_label: Option<String>,
+        entries: Vec<DeviceEntry>,
+    },
+}
+
+/// What one label lists in a device's document. `label` is a plain name
+/// (lowercase letters, digits and `-`); its bytes are the device-key label.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceEntry {
+    pub label: String,
+    /// List the author key (`assertionMethod`).
+    pub author: bool,
+    /// List the carrier key (`authentication`).
+    pub carrier: bool,
+    pub services: Vec<DeviceService>,
+}
+
+/// One address under a label: the carrier's plain name, the service `type`
+/// and the `serviceEndpoint`, the last two the caller's text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceService {
+    pub carrier: String,
+    pub kind: String,
+    pub endpoint: String,
 }
 
 /// Which root a derivation, attestation or signature comes from.
@@ -381,6 +420,15 @@ pub enum Answer {
     /// An OpenSSH user certificate, in text form.
     SshCertificate {
         certificate: String,
+    },
+    /// A persona's signed documents as custody holds them: the persona
+    /// document, every device document, and this machine's own tag when
+    /// custody is unlocked. Each text carries its own proof; the reader
+    /// checks it.
+    Documents {
+        persona: Option<String>,
+        devices: Vec<String>,
+        tag: Option<String>,
     },
     Payload {
         bytes: Bytes,

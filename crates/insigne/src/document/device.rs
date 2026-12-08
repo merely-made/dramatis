@@ -24,10 +24,11 @@ use super::controlled::{
     KeyKind, PROOF_PURPOSE, check_context, fragment_of, from_multikey, head, insert_list, method,
     objects, only, read_method, read_references, references, string, uuid_urn,
 };
+use super::dated::{created_of, is_utc_seconds};
 use super::names::{Role, check_carrier_name, check_label, fragment, split_fragment};
 use super::persona::PersonaDocument;
 use super::{
-    CheckedDocument, DocumentError, Expectations, PersonaError, ProofOptions, SignError,
+    CheckedDocument, Dated, DocumentError, Expectations, PersonaError, ProofOptions, SignError,
     SignedDocument, sign_with_key,
 };
 
@@ -234,19 +235,23 @@ impl DeviceDocument {
 
     /// Sign with the device's own key through `signer`, which receives the
     /// hash data and returns the Ed25519 signature; it is checked under
-    /// [`DeviceDocument::signing_key`]. `created` is an optional XML Schema
-    /// `dateTimeStamp`.
+    /// [`DeviceDocument::signing_key`]. `created` is when, UTC to the whole
+    /// second ([`is_utc_seconds`]).
     ///
     /// # Errors
     ///
-    /// As [`sign_with_key`].
+    /// [`DocumentError::InvalidCreated`] for any other form of `created`,
+    /// then as [`sign_with_key`].
     pub fn sign<E>(
         &self,
-        created: Option<String>,
+        created: &str,
         signer: impl FnOnce(&[u8; 64]) -> Result<[u8; 64], E>,
     ) -> Result<Map<String, Value>, SignError<E>> {
+        if !is_utc_seconds(created) {
+            return Err(DocumentError::InvalidCreated.into());
+        }
         let mut options = ProofOptions::new(self.method_url(), PROOF_PURPOSE);
-        options.created = created;
+        options.created = Some(created.into());
         sign_with_key(self.to_object(), &options, &self.signing_key, signer)
     }
 
@@ -258,7 +263,10 @@ impl DeviceDocument {
     /// [`PersonaError::UnlistedSigner`] if the proof names no device
     /// `persona` lists, [`PersonaError::Proof`] for any other refusal of the
     /// envelope, then the errors of [`DeviceDocument::from_checked`].
-    pub fn parse_signed(persona: &PersonaDocument, text: &str) -> Result<Self, PersonaError> {
+    pub fn parse_signed(
+        persona: &PersonaDocument,
+        text: &str,
+    ) -> Result<Dated<Self>, PersonaError> {
         let signed = SignedDocument::parse(text)?;
         let mut asked = String::new();
         let checked = signed
@@ -272,16 +280,17 @@ impl DeviceDocument {
                 },
                 other => PersonaError::Proof(other),
             })?;
-        Self::from_checked(persona, &checked)
+        let document = Self::from_checked(persona, &checked)?;
+        Ok(Dated::new(document, created_of(&checked)?))
     }
 
     /// Read a document whose proof has checked, against `persona`.
     ///
     /// # Errors
     ///
-    /// The first refusal, in this order: purpose, signer, signer's key,
-    /// members, `@context`, `controller`, `id`, verification methods,
-    /// services, relationships, then the builder's own refusals.
+    /// The first refusal, in this order: purpose, `created`, signer,
+    /// signer's key, members, `@context`, `controller`, `id`, verification
+    /// methods, services, relationships, then the builder's own refusals.
     pub fn from_checked(
         persona: &PersonaDocument,
         checked: &CheckedDocument,
@@ -289,6 +298,7 @@ impl DeviceDocument {
         if checked.proof_purpose() != PROOF_PURPOSE {
             return Err(PersonaError::WrongPurpose);
         }
+        created_of(checked)?;
         let url = checked.verification_method();
         let tag = persona
             .tag_of(url)

@@ -45,6 +45,7 @@
 //! (`pandect::wallet_store::*`) spelled the same.
 
 mod devices;
+mod documents;
 mod io;
 mod manifests;
 mod paths;
@@ -111,6 +112,10 @@ pub use personae::carry::{
 };
 
 pub use devices::{load_device_grant, save_device_grant};
+pub use documents::{
+    PERSONA_DOCUMENT_FILENAME, PERSONA_DOCUMENTS_DIR, device_document_path,
+    list_device_documents, load_document, persona_document_path, save_document,
+};
 pub use io::{load_json_optional, save_bytes_atomic, save_json_atomic};
 pub use manifests::{
     check_persona_wallet, device_roster_ref, load_device_roster, load_identity_wallet,

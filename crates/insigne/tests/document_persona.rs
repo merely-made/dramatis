@@ -12,14 +12,15 @@
 mod persona_common;
 
 use insigne::document::persona::PersonaDocument;
-use insigne::document::{PersonaError, did_key, uuid_urn};
+use insigne::document::{Dated, DocumentError, PersonaError, SignError, did_key, uuid_urn};
 use persona_common::{
-    TAG_A, TAG_B, array, edited, key, master, persona, public, sign_object_as, sign_persona,
+    CREATED, TAG_A, TAG_B, array, edited, key, master, persona, public, sign_object_as,
+    sign_object_as_at, sign_persona, sign_persona_at,
 };
 use serde_json::{Map, Value, json};
 
 fn read(text: &str) -> Result<PersonaDocument, PersonaError> {
-    PersonaDocument::parse_signed(text)
+    PersonaDocument::parse_signed(text).map(Dated::into_document)
 }
 
 /// The untouched object, edited, signed by the master.
@@ -109,9 +110,20 @@ fn a_tag_outside_its_grammar_is_refused() {
         array(object, "verificationMethod")[0]["id"] = bad.clone().into();
         array(object, "assertionMethod")[0] = bad.into();
     });
+    // Read, a fragment that is no tag is a purpose key (D35), never a
+    // device: nothing it signs is taken for a device's document.
+    let back = read(&text).expect("reads as a purpose key");
+    assert_eq!(back.device_key("aaaaaaaaaaaaaaa1"), None);
+    assert_eq!(back.purpose_key("aaaaaaaaaaaaaaa1"), Some(&public(2)));
+    assert_eq!(back.resolve(&format!("{id}#aaaaaaaaaaaaaaa1")), None);
+    let text = signed_edit(|object| {
+        let bad = format!("{id}#AAAAAAAAAAAAAAAA");
+        array(object, "verificationMethod")[0]["id"] = bad.clone().into();
+        array(object, "assertionMethod")[0] = bad.into();
+    });
     assert_eq!(
         read(&text),
-        Err(PersonaError::BadTag("aaaaaaaaaaaaaaa1".into()))
+        Err(PersonaError::BadPurposeName("AAAAAAAAAAAAAAAA".into()))
     );
 }
 
@@ -220,4 +232,109 @@ fn every_device_is_named_once_under_assertion_method() {
         array(object, "assertionMethod").push(dangling.clone().into());
     });
     assert_eq!(read(&text), Err(PersonaError::DanglingReference(dangling)));
+}
+
+fn with_purposes() -> PersonaDocument {
+    persona()
+        .with_purpose_key("carriage-lease", public(30))
+        .and_then(|document| document.with_purpose_key("ssh-ca", public(31)))
+        .expect("purpose keys")
+}
+
+#[test]
+fn purpose_keys_round_trip_beside_the_devices() {
+    let document = with_purposes();
+    let text = sign_persona(&document);
+    let back = read(&text).expect("reads");
+    assert_eq!(back, document);
+    assert_eq!(back.devices().len(), 2);
+    assert_eq!(back.purpose_keys().len(), 2);
+    assert_eq!(back.purpose_key("ssh-ca"), Some(&public(31)));
+    assert_eq!(back.purpose_key("carriage-lease"), Some(&public(30)));
+    let object: Value = serde_json::from_str(&text).unwrap();
+    let id = document.id();
+    assert_eq!(
+        object["assertionMethod"],
+        json!([
+            format!("{id}#{TAG_A}"),
+            format!("{id}#{TAG_B}"),
+            format!("{id}#carriage-lease"),
+            format!("{id}#ssh-ca"),
+        ])
+    );
+    assert_eq!(object["verificationMethod"][3]["controller"], json!(id));
+    // A purpose key is never offered to a device document's check.
+    assert_eq!(back.resolve(&back.method_url("ssh-ca")), None);
+    assert_eq!(back.resolve(&back.method_url(TAG_A)), Some(public(2)));
+}
+
+#[test]
+fn a_purpose_name_of_a_tags_form_and_a_key_listed_twice_are_refused() {
+    let tag_like = "cccccccccccccccc";
+    assert_eq!(
+        persona().with_purpose_key(tag_like, public(30)),
+        Err(PersonaError::BadPurposeName(tag_like.into()))
+    );
+    assert_eq!(
+        with_purposes().with_purpose_key("ssh-ca", public(32)),
+        Err(PersonaError::DuplicatePurpose("ssh-ca".into()))
+    );
+    // A device's key, another purpose's key, and a device after the purpose.
+    for built in [
+        persona().with_purpose_key("ssh-ca", public(2)),
+        with_purposes().with_purpose_key("other", public(31)),
+        with_purposes().with_device(tag_like, public(30)),
+    ] {
+        assert_eq!(built, Err(PersonaError::KeyListedTwice));
+    }
+    let text = sign_object_as(
+        &master(),
+        edited(with_purposes().to_object(), |object| {
+            let methods = array(object, "verificationMethod");
+            methods[3]["publicKeyMultibase"] = methods[0]["publicKeyMultibase"].clone();
+        }),
+    );
+    assert_eq!(read(&text), Err(PersonaError::KeyListedTwice));
+}
+
+#[test]
+fn created_is_required_in_utc_whole_seconds() {
+    let sign =
+        |created: &str| persona().sign(created, |_| Ok::<_, std::convert::Infallible>([0; 64]));
+    for bad in ["2026-12-04T01:00:00+01:00", "2026-12-04T00:00:00.5Z", ""] {
+        assert!(matches!(
+            sign(bad),
+            Err(SignError::Document(DocumentError::InvalidCreated))
+        ));
+    }
+    let object = || persona().to_object();
+    assert_eq!(
+        read(&sign_object_as_at(&master(), object(), None)),
+        Err(PersonaError::MissingCreated)
+    );
+    let offset = "2026-12-04T01:00:00+01:00";
+    assert_eq!(
+        read(&sign_object_as_at(&master(), object(), Some(offset))),
+        Err(PersonaError::CreatedNotUtcSeconds(offset.into()))
+    );
+    // Control: the same hand path with the one form reads.
+    assert!(read(&sign_object_as_at(&master(), object(), Some(CREATED))).is_ok());
+}
+
+#[test]
+fn the_later_document_replaces_the_earlier() {
+    let parse = |document: &PersonaDocument, created: &str| {
+        PersonaDocument::parse_signed(&sign_persona_at(document, created)).expect("reads")
+    };
+    let first = parse(&persona(), "2026-12-04T00:00:00Z");
+    let second = parse(&with_purposes(), "2026-12-04T00:00:01Z");
+    assert_eq!(first.created(), "2026-12-04T00:00:00Z");
+    assert_eq!(second.replaces(&first), Ok(true));
+    assert_eq!(first.replaces(&second), Ok(false));
+    assert_eq!(first.replaces(&first.clone()), Ok(false));
+    let tie = parse(&with_purposes(), "2026-12-04T00:00:00Z");
+    assert_eq!(
+        tie.replaces(&first),
+        Err(PersonaError::SameTimeDifferentContent)
+    );
 }

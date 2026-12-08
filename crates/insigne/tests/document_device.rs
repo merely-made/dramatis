@@ -14,15 +14,15 @@ mod persona_common;
 
 use insigne::document::device::{DeviceDocument, Service};
 use insigne::document::persona::PersonaDocument;
-use insigne::document::{DocumentError, PersonaError, Role, did_key, uuid_urn};
+use insigne::document::{Dated, DocumentError, PersonaError, Role, did_key, uuid_urn};
 use persona_common::{
     TAG_A, TAG_B, array, device, device_signing_key, edited, key, persona, public, sign_device,
-    sign_object_as, sign_object_under,
+    sign_object_as, sign_object_under, sign_object_under_at,
 };
 use serde_json::{Map, Value, json};
 
 fn read(text: &str) -> Result<DeviceDocument, PersonaError> {
-    DeviceDocument::parse_signed(&persona(), text)
+    DeviceDocument::parse_signed(&persona(), text).map(Dated::into_document)
 }
 
 /// Device A's object, edited, signed by device A under its own method.
@@ -43,11 +43,14 @@ fn a_id() -> String {
 #[test]
 fn each_device_round_trips_through_the_verified_persona_document() {
     let verified = PersonaDocument::parse_signed(&persona_common::sign_persona(&persona()))
-        .expect("persona document");
+        .expect("persona document")
+        .into_document();
     for tag in [TAG_A, TAG_B] {
         let document = device(&verified, tag);
         let text = sign_device(&document);
         let back = DeviceDocument::parse_signed(&verified, &text).expect("reads");
+        assert_eq!(back.created(), persona_common::CREATED);
+        let back = back.into_document();
         assert_eq!(back, document);
         assert_eq!(back.keys(Role::Author).len(), 1);
         assert_eq!(back.keys(Role::Carrier).len(), 1);
@@ -319,4 +322,50 @@ fn an_agreement_key_must_be_x25519() {
             "{id}#{TAG_A}.agree.mesh"
         )))
     );
+}
+
+#[test]
+fn a_device_document_signed_under_a_purpose_key_is_refused() {
+    let listed = persona()
+        .with_purpose_key("ssh-ca", public(31))
+        .expect("purpose key");
+    let document = device(&listed, TAG_A);
+    let url = listed.method_url("ssh-ca");
+    let text = sign_object_under(&url, &key(31), document.to_object());
+    assert_eq!(
+        DeviceDocument::parse_signed(&listed, &text),
+        Err(PersonaError::UnlistedSigner(url))
+    );
+    // Control: the same object under the device's own key reads.
+    let own = sign_object_under(
+        &document.method_url(),
+        &device_signing_key(TAG_A),
+        document.to_object(),
+    );
+    assert!(DeviceDocument::parse_signed(&listed, &own).is_ok());
+}
+
+#[test]
+fn a_device_document_must_say_when_it_was_made() {
+    let document = device(&persona(), TAG_A);
+    let sign = |created: Option<&str>| {
+        sign_object_under_at(
+            &document.method_url(),
+            &device_signing_key(TAG_A),
+            document.to_object(),
+            created,
+        )
+    };
+    assert_eq!(read(&sign(None)), Err(PersonaError::MissingCreated));
+    let offset = "2026-12-04T01:00:00+01:00";
+    assert_eq!(
+        read(&sign(Some(offset))),
+        Err(PersonaError::CreatedNotUtcSeconds(offset.into()))
+    );
+    assert!(matches!(
+        document.sign(offset, |_| Ok::<_, std::convert::Infallible>([0; 64])),
+        Err(insigne::document::SignError::Document(
+            DocumentError::InvalidCreated
+        ))
+    ));
 }

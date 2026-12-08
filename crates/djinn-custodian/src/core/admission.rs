@@ -90,7 +90,9 @@ impl Core {
                 if self.vault.is_locked()
                     && !matches!(
                         operation,
-                        Operation::Snapshot {} | Operation::WalletPublic {}
+                        Operation::Snapshot {}
+                            | Operation::WalletPublic {}
+                            | Operation::Documents { .. }
                     )
                 {
                     return Some(Outcome::refused("locked"));

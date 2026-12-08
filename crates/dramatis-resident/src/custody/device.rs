@@ -4,19 +4,23 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! This device's keys for an application (persona document D3, D4, D6).
-//! The declaration and grant admitted the label; the custodian checks its
-//! own device grant. The carrier key crosses; an author key never does.
+//! This device's keys for an application (persona document D3, D4, D6),
+//! and its entries in the device's signed document (D34). The declaration
+//! and grant admitted each label; the custodian checks its own device
+//! grant. The carrier key crosses; an author key never does. The signed
+//! documents are public and are read while locked.
 
 use super::*;
 
-/// Answer one device-key call. `call` is one of the three device calls.
+/// Answer one device call: a device key, or the persona's documents.
 pub(super) async fn answer(
     keeper: &Keeper,
     app: &AppId,
     call: CustodyCall,
 ) -> Result<CustodyAnswer, CustodyRefusal> {
-    unlocked(keeper)?;
+    if !matches!(call, CustodyCall::Documents { .. }) {
+        unlocked(keeper)?;
+    }
     let root = keeper
         .wallet_root()
         .unwrap_or_default();
@@ -53,11 +57,26 @@ pub(super) async fn answer(
                 public_key,
                 signature,
             }),
+        CustodyCall::Documents { persona } => host
+            .documents(&root, persona.map(persona_of))
+            .map(CustodyAnswer::Documents),
+        CustodyCall::PublishDeviceEntries {
+            persona,
+            device_label,
+            entries,
+        } => host
+            .publish_device_entries(
+                &root,
+                persona_of(persona),
+                device_label.as_deref(),
+                &entries,
+            )
+            .map(CustodyAnswer::Documents),
         _ => Err(CustodyRefusal::NotReleasable),
     })
     .await
     .map_err(failed)??;
-    tracing::info!(app = %app, "answered a device key call");
+    tracing::info!(app = %app, "answered a device call");
     Ok(answer)
 }
 

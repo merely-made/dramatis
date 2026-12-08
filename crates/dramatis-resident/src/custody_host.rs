@@ -26,8 +26,8 @@ use std::sync::Arc;
 use dramatis::authentication::PassphraseChangeFailureV1;
 use dramatis::intents::{CreateProfileIntentV1, SwitchProfileIntentV1};
 use castellan_client::custody::{
-    CustodyRefusal, EpochKeyRequest, KeySource, ReleasedDeviceKey, ReleasedEpochKey, ReleasedKey,
-    ResidentStatus, StationGrantRequest,
+    CustodyRefusal, DeviceEntry, EpochKeyRequest, KeySource, PersonaDocuments, ReleasedDeviceKey,
+    ReleasedEpochKey, ReleasedKey, ResidentStatus, StationGrantRequest,
 };
 use castellan_client::custody_payload::{PayloadRequest, PayloadResult};
 use dramatis::view::{IdentitySurfaceSnapshot, VaultLockView};
@@ -182,6 +182,20 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     ///
     /// Locked, not releasable, or the custodian's other refusals.
     fn device_author_sign(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8], message: &[u8]) -> Result<([u8; 32], Vec<u8>), CustodyRefusal>;
+    /// A persona's signed documents as custody holds them (persona document
+    /// plan, phase Pub); absent, the persona in use. Answered while locked.
+    ///
+    /// # Errors
+    ///
+    /// The custodian's refusals.
+    fn documents(&self, wallet_root: &Path, persona: Option<PersonaId>) -> Result<PersonaDocuments, CustodyRefusal>;
+    /// Set this machine's entries in its device document for `persona`
+    /// (D34); the documents as they then stand.
+    ///
+    /// # Errors
+    ///
+    /// Locked, not releasable, or the custodian's other refusals.
+    fn publish_device_entries(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, entries: &[DeviceEntry]) -> Result<PersonaDocuments, CustodyRefusal>;
     fn station_grant(&self, wallet_root: &Path, request: &StationGrantRequest, issuer: [u8; 32]) -> Result<personae::carry::DeviceGrantSet, CustodyRefusal>;
     fn revoke_device(&self, wallet_root: &Path, device: uuid::Uuid) -> Result<personae::carry::RemoteAuthRevocationOutcome, CustodyRefusal>;
     /// The wallet's public records: its persona index and device roster. A
@@ -242,6 +256,24 @@ pub async fn resolve_persona(index: Arc<dyn PersonaIndex>, explicit: Option<Pers
 }
 
 /// Map a custodian or local refusal code onto the custody route's refusal.
+/// An application's entries as the custodian's wire carries them.
+pub(crate) fn wire_entries(entries: &[DeviceEntry]) -> Vec<custody_wire::DeviceEntry> {
+    let service = |service: &castellan_client::custody::DeviceService| custody_wire::DeviceService {
+        carrier: service.carrier.clone(),
+        kind: service.kind.clone(),
+        endpoint: service.endpoint.clone(),
+    };
+    entries
+        .iter()
+        .map(|entry| custody_wire::DeviceEntry {
+            label: entry.label.clone(),
+            author: entry.author,
+            carrier: entry.carrier,
+            services: entry.services.iter().map(service).collect(),
+        })
+        .collect()
+}
+
 pub(crate) fn refusal(code: &str) -> CustodyRefusal {
     match code {
         "locked" => CustodyRefusal::Locked,

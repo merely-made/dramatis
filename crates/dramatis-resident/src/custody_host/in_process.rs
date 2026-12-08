@@ -19,7 +19,9 @@ use custody_wire::contract::PayloadOperation;
 use custody_wire::secret::Bytes;
 use dramatis::authentication::PassphraseChangeFailureV1;
 use dramatis::intents::{CreateProfileIntentV1, SwitchProfileIntentV1};
-use castellan_client::custody::{CustodyRefusal, EpochKeyRequest, KeySource, ReleasedDeviceKey, ReleasedEpochKey, ReleasedKey, StationGrantRequest};
+use castellan_client::custody::{CustodyRefusal, DeviceEntry, EpochKeyRequest, KeySource, PersonaDocuments, ReleasedDeviceKey, ReleasedEpochKey, ReleasedKey, StationGrantRequest};
+use djinn_custodian::wallet::documents::system_clock;
+use djinn_custodian::wallet::publish;
 use castellan_client::custody_payload::{PayloadBytes, PayloadOperation as AppPayload, PayloadRequest, PayloadResult};
 use dramatis::view::{IdentitySurfaceSnapshot, VaultLockView};
 use personae::{IdentityError, IdentityProvider, InMemoryProvider, PersonaId, ProfileId, RetainedKeys};
@@ -94,6 +96,14 @@ impl<S: IdentityStorage + 'static> IdentityProvider for Borrowed<'_, S> {
 
 fn wallet_refusal(code: djinn_custodian::Refusal) -> CustodyRefusal {
     refusal(code.0)
+}
+
+fn documents(held: publish::Documents) -> PersonaDocuments {
+    PersonaDocuments {
+        persona: held.persona,
+        devices: held.devices,
+        tag: held.tag,
+    }
 }
 
 impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
@@ -241,6 +251,26 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
         }
         let author = djinn_custodian::wallet::device_author(wallet_root, persona, device_label, label).map_err(wallet_refusal)?;
         Ok((author.public_key().to_bytes(), author.sign(message).to_bytes().to_vec()))
+    }
+
+    fn documents(&self, wallet_root: &Path, persona: Option<PersonaId>) -> Result<PersonaDocuments, CustodyRefusal> {
+        let master = IdentityProvider::master_public_key(self).to_bytes();
+        let persona = persona.unwrap_or_else(|| PersonaId::for_master(&master));
+        publish::read(wallet_root, persona, !PersonaeHost::is_locked(self)).map(documents).map_err(wallet_refusal)
+    }
+
+    fn publish_device_entries(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, entries: &[DeviceEntry]) -> Result<PersonaDocuments, CustodyRefusal> {
+        if PersonaeHost::is_locked(self) {
+            return Err(CustodyRefusal::Locked);
+        }
+        let refused = |_| djinn_custodian::Refusal("identity-refused");
+        let master = publish::Master {
+            public_key: IdentityProvider::master_public_key(self).to_bytes(),
+            derived: &|salt| IdentityProvider::derive_keypair(self, salt).map(|key| key.public_key().to_bytes()).map_err(refused),
+            sign: &|hash| self.sign_with_master(hash).map(|signed| signed.1).map_err(refused),
+        };
+        let entries = super::wire_entries(entries);
+        publish::entries(wallet_root, &master, persona, device_label, &entries, &system_clock).map(documents).map_err(wallet_refusal)
     }
 
     fn epoch_keys(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, requests: &[EpochKeyRequest]) -> Result<Vec<ReleasedEpochKey>, CustodyRefusal> {

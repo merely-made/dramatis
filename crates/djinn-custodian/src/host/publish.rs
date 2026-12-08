@@ -1,0 +1,95 @@
+// Copyright 2026 Mark Alan Boykin
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+// SPDX-License-Identifier: MPL-2.0
+
+//! The open persona's documents in custody (persona document plan, phase
+//! Pub): the host lends its master to `wallet::publish` and never returns
+//! it. Unlock brings both documents up to date unprompted (D37).
+
+use custody_wire::contract::DeviceEntry;
+use personae::{IdentityProvider as _, PersonaId};
+
+use super::{HostCustody, Refusal, identity, persona_id, storage};
+use crate::wallet::documents::{Published, system_clock};
+use crate::wallet::publish::{self, Documents, Master};
+
+impl HostCustody {
+    /// Run `with` over the open persona's master, lent for the call.
+    fn with_master<T>(&self, with: impl FnOnce(&Master<'_>) -> T) -> Result<T, Refusal> {
+        let host = self.unlocked()?;
+        Ok(with(&Master {
+            public_key: host.master_public_key().to_bytes(),
+            derived: &|salt| {
+                let key = host.derive_keypair(salt).map_err(identity)?;
+                Ok(key.public_key().to_bytes())
+            },
+            sign: &|hash| Ok(host.sign_with_master(hash).map_err(identity)?.1),
+        }))
+    }
+
+    /// At unlock (D37). Unlock never waits on this; what was signed or
+    /// refused is one line on stderr.
+    pub(super) fn publish_at_unlock(&self) {
+        let outcome = self
+            .with_master(|master| publish::at_unlock(&self.wallet, master, &system_clock))
+            .and_then(|outcome| outcome);
+        match outcome {
+            Ok((Published::Unchanged, Published::Unchanged)) | Err(Refusal("no-persona")) => {},
+            Ok((persona, device)) => {
+                eprintln!(
+                    "djinn-custodian: documents at unlock: persona {persona:?}, device {device:?}"
+                );
+            },
+            Err(refusal) => {
+                eprintln!(
+                    "djinn-custodian: documents not published at unlock: {}",
+                    refusal.0
+                );
+            },
+        }
+    }
+
+    /// The stored documents of wallet `persona`; absent, the open persona,
+    /// or the wallet's only one before the first unlock. Answerable locked.
+    ///
+    /// # Errors
+    ///
+    /// `operation-or-scope` for a malformed persona, `persona-unresolved`
+    /// when none is named and none is implied, or a storage refusal.
+    pub fn documents(&self, persona: Option<&str>) -> Result<Documents, Refusal> {
+        let root = self.wallet()?;
+        let persona = match (persona, self.known_master) {
+            (Some(named), _) => persona_id(named)?,
+            (None, Some(master)) => PersonaId::for_master(&master),
+            (None, None) => {
+                let all = sporran::wallet_store::list_personas(root).map_err(storage)?;
+                match all.as_slice() {
+                    [only] => *only,
+                    _ => return Err(Refusal("persona-unresolved")),
+                }
+            },
+        };
+        publish::read(root, persona, !self.is_locked())
+    }
+
+    /// Set this machine's entries in its device document for the open
+    /// persona (D34) and answer the documents as they then stand.
+    ///
+    /// # Errors
+    ///
+    /// `locked`, then as [`publish::entries`].
+    pub fn publish_device_entries(
+        &self,
+        persona: &str,
+        device_label: Option<&str>,
+        entries: &[DeviceEntry],
+    ) -> Result<Documents, Refusal> {
+        let persona = persona_id(persona)?;
+        self.with_master(|master| {
+            let root = &self.wallet;
+            publish::entries(root, master, persona, device_label, entries, &system_clock)
+        })?
+    }
+}

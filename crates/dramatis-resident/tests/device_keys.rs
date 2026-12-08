@@ -6,13 +6,16 @@
 
 //! This device's keys through the resident to a served custodian (persona
 //! document D3, D4, D6): admitted by label at the application layer and
-//! again by the custodian's own device grant; refused while locked.
+//! again by the custodian's own device grant; refused while locked. Its
+//! entries in the device's signed document go the same way (D34, Pub5).
 
 #![cfg(all(any(unix, windows), feature = "in-process-custody"))]
 
 use std::sync::Arc;
 
-use castellan_client::custody::{CustodyAnswer, CustodyCall, CustodyRefusal};
+use castellan_client::custody::{
+    CustodyAnswer, CustodyCall, CustodyRefusal, DeviceEntry, DeviceService, PersonaDocuments,
+};
 use djinn_custodian::fixture::{self, Spec};
 use dramatis_resident::custodian::InstalledCustodian;
 use dramatis_resident::custody_host::{ResidentCustody, remote::RemoteHost};
@@ -21,6 +24,9 @@ use ostiary::app_admission::AppId;
 use ostiary::declaration::{
     AppAuthority, AppDeclaration, AppGrant, CustodyOperation, CustodyUse, NamePattern,
 };
+use insigne::document::Role;
+use insigne::document::device::{DeviceDocument, Service};
+use insigne::document::persona::PersonaDocument;
 use personae::{Ed25519PublicKey, Ed25519Signature, PersonaId};
 
 const PASSPHRASE: &str = "fixture-passphrase";
@@ -28,6 +34,8 @@ const DEVICE: &[CustodyOperation] = &[
     CustodyOperation::DeviceCarrierKey,
     CustodyOperation::DeviceAuthorKey,
     CustodyOperation::DeviceAuthorSign,
+    CustodyOperation::Documents,
+    CustodyOperation::PublishDeviceEntries,
 ];
 
 const OWNER_SEED: [u8; 32] = [7; 32];
@@ -213,4 +221,116 @@ async fn a_locked_custodian_refuses_every_device_key() {
             "{refused:?}"
         );
     }
+}
+
+fn entry(label: &str) -> DeviceEntry {
+    DeviceEntry {
+        label: label.into(),
+        author: true,
+        carrier: true,
+        services: vec![DeviceService {
+            carrier: "iroh".into(),
+            kind: "IrohEndpoint".into(),
+            endpoint: "node-id".into(),
+        }],
+    }
+}
+
+fn publish(persona: PersonaId, labels: &[&str]) -> CustodyCall {
+    CustodyCall::PublishDeviceEntries {
+        persona: *persona.as_uuid(),
+        device_label: Some("this device".into()),
+        entries: labels.iter().map(|label| entry(label)).collect(),
+    }
+}
+
+async fn documents(
+    keeper: &Arc<Keeper>,
+    authority: &AppAuthority,
+    call: CustodyCall,
+) -> PersonaDocuments {
+    match ask(keeper, authority, call).await {
+        Ok(CustodyAnswer::Documents(documents)) => documents,
+        other => panic!("the documents: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn an_app_publishes_its_labels_and_reads_both_documents_back() {
+    let (root, persona) = (tempfile::tempdir().unwrap(), owner_persona());
+    let (keeper, _served) = custodian(root.path(), persona, true, true);
+    let granted = authority(&["mesh"], &["mesh"]);
+    let held = documents(&keeper, &granted, publish(persona, &["mesh"])).await;
+    // Both verify: the persona's under its master, the device's through it.
+    let listed = PersonaDocument::parse_signed(held.persona.as_deref().unwrap()).unwrap();
+    let master = personae::Ed25519Keypair::from_seed(OWNER_SEED).public_key();
+    assert_eq!(listed.document().controller(), &master.to_bytes());
+    let tag = held.tag.clone().unwrap();
+    assert!(listed.document().device_key(&tag).is_some());
+    let [device] = held.devices.as_slice() else {
+        panic!("one device document")
+    };
+    let own = DeviceDocument::parse_signed(listed.document(), device).unwrap();
+    // Custody derived the keys the device calls answer.
+    let [carrier, author, _] = calls(persona, b"mesh");
+    let Ok(CustodyAnswer::DeviceCarrierKey(released)) = ask(&keeper, &granted, carrier).await
+    else {
+        panic!("a carrier key")
+    };
+    let Ok(CustodyAnswer::DeviceAuthorKey { public_key }) = ask(&keeper, &granted, author).await
+    else {
+        panic!("an author key")
+    };
+    let own = own.document();
+    assert_eq!(own.keys(Role::Author).get("mesh"), Some(&public_key));
+    assert_eq!(own.keys(Role::Carrier).get("mesh"), Some(&released.public_key));
+    assert_eq!(
+        own.services().get(&("iroh".into(), "mesh".into())),
+        Some(&Service::new("IrohEndpoint", "node-id"))
+    );
+    // Reading answers the same text, for the persona in use or by name.
+    for persona in [None, Some(*persona.as_uuid())] {
+        let read = documents(&keeper, &granted, CustodyCall::Documents { persona }).await;
+        assert_eq!(read, held);
+    }
+}
+
+#[tokio::test]
+async fn one_label_outside_the_declaration_or_grant_refuses_the_whole_publish() {
+    let (root, persona) = (tempfile::tempdir().unwrap(), owner_persona());
+    let (keeper, _served) = custodian(root.path(), persona, true, true);
+    let call = || publish(persona, &["mesh", "other"]);
+    let refused = ask(&keeper, &authority(&["mesh"], &["mesh"]), call()).await;
+    assert!(
+        matches!(refused, Err(CustodyRefusal::Undeclared { .. })),
+        "{refused:?}"
+    );
+    let refused = ask(&keeper, &authority(&["mesh", "other"], &["mesh"]), call()).await;
+    assert!(
+        matches!(refused, Err(CustodyRefusal::NotGranted { .. })),
+        "{refused:?}"
+    );
+    let granted = authority(&["mesh"], &["mesh"]);
+    let read = CustodyCall::Documents { persona: None };
+    assert!(documents(&keeper, &granted, read).await.devices.is_empty());
+}
+
+#[tokio::test]
+async fn a_locked_custodian_reads_the_documents_and_refuses_to_publish() {
+    let (root, persona) = (tempfile::tempdir().unwrap(), owner_persona());
+    let (keeper, _served) = custodian(root.path(), persona, true, false);
+    let granted = authority(&["mesh"], &["mesh"]);
+    let read = CustodyCall::Documents {
+        persona: Some(*persona.as_uuid()),
+    };
+    assert_eq!(
+        documents(&keeper, &granted, read).await,
+        PersonaDocuments::default(),
+        "nothing published yet, and no refusal for being locked"
+    );
+    let refused = ask(&keeper, &granted, publish(persona, &["mesh"])).await;
+    assert!(
+        matches!(refused, Err(CustodyRefusal::Locked)),
+        "{refused:?}"
+    );
 }

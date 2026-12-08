@@ -356,7 +356,9 @@ pub(crate) async fn answer(
         },
         call @ (CustodyCall::DeviceCarrierKey { .. }
         | CustodyCall::DeviceAuthorKey { .. }
-        | CustodyCall::DeviceAuthorSign { .. }) => device::answer(&keeper, &app, call).await,
+        | CustodyCall::DeviceAuthorSign { .. }
+        | CustodyCall::Documents { .. }
+        | CustodyCall::PublishDeviceEntries { .. }) => device::answer(&keeper, &app, call).await,
         CustodyCall::WatchLock { seen } => {
             let mut lock = keeper.lock_state();
             loop {
@@ -396,6 +398,8 @@ fn call_name(call: &CustodyCall) -> &'static str {
         CustodyCall::DeviceCarrierKey { .. } => "device_carrier_key",
         CustodyCall::DeviceAuthorKey { .. } => "device_author_key",
         CustodyCall::DeviceAuthorSign { .. } => "device_author_sign",
+        CustodyCall::Documents { .. } => "documents",
+        CustodyCall::PublishDeviceEntries { .. } => "publish_device_entries",
     }
 }
 

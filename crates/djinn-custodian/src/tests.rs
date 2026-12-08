@@ -512,5 +512,6 @@ mod wallet_tests;
 mod lifetime_tests;
 mod unassociated_tests;
 mod device_key_tests;
+mod document_tests;
 mod envelope_policy_tests; mod unlock_consent_tests; mod ssh_certificate_tests;
 mod builtin_grants_tests;

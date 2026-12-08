@@ -184,3 +184,67 @@ fn the_delegation_scope_prefix_is_insignes() {
         );
     }
 }
+
+#[test]
+fn the_document_calls_round_trip_and_a_publish_needs_every_label() {
+    use ostiary::app_admission::AppId;
+    use ostiary::declaration::{AppDeclaration, AppGrant, CustodyUse, NamePattern};
+    let entry = |label: &str| DeviceEntry {
+        label: label.into(),
+        author: true,
+        carrier: false,
+        services: vec![DeviceService {
+            carrier: "iroh".into(),
+            kind: "IrohEndpoint".into(),
+            endpoint: "node-id".into(),
+        }],
+    };
+    let publish = |labels: &[&str]| CustodyCall::PublishDeviceEntries {
+        persona: Uuid::from_u128(7),
+        device_label: Some("study".into()),
+        entries: labels.iter().map(|label| entry(label)).collect(),
+    };
+    let read = CustodyCall::Documents { persona: None };
+    for call in [publish(&["mesh"]), read.clone()] {
+        let text = serde_json::to_string(&call).unwrap();
+        assert_eq!(serde_json::from_str::<CustodyCall>(&text).unwrap(), call);
+    }
+    let answer = CustodyAnswer::Documents(PersonaDocuments {
+        persona: Some("{}".into()),
+        devices: vec!["{}".into()],
+        tag: Some("abcdefghijk23456".into()),
+    });
+    let text = serde_json::to_string(&answer).unwrap();
+    assert_eq!(
+        serde_json::from_str::<CustodyAnswer>(&text).unwrap(),
+        answer
+    );
+
+    let operations = [
+        CustodyOperation::Documents,
+        CustodyOperation::PublishDeviceEntries,
+    ];
+    let usage = CustodyUse {
+        operations: operations.into(),
+        device_labels: vec![NamePattern::exact("mesh"), NamePattern::exact("lan")],
+        ..CustodyUse::default()
+    };
+    let mut grant = AppGrant::new(AppId::new("app"));
+    grant.custody.operations = operations.into();
+    grant.custody.device_labels = vec![NamePattern::exact("mesh")];
+    let declaration = AppDeclaration {
+        custody: usage,
+        ..AppDeclaration::default()
+    };
+    let authority = AppAuthority::new(declaration, grant);
+    assert!(admit(&authority, &read).is_ok());
+    assert!(admit(&authority, &publish(&["mesh"])).is_ok());
+    assert!(matches!(
+        admit(&authority, &publish(&["mesh", "lan"])),
+        Err(CustodyRefusal::NotGranted { .. })
+    ));
+    assert!(matches!(
+        admit(&authority, &publish(&["mesh", "other"])),
+        Err(CustodyRefusal::Undeclared { .. })
+    ));
+}

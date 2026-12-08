@@ -68,6 +68,14 @@ fn is_plain_name(name: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
 }
 
+/// A purpose key's name (D35): a plain name that is not of a tag's form,
+/// so no purpose key is ever taken for a device's.
+pub(crate) fn check_purpose_name(name: &str) -> Result<(), PersonaError> {
+    (is_plain_name(name) && check_tag(name).is_err())
+        .then_some(())
+        .ok_or_else(|| PersonaError::BadPurposeName(name.into()))
+}
+
 pub(crate) fn check_label(label: &str) -> Result<(), PersonaError> {
     is_plain_name(label)
         .then_some(())
@@ -114,6 +122,25 @@ mod tests {
         }
         for bad in ["", "Mesh", "a.b", "a/b", "a_b", "a b", "é", "a\0"] {
             assert!(!is_plain_name(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_purpose_name_is_plain_and_never_a_tag() {
+        for good in [
+            "carriage-lease",
+            "ssh-ca",
+            "a",
+            "abcdefghijk2345",
+            "abcdefghijk23458",
+        ] {
+            assert!(check_purpose_name(good).is_ok(), "{good}");
+        }
+        for bad in ["", "abcdefghijk23456", "Ssh-ca", "ssh.ca", "ssh_ca"] {
+            assert_eq!(
+                check_purpose_name(bad),
+                Err(PersonaError::BadPurposeName(bad.into()))
+            );
         }
     }
 

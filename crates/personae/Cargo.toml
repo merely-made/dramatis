@@ -26,6 +26,8 @@ ssh = ["dep:ssh-key", "dep:gethostname"]
 [dependencies]
 ed25519-dalek = { version = "3", features = ["zeroize"] }
 blake3 = "1.5"
+# RFC 4648 base32 for a device's tag (persona document D18).
+data-encoding = ">=2.9"
 # The freshness ledger's MAC check; the version castellan and blake3 already use.
 constant_time_eq = ">=0.6"
 # Delegation statements and attestations live in insigne; personae issues them

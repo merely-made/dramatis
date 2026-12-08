@@ -372,6 +372,7 @@ fn answer_name(answer: &CustodyAnswer) -> &'static str {
         CustodyAnswer::EpochKeys { .. } => "epoch keys",
         CustodyAnswer::DeviceCarrierKey(_) => "a device carrier key",
         CustodyAnswer::DeviceAuthorKey { .. } => "a device author key",
+        CustodyAnswer::Documents(_) => "a persona's documents",
     }
 }
 
@@ -490,5 +491,6 @@ mod tests;
 mod connection_tests;
 
 mod blocking;
+mod documents;
 
 pub use blocking::BlockingCustodyClient;

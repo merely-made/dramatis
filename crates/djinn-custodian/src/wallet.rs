@@ -16,6 +16,8 @@ mod adopt;
 mod adopt_sealed;
 mod adopt_split;
 mod device;
+pub mod documents;
+pub mod publish;
 pub mod root_admin;
 pub use adopt::{Adopted, adopt_files, carry_files, retire_files, wallet_files};
 pub use adopt_sealed::{PASSPHRASE_FLAG, adopt_wallet};

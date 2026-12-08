@@ -12,10 +12,12 @@ authority's key. Decisions D1 to D33 are in section 6; D17 makes the
 record two documents. Also on `main`: the proof envelope (P1a), the two document types (P1b), device
 keys through custody, its client and the resident (P2). Graphshell (`c4108e27`) and Knot
 (`a7c0fef`) follow phase R and build against this `main`; Retinue (one file) does not yet.
-2026-12-07: publishing's four forks are ruled (D34 to D37) and it is a phase with done-conditions
-(Pub, section 5), being built. Not built: publishing, a device's key-agreement key, a production
-path for enrolling a second device (dramatis_repo D16's flow), resolution (P3), the consumers
-(P4), the signing rule on the wire (P5).
+2026-12-07: publishing's four forks are ruled (D34 to D37) and the phase Pub (section 5) is built
+in Dramatis, with its two operations declared in Armillary (`36cb620`): custody signs the persona
+document and this machine's device document at unlock and an app sets its labels' entries. Not
+built: a device's key-agreement key, a production path for enrolling a second device
+(dramatis_repo D16's flow), any device but this one in a persona document, resolution (P3), the
+consumers (P4), the signing rule on the wire (P5). No app publishes yet.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -901,6 +903,33 @@ Not rulings. Each is what the P2 lane was briefed to build.
 - In the client and resident as built: `CustodyAnswer::DeviceCarrierKey` and `DeviceAuthorKey`;
   `ReleasedDeviceKey` zeroizes its seed and redacts its Debug; the in-process host has no size
   cap or consent on an author signature, where the custodian has both.
+- For D34, in publishing as built: one call sets the entries of the labels it names and leaves
+  every other label alone; a label named with nothing is removed; a label named twice, or no
+  label at all, refuses. A call names at most 64 labels, a label 16 addresses, an address's type
+  or endpoint 512 bytes. The custodian admits a publish by its device grant when that grant names
+  every label, and takes that grant's consent. Only the open persona's documents are published
+  (`persona-not-open` otherwise).
+- For D35: the two purpose keys and their salts are one table in the custodian
+  (`carriage-lease`, `ssh-ca`). A purpose name is any plain name not of a tag's form.
+- For D36: `created` is one form only, UTC to the whole second with `Z`, so two times compare as
+  text. The time is the system clock's through `humantime`, a new dependency used for formatting
+  alone. A document made within the second of the one it replaces waits that second out, at most
+  one second on the custodian's thread; a clock behind refuses and says so.
+- For D37: this machine's device document is made at unlock too, empty until an app names its
+  entries. A machine with no device identity is listed nowhere; once a device call mints one,
+  the next unlock or the first publish lists it, so a publish can have the master sign
+  mid-session, unprompted, when the only change is this machine's own tag and key. A device the
+  stored persona document lists stays listed across rebuilds; nothing built here drops one. A
+  change of profile publishes nothing until the next unlock or publish.
+- Storage: the wallet keeps each document as the text that was signed
+  (`personas/<id>/documents/persona.json`, `device-<tag>.json`). A stored document that does not
+  verify is replaced, never built upon. Reading answers the stored text unchecked; the reader
+  checks the proof. Reading takes the snapshot grant and answers while locked; with no persona
+  named it is the open one, or the wallet's only one before the first unlock.
+- Armillary declares two operations, `documents` and `publish_device_entries`, since ostiary's
+  rule is one operation per call; D34 named the one.
+- The custodian's wire version stays 2, as it did for the device-key operations.
+- The resident's in-process test host publishes on a publish call and not at unlock.
 
 ### Found on the way
 
@@ -915,7 +944,8 @@ Not rulings. Each is what the P2 lane was briefed to build.
 - No reader outside insigne has read a persona or device document. The cross-check against
   Affinidi's crate covers the proof, not either document's shape.
 - The packaged `djinn-grants.json.in` names no device labels, so an installed custodian refuses
-  every device key until its owner's grants name some.
+  every device key until its owner's grants name some. *No longer so (2026-12-07):* the file is
+  gone and the built-in grants in `policy/djinn.rs` name the device purpose under any label.
 - No test runs from the client through a door to the custodian; Dramatis has no door server. The
   path is tested in two halves (client to a test host; resident to a served custodian).
 
@@ -1048,6 +1078,22 @@ Not rulings. Each is what the P2 lane was briefed to build.
   with done-conditions. *Read for it:* pairing has no caller outside its own crates and tests,
   and its replacement is already ruled (dramatis_repo D16, a QR plus a compared code through
   vodozemac's SAS); no X25519 crate is in the workspace.
+- 2026-12-07. Pub built on this laptop, Windows alone. Armillary `36cb620` declares `documents`
+  and `publish_device_entries` (ostiary's declaration tests 13 passed). In Dramatis: insigne
+  with `document`, 108 passed across nine suites (Pub1); personae's device tests 6 passed, the
+  tag pinned to a vector checked apart with Python's `blake3` (Pub2); the custodian's library
+  109 passed, five of them new (Pub3, Pub4: unlock signs both documents and a second unlock
+  writes no byte; a clock behind signs nothing; entries set, kept, removed and refused whole;
+  both documents read while locked); castellan-client with `client` 27 passed and the
+  resident's `device_keys` 7 passed against a served custodian, three of them new (Pub5).
+  *Not run or not built:* any Linux or Mac machine; an installed custodian; the client's two
+  typed calls through a door (their wire shape and admission are tested, and the resident's
+  half is); the resident's in-process host's two methods, which compile and have no test; a
+  profile switch followed by a read; a second device in a persona document. Djinn's built-in
+  grants (`policy/djinn.rs`) name the device purpose under any label and the snapshot, so they
+  admit both calls. `x25519-dalek` 3.0.0 is in the lock only through
+  Affinidi's test-only crates; `vodozemac` 0.12.0 (2026-12-02) asks for `curve25519-dalek`
+  5.1, `x25519-dalek` 3.0 and `ed25519-dalek` 3.0, the family's lines, read from crates.io.
 
 ## Sources
 

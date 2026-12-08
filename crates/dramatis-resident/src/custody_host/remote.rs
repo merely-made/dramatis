@@ -396,6 +396,7 @@ fn verify(
     verified.then_some(()).ok_or_else(unexpected)
 }
 
+mod documents;
 mod resident;
 mod wanted;
 mod wallet_keys;

@@ -161,6 +161,18 @@ pub enum CustodyCall {
         #[serde(with = "b64")]
         message: Vec<u8>,
     },
+    /// The signed documents of wallet `persona`; absent, the persona in
+    /// use. Public, and answered while locked.
+    Documents { persona: Option<Uuid> },
+    /// Set this machine's entries in its device document for `persona`
+    /// (persona document D34): djinn's custodian derives every key, signs
+    /// and stores. A label named with nothing is removed; labels not named
+    /// are untouched.
+    PublishDeviceEntries {
+        persona: Uuid,
+        device_label: Option<String>,
+        entries: Vec<DeviceEntry>,
+    },
 }
 
 impl CustodyCall {
@@ -194,6 +206,8 @@ impl CustodyCall {
             Self::DeviceCarrierKey { .. } => CustodyOperation::DeviceCarrierKey,
             Self::DeviceAuthorKey { .. } => CustodyOperation::DeviceAuthorKey,
             Self::DeviceAuthorSign { .. } => CustodyOperation::DeviceAuthorSign,
+            Self::Documents { .. } => CustodyOperation::Documents,
+            Self::PublishDeviceEntries { .. } => CustodyOperation::PublishDeviceEntries,
             Self::AsProfile { .. } => unreachable!("unwrapped above"),
         }
     }
@@ -408,6 +422,8 @@ pub enum CustodyAnswer {
         #[serde(with = "b64_32")]
         public_key: [u8; 32],
     },
+    /// A persona's signed documents, as text.
+    Documents(PersonaDocuments),
 }
 
 /// A released device carrier key: its public half and seed.
@@ -500,6 +516,11 @@ impl CustodyCall {
             CustodyCall::DeviceCarrierKey { label, .. }
             | CustodyCall::DeviceAuthorKey { label, .. }
             | CustodyCall::DeviceAuthorSign { label, .. } => authority.device_label(label)?,
+            CustodyCall::PublishDeviceEntries { entries, .. } => {
+                for entry in entries {
+                    authority.device_label(entry.label.as_bytes())?;
+                }
+            },
             _ => {},
         }
         Ok(())
@@ -514,6 +535,9 @@ impl From<KeySource> for SaltSource {
         }
     }
 }
+
+mod documents;
+pub use documents::{DeviceEntry, DeviceService, PersonaDocuments};
 
 mod codec;
 pub(super) use codec::b64;

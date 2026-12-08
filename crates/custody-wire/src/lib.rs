@@ -32,7 +32,7 @@ pub mod transport;
 pub use client::{Client, ClientError, Observed};
 pub use face::FaceView;
 pub use contract::{
-    Answer, AttestationParts, ClientMessage, EpochKeyRequest, Fact,
+    Answer, AttestationParts, ClientMessage, DeviceEntry, DeviceService, EpochKeyRequest, Fact,
     FactCause, Limits, LockReport, Operation, Outcome, PayloadOperation, Petition, Purpose,
     ReleasedEpochKey, ReleasedKey, ServerMessage, Session, Source, Status,
 };

@@ -70,6 +70,19 @@ pub enum PersonaError {
     DuplicateTag(String),
     /// A persona document lists one key under two tags.
     KeyOnTwoTags,
+    /// A purpose key's name is not a plain name, or has a tag's form (D35).
+    BadPurposeName(String),
+    /// A persona document lists one purpose name twice.
+    DuplicatePurpose(String),
+    /// A persona document lists one key twice, a purpose key among them.
+    KeyListedTwice,
+    /// The proof carries no `created` (D36).
+    MissingCreated,
+    /// The proof's `created` is not UTC to the whole second with `Z`. Holds
+    /// it.
+    CreatedNotUtcSeconds(String),
+    /// Two documents carry one `created` and differ; the one held stands.
+    SameTimeDifferentContent,
     /// A device document's entry begins with another device's tag.
     ForeignTag(String),
     /// A verification method whose role word is not `author`, `carrier` or
@@ -134,6 +147,21 @@ impl fmt::Display for PersonaError {
             Self::BadFragment(id) => write!(f, "entry id {id:?} is not of the document's form"),
             Self::DuplicateTag(tag) => write!(f, "device tag {tag:?} appears twice"),
             Self::KeyOnTwoTags => f.write_str("one key is listed under two tags"),
+            Self::BadPurposeName(name) => {
+                write!(
+                    f,
+                    "purpose name {name:?} is not a plain name that is no tag"
+                )
+            },
+            Self::DuplicatePurpose(name) => write!(f, "purpose name {name:?} appears twice"),
+            Self::KeyListedTwice => f.write_str("one key is listed twice"),
+            Self::MissingCreated => f.write_str("the proof does not say when it was made"),
+            Self::CreatedNotUtcSeconds(created) => {
+                write!(f, "created {created:?} is not UTC to the whole second")
+            },
+            Self::SameTimeDifferentContent => {
+                f.write_str("two documents carry one created time and differ")
+            },
             Self::ForeignTag(id) => write!(f, "entry {id:?} belongs to another device"),
             Self::UnknownRole(id) => write!(f, "entry {id:?} names no known role"),
             Self::WrongKeyType(id) => write!(f, "verification method {id:?} is not a Multikey"),

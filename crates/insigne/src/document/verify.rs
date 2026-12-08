@@ -150,6 +150,7 @@ impl SignedDocument {
         Ok(CheckedDocument {
             verification_method: verification_method.into(),
             proof_purpose: expected.proof_purpose.into(),
+            created: optional_string(proof, "created")?.map(Into::into),
             document: unsecured,
             public_key,
         })
@@ -168,6 +169,7 @@ pub struct CheckedDocument {
     public_key: [u8; 32],
     verification_method: String,
     proof_purpose: String,
+    created: Option<String>,
 }
 
 impl CheckedDocument {
@@ -195,6 +197,11 @@ impl CheckedDocument {
     /// The proof purpose that was checked.
     pub fn proof_purpose(&self) -> &str {
         &self.proof_purpose
+    }
+
+    /// The proof's `created`, a checked `dateTimeStamp`, if it carries one.
+    pub fn created(&self) -> Option<&str> {
+        self.created.as_deref()
     }
 
     /// The signer's key, typed.

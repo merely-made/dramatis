@@ -30,7 +30,9 @@ eidetic.workspace = true
 sporran.workspace = true
 ssh-key = { version = "0.7.0", features = ["ed25519"] }
 uuid.workspace = true
-insigne = { workspace = true, features = ["verify"] }
+insigne = { workspace = true, features = ["verify", "document"] }
+# A document's `created`, UTC to the whole second (persona document D36).
+humantime = "2"
 notochord.workspace = true
 personae.workspace = true
 base64.workspace = true

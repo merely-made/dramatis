@@ -85,7 +85,8 @@ pub mod vault;
 pub mod zeroizing_json;
 
 pub use crate::device::{
-    DEVICE_AUTHOR_CONTEXT, DEVICE_CARRIER_CONTEXT, DeviceAuthor, DeviceKeyProvider, DeviceKeypair,
+    DEVICE_AUTHOR_CONTEXT, DEVICE_CARRIER_CONTEXT, DEVICE_DOCUMENT_CONTEXT, DEVICE_TAG_CONTEXT,
+    DeviceAuthor, DeviceDocumentKey, DeviceKeyProvider, DeviceKeypair, device_tag,
 };
 pub use crate::error::IdentityError;
 pub use crate::keypair::{DerivedKeypair, Ed25519Keypair, Ed25519PublicKey, Ed25519Signature};

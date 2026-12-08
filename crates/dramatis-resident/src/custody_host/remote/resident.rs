@@ -450,6 +450,14 @@ impl ResidentCustody for RemoteHost {
         self.wallet_pairing(step)
     }
 
+    fn take_persona_document(
+        &self,
+        _wallet_root: &Path,
+        document: &str,
+    ) -> Result<castellan_client::custody::TakenDocument, CustodyRefusal> {
+        self.wallet_take_document(document)
+    }
+
     fn station_grant(
         &self,
         _wallet_root: &Path,

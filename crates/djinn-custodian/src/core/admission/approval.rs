@@ -273,6 +273,12 @@ impl Core {
                 |g| matches!(g, Grant::Snapshot),
                 ("documents", persona.clone().unwrap_or_default(), String::new(), String::new()),
             ),
+            // A newer document its persona's master signed: the same class.
+            Operation::TakePersonaDocument { .. } => self.coarse(
+                principal,
+                |g| matches!(g, Grant::Snapshot),
+                ("take-persona-document", String::new(), String::new(), String::new()),
+            ),
             Operation::PublicKey { source, profile } => {
                 let profile = profile.clone().unwrap_or_else(|| current.clone());
                 let found = grants().find_map(|(index, grant)| match grant {

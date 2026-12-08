@@ -186,6 +186,10 @@ pub enum Operation {
     /// One step of enrolling a second machine (persona document D40);
     /// answered as [`Answer::Pairing`].
     Pairing { step: crate::pairing::PairingStep },
+    /// Take a signed persona document for a persona whose document custody
+    /// already holds; the later of the two stands (D36). Answered as
+    /// [`Answer::DocumentTaken`]. Public, and answerable while locked.
+    TakePersonaDocument { document: String },
 }
 
 /// What one label lists in a device's document. `label` is a plain name
@@ -454,6 +458,10 @@ pub enum Answer {
         message: Option<Bytes>,
         code: Option<String>,
     },
+    /// What taking a persona document did: whether it replaced the one
+    /// held, and whether the one that stands lists this machine for the
+    /// persona (absent while locked or with no device identity).
+    DocumentTaken { stored: bool, listed: Option<bool> },
 }
 
 /// One released epoch key: the request it answers and the derived secret,

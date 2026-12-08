@@ -8,7 +8,7 @@
 //! plan, phase Pub). The custodian derives every key and signs; only the
 //! signed text comes back.
 
-use castellan_client::custody::{DeviceEntry, PersonaDocuments};
+use castellan_client::custody::{DeviceEntry, PersonaDocuments, TakenDocument};
 
 use super::*;
 
@@ -49,5 +49,18 @@ impl RemoteHost {
             entries: crate::custody_host::wire_entries(entries),
         };
         documents(self.call(operation, PROMPTED)?)
+    }
+
+    pub(super) fn wallet_take_document(
+        &self,
+        document: &str,
+    ) -> Result<TakenDocument, CustodyRefusal> {
+        let document = document.into();
+        let operation = Operation::TakePersonaDocument { document };
+        let Answer::DocumentTaken { stored, listed } = self.call(operation, NONINTERACTIVE)?
+        else {
+            return Err(unexpected());
+        };
+        Ok(TakenDocument { stored, listed })
     }
 }

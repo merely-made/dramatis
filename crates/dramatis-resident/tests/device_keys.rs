@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use castellan_client::custody::{
     CustodyAnswer, CustodyCall, CustodyRefusal, DeviceEntry, DeviceService, PersonaDocuments,
+    TakenDocument,
 };
 use djinn_custodian::fixture::{self, Spec};
 use dramatis_resident::custodian::InstalledCustodian;
@@ -352,6 +353,102 @@ async fn a_locked_custodian_reads_the_documents_and_refuses_to_publish() {
     let refused = ask(&keeper, &granted, publish(persona, &["mesh"])).await;
     assert!(
         matches!(refused, Err(CustodyRefusal::Locked)),
+        "{refused:?}"
+    );
+}
+
+/// An application that reads the documents and, when `declared`, may hand
+/// custody a newer persona document.
+fn taking(declared: bool) -> AppAuthority {
+    let take = declared.then_some(CustodyOperation::TakePersonaDocument);
+    let usage = CustodyUse {
+        operations: DEVICE.iter().copied().chain(take).collect(),
+        ..Default::default()
+    };
+    let mut grant = AppGrant::new(AppId::new("distillery"));
+    grant.custody.operations = usage.operations.clone();
+    let declaration = AppDeclaration {
+        custody: usage,
+        ..Default::default()
+    };
+    AppAuthority::new(declaration, grant)
+}
+
+#[tokio::test]
+async fn an_app_hands_custody_a_newer_persona_document_and_the_later_one_stands() {
+    const THIRD: &str = "cccccccccccccccc";
+    let (root, persona) = (tempfile::tempdir().unwrap(), owner_persona());
+    let (keeper, _served) = custodian(root.path(), persona, true, true);
+    let labelled = authority(&["mesh"], &["mesh"]);
+    let held = documents(&keeper, &labelled, publish(persona, &["mesh"])).await;
+    let listing = PersonaDocument::parse_signed(held.persona.as_deref().unwrap()).unwrap();
+    let listing = listing.into_document().with_device(THIRD, [7; 32]).unwrap();
+    let master = personae::Ed25519Keypair::from_seed(OWNER_SEED);
+    let signed = |created: &str| {
+        let sign = |hash: &[u8; 64]| Ok::<_, std::convert::Infallible>(master.sign(hash).to_bytes());
+        serde_json::Value::Object(listing.sign(created, sign).unwrap()).to_string()
+    };
+    let (earlier, later) = (signed("2000-01-01T00:00:00Z"), signed("2099-01-01T00:00:00Z"));
+    let take = |document: &str| CustodyCall::TakePersonaDocument {
+        document: document.into(),
+    };
+    let read = || CustodyCall::Documents { persona: None };
+    let granted = taking(true);
+
+    // Not declared, the document never reaches custody.
+    let refused = ask(&keeper, &taking(false), take(&later)).await;
+    assert!(
+        matches!(refused, Err(CustodyRefusal::Undeclared { .. })),
+        "{refused:?}"
+    );
+    // An earlier one is left out; a changed one is refused by name.
+    let kept = ask(&keeper, &granted, take(&earlier)).await;
+    let unchanged = TakenDocument {
+        stored: false,
+        listed: Some(true),
+    };
+    assert!(
+        matches!(kept, Ok(CustodyAnswer::DocumentTaken(taken)) if taken == unchanged),
+        "{kept:?}"
+    );
+    let altered = later.replace(THIRD, "dddddddddddddddd");
+    let refused = ask(&keeper, &granted, take(&altered)).await;
+    assert!(
+        matches!(&refused, Err(CustodyRefusal::Refused { reason }) if reason.ends_with("document-invalid")),
+        "{refused:?}"
+    );
+    assert_eq!(documents(&keeper, &granted, read()).await, held);
+
+    // The later one stands, and this machine's device document with it.
+    let stored = ask(&keeper, &granted, take(&later)).await;
+    let replaced = TakenDocument {
+        stored: true,
+        listed: Some(true),
+    };
+    assert!(
+        matches!(stored, Ok(CustodyAnswer::DocumentTaken(taken)) if taken == replaced),
+        "{stored:?}"
+    );
+    let now = documents(&keeper, &granted, read()).await;
+    assert_eq!(now.persona.as_deref(), Some(later.as_str()));
+    assert_eq!(now.devices, held.devices);
+}
+
+#[tokio::test]
+async fn a_locked_custodian_is_still_handed_a_document_and_answers_by_what_it_holds() {
+    let (root, persona) = (tempfile::tempdir().unwrap(), owner_persona());
+    let (keeper, _served) = custodian(root.path(), persona, true, false);
+    let master = personae::Ed25519Keypair::from_seed(OWNER_SEED);
+    let listing = PersonaDocument::new(master.public_key().to_bytes());
+    let sign = |hash: &[u8; 64]| Ok::<_, std::convert::Infallible>(master.sign(hash).to_bytes());
+    let signed = listing.sign("2099-01-01T00:00:00Z", sign).unwrap();
+    let document = serde_json::Value::Object(signed).to_string();
+    // Never unlocked, custody holds no document for the persona: refused
+    // for that, and not for being locked.
+    let call = CustodyCall::TakePersonaDocument { document };
+    let refused = ask(&keeper, &taking(true), call).await;
+    assert!(
+        matches!(&refused, Err(CustodyRefusal::Refused { reason }) if reason.ends_with("persona-not-held")),
         "{refused:?}"
     );
 }

@@ -360,6 +360,7 @@ pub(crate) async fn answer(
         | CustodyCall::DeviceAuthorKey { .. }
         | CustodyCall::DeviceAuthorSign { .. }
         | CustodyCall::Documents { .. }
+        | CustodyCall::TakePersonaDocument { .. }
         | CustodyCall::PublishDeviceEntries { .. }) => device::answer(&keeper, &app, call).await,
         CustodyCall::Pairing(step) => pairing::answer(&keeper, &app, step).await,
         CustodyCall::WatchLock { seen } => {
@@ -405,6 +406,7 @@ fn call_name(call: &CustodyCall) -> &'static str {
         CustodyCall::Documents { .. } => "documents",
         CustodyCall::PublishDeviceEntries { .. } => "publish_device_entries",
         CustodyCall::Pairing(step) => step.operation().name(),
+        CustodyCall::TakePersonaDocument { .. } => "take_persona_document",
     }
 }
 

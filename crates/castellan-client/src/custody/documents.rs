@@ -44,3 +44,12 @@ pub struct PersonaDocuments {
     pub devices: Vec<String>,
     pub tag: Option<String>,
 }
+
+/// What custody did with a persona document handed to it: whether it
+/// replaced the one held, and whether the one now held lists this machine
+/// (not known while custody is locked).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TakenDocument {
+    pub stored: bool,
+    pub listed: Option<bool>,
+}

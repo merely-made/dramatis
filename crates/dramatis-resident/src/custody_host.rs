@@ -28,7 +28,7 @@ use dramatis::intents::{CreateProfileIntentV1, SwitchProfileIntentV1};
 use castellan_client::custody::{
     CustodyRefusal, DeviceEntry, EpochKeyRequest, KeySource, PairingCall, PairingMade,
     PersonaDocuments, ReleasedDeviceKey,
-    ReleasedEpochKey, ReleasedKey, ResidentStatus, StationGrantRequest,
+    ReleasedEpochKey, ReleasedKey, ResidentStatus, StationGrantRequest, TakenDocument,
 };
 use castellan_client::custody_payload::{PayloadRequest, PayloadResult};
 use dramatis::view::{IdentitySurfaceSnapshot, VaultLockView};
@@ -203,6 +203,16 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     ///
     /// Locked, not releasable, or the custodian's other refusals.
     fn publish_device_entries(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, entries: &[DeviceEntry]) -> Result<PersonaDocuments, CustodyRefusal>;
+    /// Hand custody a signed persona document for a persona whose document
+    /// it holds; the later of the two stands. Answered while locked.
+    ///
+    /// # Errors
+    ///
+    /// The custodian's refusal by name; a host that keeps none refuses.
+    fn take_persona_document(&self, wallet_root: &Path, document: &str) -> Result<TakenDocument, CustodyRefusal> {
+        let _ = (wallet_root, document);
+        Err(CustodyRefusal::Refused { reason: "this custody host takes no persona document".into() })
+    }
     /// One step of enrolling a second machine (persona document D40). The
     /// custodian holds the pairing; a host that holds none refuses.
     ///

@@ -8,7 +8,8 @@
 //! and its entries in the device's signed document (D34). The declaration
 //! and grant admitted each label; the custodian checks its own device
 //! grant. The carrier key crosses; an author key never does. The signed
-//! documents are public and are read while locked.
+//! documents are public: read, and a newer persona document taken, while
+//! locked.
 
 use super::*;
 
@@ -18,7 +19,11 @@ pub(super) async fn answer(
     app: &AppId,
     call: CustodyCall,
 ) -> Result<CustodyAnswer, CustodyRefusal> {
-    if !matches!(call, CustodyCall::Documents { .. }) {
+    let public = matches!(
+        call,
+        CustodyCall::Documents { .. } | CustodyCall::TakePersonaDocument { .. }
+    );
+    if !public {
         unlocked(keeper)?;
     }
     let root = keeper
@@ -79,6 +84,9 @@ pub(super) async fn answer(
                 &entries,
             )
             .map(CustodyAnswer::Documents),
+        CustodyCall::TakePersonaDocument { document } => host
+            .take_persona_document(&root, &document)
+            .map(CustodyAnswer::DocumentTaken),
         _ => Err(CustodyRefusal::NotReleasable),
     })
     .await

@@ -31,7 +31,7 @@ use crate::core::{Decider, SessionId};
 const MINUTES: u64 = 60 * 1000;
 
 /// A second machine: its own vault, whose `work` is another persona.
-fn second_machine() -> tempfile::TempDir {
+pub(super) fn second_machine() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let opened =
         bootstrap::open_storage(&dir.path().join("vault"), Unlock::passphrase(PASSPHRASE)).unwrap();
@@ -58,7 +58,7 @@ fn grants() -> serde_json::Value {
 
 /// An unlocked custodian whose consent mechanism prompts, its machine's
 /// device identity minted as an app's first device key mints it.
-fn custodian(dir: &tempfile::TempDir) -> (Harness, SessionId) {
+pub(super) fn custodian(dir: &tempfile::TempDir) -> (Harness, SessionId) {
     let mut h = Harness::new(config(dir, "prompt", grants()));
     let session = h.open(djinn());
     h.unlock(session);
@@ -90,7 +90,7 @@ fn open() -> PairingStep {
     open_for(10 * MINUTES, &["identity.act", "private.read"])
 }
 
-fn step(h: &mut Harness, session: SessionId, step: PairingStep) -> Outcome {
+pub(super) fn step(h: &mut Harness, session: SessionId, step: PairingStep) -> Outcome {
     h.outcome(session, Operation::Pairing { step })
 }
 
@@ -102,7 +102,7 @@ fn made(outcome: Outcome) -> (Option<Vec<u8>>, Option<String>) {
     }
 }
 
-fn message(outcome: Outcome) -> Vec<u8> {
+pub(super) fn message(outcome: Outcome) -> Vec<u8> {
     made(outcome).0.expect("a message to carry")
 }
 
@@ -126,7 +126,7 @@ fn reveal(reveal: Vec<u8>) -> PairingStep {
     }
 }
 
-fn install(bundle: Vec<u8>, profile: &str) -> PairingStep {
+pub(super) fn install(bundle: Vec<u8>, profile: &str) -> PairingStep {
     PairingStep::Install {
         bundle: Bytes(bundle),
         profile: profile.into(),
@@ -136,7 +136,7 @@ fn install(bundle: Vec<u8>, profile: &str) -> PairingStep {
 
 /// Ask to confirm `shown`: the custodian's own prompt, which names the code
 /// (D43), and what it answers once its owner decides.
-fn confirm(h: &mut Harness, session: SessionId, shown: &str, approve: bool) -> Outcome {
+pub(super) fn confirm(h: &mut Harness, session: SessionId, shown: &str, approve: bool) -> Outcome {
     let confirm = PairingStep::Confirm { code: shown.into() };
     let (id, effects) = h.request(session, Operation::Pairing { step: confirm });
     assert!(
@@ -159,7 +159,7 @@ fn confirm(h: &mut Harness, session: SessionId, shown: &str, approve: bool) -> O
 }
 
 /// Both machines up to the code, which each shows the same.
-fn compared(first: &mut Harness, a: SessionId, second: &mut Harness, b: SessionId) -> String {
+pub(super) fn compared(first: &mut Harness, a: SessionId, second: &mut Harness, b: SessionId) -> String {
     let ticket = message(step(first, a, open()));
     let response = message(step(second, b, answering(ticket)));
     let (revealed, shown) = made(step(first, a, accept(response)));
@@ -170,7 +170,7 @@ fn compared(first: &mut Harness, a: SessionId, second: &mut Harness, b: SessionI
 }
 
 /// Every file under a root, with its bytes.
-fn files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+pub(super) fn files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     let Ok(entries) = std::fs::read_dir(root) else {
         return Vec::new();
     };
@@ -188,7 +188,7 @@ fn files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 }
 
 /// The files of `root` that are not as `before` had them.
-fn changed(root: &Path, before: &[(PathBuf, Vec<u8>)]) -> Vec<PathBuf> {
+pub(super) fn changed(root: &Path, before: &[(PathBuf, Vec<u8>)]) -> Vec<PathBuf> {
     let after = files(root);
     let differs = |from: &[(PathBuf, Vec<u8>)], to: &[(PathBuf, Vec<u8>)]| -> Vec<PathBuf> {
         let missing = |file: &&(PathBuf, Vec<u8>)| !to.contains(file);
@@ -203,10 +203,10 @@ fn changed(root: &Path, before: &[(PathBuf, Vec<u8>)]) -> Vec<PathBuf> {
     all
 }
 
-type Held = (String, Vec<String>, String);
+pub(super) type Held = (String, Vec<String>, String);
 
 /// A persona's documents as a custodian answers them, and this machine's tag.
-fn held(h: &mut Harness, session: SessionId, persona: &str) -> Held {
+pub(super) fn held(h: &mut Harness, session: SessionId, persona: &str) -> Held {
     let documents = Operation::Documents {
         persona: Some(persona.into()),
     };

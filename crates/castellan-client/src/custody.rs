@@ -182,6 +182,10 @@ pub enum CustodyCall {
     },
     /// One step of enrolling a second machine (persona document D40).
     Pairing(PairingCall),
+    /// Hand djinn's custodian a signed persona document for a persona whose
+    /// document it holds; the later of the two stands (D36). Public, and
+    /// answered while locked.
+    TakePersonaDocument { document: String },
 }
 
 impl CustodyCall {
@@ -219,6 +223,7 @@ impl CustodyCall {
             Self::Documents { .. } => CustodyOperation::Documents,
             Self::PublishDeviceEntries { .. } => CustodyOperation::PublishDeviceEntries,
             Self::Pairing(step) => step.operation(),
+            Self::TakePersonaDocument { .. } => CustodyOperation::TakePersonaDocument,
             Self::AsProfile { .. } => unreachable!("unwrapped above"),
         }
     }
@@ -440,6 +445,8 @@ pub enum CustodyAnswer {
     Documents(PersonaDocuments),
     /// What a pairing step made.
     Pairing(PairingMade),
+    /// What custody did with a persona document handed to it.
+    DocumentTaken(TakenDocument),
 }
 
 /// A released device key: a carrier key's public half and seed, or a
@@ -555,7 +562,7 @@ impl From<KeySource> for SaltSource {
 }
 
 mod documents;
-pub use documents::{DeviceEntry, DeviceService, PersonaDocuments};
+pub use documents::{DeviceEntry, DeviceService, PersonaDocuments, TakenDocument};
 
 mod pairing;
 pub use pairing::{PairingCall, PairingMade};

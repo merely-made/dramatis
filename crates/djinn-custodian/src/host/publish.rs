@@ -12,7 +12,7 @@ use custody_wire::contract::DeviceEntry;
 use personae::{IdentityProvider as _, PersonaId};
 
 use super::{HostCustody, Refusal, identity, persona_id, storage};
-use crate::wallet::documents::{Published, system_clock};
+use crate::wallet::documents::{self, Published, system_clock};
 use crate::wallet::publish::{self, Documents, Master, Signer};
 
 impl HostCustody {
@@ -77,6 +77,23 @@ impl HostCustody {
             },
         };
         publish::read(root, persona, !self.is_locked())
+    }
+
+    /// Take a persona document an app carried (P3c): whether it replaced
+    /// the one held, and whether the one that stands lists this machine
+    /// (unknown while locked). Answerable locked.
+    ///
+    /// # Errors
+    ///
+    /// As [`documents::take_persona`].
+    pub fn take_persona_document(&self, text: &str) -> Result<(bool, Option<bool>), Refusal> {
+        let root = self.wallet()?;
+        let (master, stored) = documents::take_persona(root, text)?;
+        let listed = match self.is_locked() {
+            true => None,
+            false => documents::lists_this_machine(root, &master)?,
+        };
+        Ok((stored, listed))
     }
 
     /// Set this machine's entries in its device document for the open

@@ -173,6 +173,12 @@ impl Core {
                 .vault
                 .documents(persona.as_deref())
                 .map_or_else(refuse, |held| success(device::documents_answer(held))),
+            Operation::TakePersonaDocument { document } => self
+                .vault
+                .take_persona_document(&document)
+                .map_or_else(refuse, |(stored, listed)| {
+                    success(Answer::DocumentTaken { stored, listed })
+                }),
             Operation::PublicKey { source, profile } => self
                 .vault
                 .public_key(source, profile.as_deref())

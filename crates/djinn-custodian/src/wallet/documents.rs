@@ -245,6 +245,42 @@ pub fn adopt_persona(
         .map(|(_, published)| published)
 }
 
+/// Take a persona document an app carried (persona document plan, P3c):
+/// stored only where a document of the same persona is already held and
+/// this one is later (D36). Returns the persona's master key and whether
+/// it was stored.
+///
+/// # Errors
+///
+/// `document-invalid` for one that does not verify, or that shares the held
+/// one's time with other content; `persona-not-held`; a storage refusal.
+pub fn take_persona(root: &Path, text: &str) -> Result<([u8; 32], bool), Refusal> {
+    let brought = PersonaDocument::parse_signed(text).map_err(invalid)?;
+    let master = *brought.document().controller();
+    let persona = PersonaId::for_master(&master);
+    let held = held_persona(root, &master)?.ok_or(Refusal("persona-not-held"))?;
+    let stored = brought.replaces(&held).map_err(invalid)?;
+    if stored {
+        save_document(&persona_document_path(root, persona), text).map_err(storage)?;
+    }
+    Ok((master, stored))
+}
+
+/// Whether the persona document held for `master` lists this machine: its
+/// tag, under its own document key. `None` with no device identity.
+///
+/// # Errors
+///
+/// `locked` when the identity is sealed, or a storage refusal.
+pub fn lists_this_machine(root: &Path, master: &[u8; 32]) -> Result<Option<bool>, Refusal> {
+    let Some((tag, key)) = device_face(root, PersonaId::for_master(master), None)? else {
+        return Ok(None);
+    };
+    let own = key.public_key().to_bytes();
+    let held = held_persona(root, master)?;
+    Ok(held.map(|held| held.document().device_key(&tag) == Some(&own)))
+}
+
 /// Bring this machine's device document under `listed` to what `change`
 /// makes of the stored one (an empty one when none verifies), signed with
 /// `key` and stored only when it differs. Returns the stored text.

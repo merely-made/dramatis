@@ -10,12 +10,19 @@
 use uuid::Uuid;
 
 use super::{BlockingCustodyClient, CustodyClient, CustodyClientError, mismatch};
-use crate::custody::{CustodyAnswer, CustodyCall, DeviceEntry, PersonaDocuments};
+use crate::custody::{CustodyAnswer, CustodyCall, DeviceEntry, PersonaDocuments, TakenDocument};
 
 fn expect_documents(answer: CustodyAnswer) -> Result<PersonaDocuments, CustodyClientError> {
     match answer {
         CustodyAnswer::Documents(documents) => Ok(documents),
         other => Err(mismatch("documents", &other)),
+    }
+}
+
+fn expect_taken(answer: CustodyAnswer) -> Result<TakenDocument, CustodyClientError> {
+    match answer {
+        CustodyAnswer::DocumentTaken(taken) => Ok(taken),
+        other => Err(mismatch("take_persona_document", &other)),
     }
 }
 
@@ -55,6 +62,21 @@ impl CustodyClient {
     ) -> Result<PersonaDocuments, CustodyClientError> {
         expect_documents(self.call(publish(persona, device_label, entries)).await?)
     }
+
+    /// Hand custody a signed persona document for a persona whose document
+    /// it holds. Custody verifies it and keeps the later of the two.
+    ///
+    /// # Errors
+    ///
+    /// The application's or the custodian's refusal (a document that does
+    /// not verify, or a persona custody holds no document for), or a
+    /// transport error.
+    pub async fn take_persona_document(
+        &mut self,
+        document: String,
+    ) -> Result<TakenDocument, CustodyClientError> {
+        expect_taken(self.call(CustodyCall::TakePersonaDocument { document }).await?)
+    }
 }
 
 impl BlockingCustodyClient {
@@ -82,5 +104,17 @@ impl BlockingCustodyClient {
         entries: Vec<DeviceEntry>,
     ) -> Result<PersonaDocuments, CustodyClientError> {
         expect_documents(self.call(publish(persona, device_label, entries))?)
+    }
+
+    /// See [`CustodyClient::take_persona_document`].
+    ///
+    /// # Errors
+    ///
+    /// As [`CustodyClient::take_persona_document`].
+    pub fn take_persona_document(
+        &mut self,
+        document: String,
+    ) -> Result<TakenDocument, CustodyClientError> {
+        expect_taken(self.call(CustodyCall::TakePersonaDocument { document })?)
     }
 }

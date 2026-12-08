@@ -249,3 +249,25 @@ fn the_document_calls_round_trip_and_a_publish_needs_every_label() {
         Err(CustodyRefusal::Undeclared { .. })
     ));
 }
+
+#[test]
+fn taking_a_persona_document_round_trips_and_names_its_operation() {
+    let call = CustodyCall::TakePersonaDocument {
+        document: "{}".into(),
+    };
+    let text = serde_json::to_string(&call).unwrap();
+    assert_eq!(serde_json::from_str::<CustodyCall>(&text).unwrap(), call);
+    assert_eq!(call.operation(), CustodyOperation::TakePersonaDocument);
+    assert!(!call.answers_as_profile());
+    for listed in [None, Some(false), Some(true)] {
+        let answer = CustodyAnswer::DocumentTaken(TakenDocument {
+            stored: listed.is_some(),
+            listed,
+        });
+        let text = serde_json::to_string(&answer).unwrap();
+        assert_eq!(
+            serde_json::from_str::<CustodyAnswer>(&text).unwrap(),
+            answer
+        );
+    }
+}

@@ -20,8 +20,8 @@ built: a device's key-agreement key, a production path for enrolling a second de
 consumers (P4), the signing rule on the wire (P5). No app publishes yet. The same day the forks
 of the first two were ruled (D38 to D41) and written as phases K and E.
 2026-12-08: phases K and E are built (D42, D43 ruled on the way). P3's four forks are ruled (D44
-to D47) and P3 is written in four parts; P3a, the directory in insigne, is built. Not built: P3b
-to P3d, P4, P5.
+to D47) and P3 is written in four parts. Built: P3a, the directory in insigne; P3b, Murm's dial
+and admission; P3c, custody taking a newer persona document. Not built: P3d, P4, P5.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -323,10 +323,12 @@ carrier key absent from every verified document is refused at admission. In part
   author key; after a newer persona document drops one, dialing it stops and its session is
   refused.
 - P3c, custody, a newer persona document (D40's pattern). A custody operation takes a persona
-  document as text for a persona this vault has a profile of. It is stored only if it verifies
-  under that persona's master key and is later than the one held. This machine's device document
-  is signed again under it when still listed; a machine it no longer lists signs none and says
-  so. Armillary declares the operation; castellan-client and dramatis-resident carry it.
+  document as text for a persona whose document custody already holds. It is stored only if it
+  verifies under that persona's master key and is later than the one held. This machine's device
+  document stands under it when still listed, with nothing signed again (it verifies under the
+  listed tag and key); a machine it no longer lists is told so and signs none. Armillary
+  declares the operation; castellan-client and dramatis-resident carry it. *Corrected
+  2026-12-08:* this said the device document "is signed again"; nothing needs signing.
 - P3d, custody, after a rotation (D47). An enrolled machine keeps its pairing's wrapping key,
   sealed under its own device store. The first machine's custodian makes a refresh message for
   one device, the newest persona document and the rewrapped epochs, authenticated under that
@@ -1143,6 +1145,21 @@ and admits nobody by a lookup. Mark: **"Murm, once (Recommended)"**.
 - Distillery, Mere and Knot call it in P4; none writes its own.
 - Not taken: each consumer writing its own dial and admission.
 
+- *Corrected 2026-12-08:* the card said Murm's transport crate depends on insigne. That was a
+  dev-dependency; the `murm` crate has an optional one. P3b makes insigne (`document`) an
+  optional dependency of the transport crate, behind its `directory` feature.
+- *Mine, to be judged (as built, P3b):*
+  - The code is `transport::directory`, behind the feature `directory`. `route` and `route_of`
+    answer owned facts (persona, master, tag, label, author key, carrier key, addresses), so no
+    lock on the caller's directory is held across a dial.
+  - `Transport` gains `learn_address(peer, carrier, endpoint)`, defaulted to taking none. `dial`
+    hands the transport every address the device published, then connects to the carrier key.
+    Carriers answer to the names `iroh` (an endpoint ticket), `i2p` (its ticket) and `memory`.
+    An address that names another peer stops the dial. Reticulum takes none.
+  - An author whose label lists no carrier key is not routed. An accepted session the transport
+    authenticated no peer for is refused. Closing a refused session is the caller's.
+  - `admit` answers by carrier key alone and `admit_of` within a named persona (D46).
+
 Links: area custody · draws on persona document D44 · plans P3, P4 · summary Murm's transport crate turns a directory answer into a dial and an admission, once, for every consumer.
 
 ### persona document D46. A key two personas list answers nobody by key alone (2026-12-08)
@@ -1241,6 +1258,16 @@ Not rulings. Each is what the P2 lane was briefed to build.
   rule is one operation per call; D34 named the one.
 - The custodian's wire version stays 2, as it did for the device-key operations.
 - The resident's in-process test host publishes on a publish call and not at unlock.
+- For P3c, taking a newer persona document: the operation is `TakePersonaDocument`, answered
+  with whether the document replaced the one held and whether the one now held lists this
+  machine. It is admitted by the snapshot grant, the one that reads the documents, with that
+  grant's consent, and answers while locked; locked, whether this machine is listed is not
+  answered. It is taken only for a persona whose document custody already holds
+  (`persona-not-held` otherwise), so nothing is learned about a stranger through it. An earlier
+  or equal one is left out and is not an error. A machine the new document drops keeps its files
+  and its profile; its next publish refuses `device-not-listed`. A machine that holds the master
+  takes one as any other does; by the code, not by a test, it lists itself again at its next
+  unlock (D37). Taking raises no prompt of its own. The in-process host takes one too.
 
 ### Found on the way
 
@@ -1532,6 +1559,38 @@ Not rulings. Each is what the P2 lane was briefed to build.
   and each when named, with the answer before the claim as control; a key two devices of one
   persona list answers nobody. Gates: insigne with `document`, all targets, 25, 3, 17, 6, 15,
   25, 5, 9, 2 and 7 passed. *Not run:* any Linux or Mac machine; any consumer.
+- 2026-12-08. P3b built in Murm (`11f673f`), on this laptop, Windows alone:
+  `transport::directory` (`route`, `route_of`, `dial`, `admit`, `admit_of`, `ListedDevice`,
+  `Refused`), `Transport::learn_address` on the trait and in the iroh, I2P and memory
+  transports, `MemoryTransport::mesh`. Seven tests: two devices of one persona are each dialed
+  by their own author key and each admits the dialler; a newer persona document without one
+  ends its dial and refuses its session, the other as control; an unlisted carrier and an
+  unauthenticated session are refused; a key two personas list is dialed and admitted only by
+  name; an address naming another peer stops the dial; an author with no carrier key is not
+  routed; a loopback iroh endpoint is dialed at the ticket its document published. Gates: the
+  transport crate with `directory` 75 (1 ignored), 1 and 2; mere-comms 28, murm 71, murm-holder
+  8, murm-resolve 7, murm-sync 40, 1, 10 and 7, murm's `session_lane` 9; Murm's hooks. insigne
+  re-exports `Uuid` for it (`d398c7d`). *Not run:* any Linux or Mac machine; I2P's
+  `learn_address` (no SAM session in tests); any consumer.
+- 2026-12-08. P3c built on this laptop, Windows alone. Wire: `Operation::TakePersonaDocument`,
+  `Answer::DocumentTaken`. Custodian: `wallet::documents::take_persona` and
+  `lists_this_machine`, `HostCustody::take_persona_document`. Armillary declares
+  `take_persona_document` (`e9dd86a`). Client: `CustodyCall::TakePersonaDocument`,
+  `CustodyAnswer::DocumentTaken`, `take_persona_document` on both clients. Resident: the host
+  trait's `take_persona_document`, in the remote and in-process hosts. Tests: in the custodian
+  (`take_document_tests.rs`), an enrolled second machine refuses a changed document and one for
+  a persona it holds no document for, with no file changed; leaves an earlier one out; stores a
+  later one listing a third device, with its own device document still verifying under it;
+  stores a later one without itself, is told so, and then refuses to publish
+  (`device-not-listed`); takes one while locked; the first machine takes the same one; and an
+  application without the snapshot grant is refused as reading is. In the client, the call
+  round trips and names its operation. In the resident (`tests/device_keys.rs`), through a
+  served custodian: undeclared is refused before custody; an earlier one is kept; a changed one
+  comes back `document-invalid`; a later one stands and reads back; a locked custodian answers
+  `persona-not-held`, not locked. Gates: custody-wire 13, the custodian 120, castellan-client
+  with `client` 30, the resident with `in-process-custody` 17, 1, 9, 4, 1, 1 and 1, castellan
+  with `wallet,test-support` 208, 3 and 6. *Not run:* any Linux or Mac machine; a grant whose
+  consent prompts; any app carrying a document between machines.
 
 ## Sources
 

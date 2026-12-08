@@ -93,6 +93,7 @@ impl Core {
                         Operation::Snapshot {}
                             | Operation::WalletPublic {}
                             | Operation::Documents { .. }
+                            | Operation::TakePersonaDocument { .. }
                     )
                 {
                     return Some(Outcome::refused("locked"));

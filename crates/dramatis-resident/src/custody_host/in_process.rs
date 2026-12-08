@@ -19,7 +19,7 @@ use custody_wire::contract::PayloadOperation;
 use custody_wire::secret::Bytes;
 use dramatis::authentication::PassphraseChangeFailureV1;
 use dramatis::intents::{CreateProfileIntentV1, SwitchProfileIntentV1};
-use castellan_client::custody::{CustodyRefusal, DeviceEntry, EpochKeyRequest, KeySource, PersonaDocuments, ReleasedDeviceKey, ReleasedEpochKey, ReleasedKey, StationGrantRequest};
+use castellan_client::custody::{CustodyRefusal, DeviceEntry, EpochKeyRequest, KeySource, PersonaDocuments, ReleasedDeviceKey, ReleasedEpochKey, ReleasedKey, StationGrantRequest, TakenDocument};
 use djinn_custodian::wallet::documents::system_clock;
 use djinn_custodian::wallet::publish;
 use castellan_client::custody_payload::{PayloadBytes, PayloadOperation as AppPayload, PayloadRequest, PayloadResult};
@@ -265,6 +265,16 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
         let master = IdentityProvider::master_public_key(self).to_bytes();
         let persona = persona.unwrap_or_else(|| PersonaId::for_master(&master));
         publish::read(wallet_root, persona, !PersonaeHost::is_locked(self)).map(documents).map_err(wallet_refusal)
+    }
+
+    fn take_persona_document(&self, wallet_root: &Path, document: &str) -> Result<TakenDocument, CustodyRefusal> {
+        use djinn_custodian::wallet::documents::{lists_this_machine, take_persona};
+        let (master, stored) = take_persona(wallet_root, document).map_err(wallet_refusal)?;
+        let listed = match PersonaeHost::is_locked(self) {
+            true => None,
+            false => lists_this_machine(wallet_root, &master).map_err(wallet_refusal)?,
+        };
+        Ok(TakenDocument { stored, listed })
     }
 
     fn publish_device_entries(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, entries: &[DeviceEntry]) -> Result<PersonaDocuments, CustodyRefusal> {

@@ -394,6 +394,7 @@ fn answer_name(answer: &CustodyAnswer) -> &'static str {
         CustodyAnswer::DeviceAuthorKey { .. } => "a device author key",
         CustodyAnswer::Documents(_) => "a persona's documents",
         CustodyAnswer::Pairing(_) => "a pairing step",
+        CustodyAnswer::DocumentTaken(_) => "a taken document",
     }
 }
 

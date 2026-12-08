@@ -90,12 +90,14 @@ mod validate;
 pub const DEVICE_GRANT_SCHEMA_VERSION: u32 = 1;
 /// Current wrap format for private-epoch material in remote-auth grants.
 pub const WRAPPED_PRIVATE_EPOCH_FORMAT_V1: &str = "xchacha20poly1305-v1";
-/// Pairing transcript context for deriving the remote-auth wrapping key.
-pub const REMOTE_AUTH_PAIRING_WRAP_CONTEXT_V1: &str = "mere.wallet.remote-auth.wrap.v1";
-/// Pairing transcript context for deriving the six-digit pairing code.
-pub const REMOTE_AUTH_PAIRING_SAS_CONTEXT_V1: &str = "mere.wallet.remote-auth.sas.v1";
-/// Schema version for QR / code transported remote-auth pairing tickets.
-pub const REMOTE_AUTH_PAIRING_TICKET_SCHEMA_VERSION: u32 = 1;
+/// What begins the HKDF info of a pairing's wrapping key.
+pub const REMOTE_AUTH_PAIRING_WRAP_INFO: &str = "DRAMATIS_PAIRING_WRAP";
+/// What begins the info of the MAC over what a confirmed pairing sends.
+pub const REMOTE_AUTH_PAIRING_MAC_INFO: &str = "DRAMATIS_PAIRING_MAC";
+/// What begins the HKDF info of a pairing's compared code.
+pub const REMOTE_AUTH_PAIRING_SAS_INFO: &str = "DRAMATIS_PAIRING_SAS";
+/// Schema version for remote-auth pairing tickets; 2 carries a commitment.
+pub const REMOTE_AUTH_PAIRING_TICKET_SCHEMA_VERSION: u32 = 2;
 /// Random secret bytes carried by a remote-auth pairing ticket.
 pub const REMOTE_AUTH_PAIRING_SECRET_LEN: usize = 16;
 /// Schema version for a typed remote-auth enrollment bundle.
@@ -138,12 +140,11 @@ pub fn remote_auth_capability_slot_id(device_id: DeviceId) -> String {
 }
 
 pub use epochs::wrapped_epoch_aad;
-pub use pairing::{derive_pairing_key_from_transcript, remote_auth_pairing_transcript};
 pub use records::{
     upsert_grant_index, upsert_local_remote_auth_record, upsert_remote_auth_device_record,
 };
 pub use validate::{
-    validate_paired_remote_auth_spec, validate_remote_auth_enrollment_bundle,
+    validate_pairing_epochs, validate_remote_auth_enrollment_bundle,
     validate_remote_auth_spec,
 };
 
@@ -164,14 +165,12 @@ pub use epochs::{
     unwrap_private_epoch_material, wrap_private_epoch_material,
 };
 pub use errors::{
-    DeviceGrantError, EnrollmentBundleError, PairingCodeError, PairingMaterialError,
-    PairingTicketError, WrappedEpochError,
+    DeviceGrantError, EnrollmentBundleError, PairingError, PairingTicketError, WrappedEpochError,
 };
 pub use old_grant::legacy_grant_hint;
 pub use pairing::{
-    decode_remote_auth_pairing_ticket, derive_remote_auth_pairing_material,
-    encode_remote_auth_pairing_ticket, format_remote_auth_pairing_code,
-    mint_remote_auth_pairing_ticket, parse_remote_auth_pairing_code,
+    ConfirmedPairing, Paired, PairingAnswer, PairingClaims, PairingOffer,
+    decode_remote_auth_pairing_ticket, encode_remote_auth_pairing_ticket,
 };
 pub use revocation::{
     device_is_fully_revoked, fold_revocations, load_revocation_ledger, revocation_ledger_path,
@@ -179,7 +178,8 @@ pub use revocation::{
 };
 pub use trust::{GrantStanding, assess_device_grant, wallet_trusted_roots};
 pub use types::{
-    EpochCarriage, PairedRemoteAuthGrantSpec, PrivateEpochPlaintext, RemoteAuthEnrollmentBundle,
-    RemoteAuthGrantSpec, RemoteAuthPairingMaterial, RemoteAuthPairingResponse,
+    EpochCarriage, PairingBundleBody, PairingDeviceDocument, PrivateEpochPlaintext,
+    RemoteAuthEnrollmentBundle, RemoteAuthGrantSpec, RemoteAuthPairingBundle,
+    RemoteAuthPairingResponse, RemoteAuthPairingReveal,
     RemoteAuthPairingTicket, RemoteAuthPairingTicketRequest, WrappedEpochMaterial,
 };

@@ -4,8 +4,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! Issuing a remote-auth device grant: directly, from a pairing response, or
-//! from a minted ticket.
+//! Issuing a remote-auth device grant: directly, or for a pairing an owner
+//! confirmed.
 
 use std::io;
 use std::path::Path;
@@ -136,42 +136,35 @@ pub(crate) fn store_wrapped_epochs(
     Ok(())
 }
 
-/// Issue one remote-auth device grant directly from a pre-shared pairing secret
-/// and plaintext private-epoch material. The grant and wrapping key are saved
-/// before the six-digit code is returned, so the code cannot gate issuance
-/// (a known defect; dramatis_repo D16 replaces this derivation).
-pub fn issue_remote_auth_device_grant_from_pairing<M: PersonaMasters + ?Sized>(
+/// Issue one remote-auth device grant for a pairing an owner confirmed
+/// (dramatis_repo D16, persona document D38). The plaintext epochs are
+/// wrapped under the pairing's key, which is kept so a later rotation can
+/// refresh the grant. Only `Paired::confirm` makes the value this takes, so
+/// nothing is written for a code nobody compared.
+pub fn issue_remote_auth_device_grant_for_pairing<M: PersonaMasters + ?Sized>(
     data_root: &Path,
-    spec: &PairedRemoteAuthGrantSpec,
+    pairing: &ConfirmedPairing,
+    private_epochs: &[PrivateEpochPlaintext],
     masters: &M,
-) -> io::Result<(DeviceGrantSet, RemoteAuthPairingMaterial)> {
-    validate_paired_remote_auth_spec(data_root, spec)?;
+) -> io::Result<DeviceGrantSet> {
+    let (ticket, response) = (pairing.ticket(), pairing.response());
+    if is_expired(ticket.expires_at_ms, unix_time_ms()?) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("remote-auth pairing ticket {} is expired", ticket.ticket_id),
+        ));
+    }
+    validate_pairing_epochs(data_root, ticket, private_epochs)?;
 
-    let seed = load_identity_seed(data_root)?.ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::NotFound,
-            "wallet root missing identity/master.seed; bootstrap the wallet first",
-        )
-    })?;
-    let provider = InMemoryProvider::from_seed(seed);
-    let delegator_pubkey = DevicePublicKey::from(provider.master_public_key());
-    let pairing = derive_remote_auth_pairing_material(
-        &spec.pairing_secret,
-        delegator_pubkey,
-        spec.delegatee_pubkey,
-        spec.device_id,
-    )
-    .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
-
-    let wrapped_private_epochs = spec
-        .private_epochs
+    let wrapping_key = pairing.wrapping_key();
+    let wrapped_private_epochs = private_epochs
         .iter()
         .map(|epoch| {
             wrap_private_epoch_material(
                 epoch.persona_id,
                 epoch.epoch_id,
                 &epoch.epoch_secret,
-                pairing.wrapping_key,
+                wrapping_key,
             )
             .map(|material| EpochCarriage {
                 persona_id: epoch.persona_id,
@@ -184,43 +177,6 @@ pub fn issue_remote_auth_device_grant_from_pairing<M: PersonaMasters + ?Sized>(
     let grant = issue_remote_auth_device_grant(
         data_root,
         &RemoteAuthGrantSpec {
-            device_id: spec.device_id,
-            delegatee_pubkey: spec.delegatee_pubkey,
-            label: spec.label.clone(),
-            exposure: spec.exposure,
-            issued_at_ms: spec.issued_at_ms,
-            expires_at_ms: spec.expires_at_ms,
-            personas: spec.personas.clone(),
-            scopes: spec.scopes.clone(),
-            attenuations: spec.attenuations.clone(),
-            wrapped_private_epochs,
-        },
-        masters,
-    )?;
-    upsert_remote_auth_wrapping_key(data_root, spec.device_id, None, pairing.wrapping_key)?;
-    Ok((grant, pairing))
-}
-
-/// Issue one remote-auth device grant from a previously minted pairing ticket
-/// plus the new device's response. This is the typed seam between the QR/code
-/// exchange and the grant-issuance step.
-pub fn issue_remote_auth_device_grant_from_ticket<M: PersonaMasters + ?Sized>(
-    data_root: &Path,
-    ticket: &RemoteAuthPairingTicket,
-    response: &RemoteAuthPairingResponse,
-    private_epochs: Vec<PrivateEpochPlaintext>,
-    masters: &M,
-) -> io::Result<(DeviceGrantSet, RemoteAuthPairingMaterial)> {
-    let now_ms = unix_time_ms()?;
-    if is_expired(ticket.expires_at_ms, now_ms) {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!("remote-auth pairing ticket {} is expired", ticket.ticket_id),
-        ));
-    }
-    let (grant, pairing) = issue_remote_auth_device_grant_from_pairing(
-        data_root,
-        &PairedRemoteAuthGrantSpec {
             device_id: response.device_id,
             delegatee_pubkey: response.delegatee_pubkey,
             label: response.label.clone(),
@@ -230,8 +186,7 @@ pub fn issue_remote_auth_device_grant_from_ticket<M: PersonaMasters + ?Sized>(
             personas: ticket.personas.clone(),
             scopes: ticket.scopes.clone(),
             attenuations: ticket.attenuations.clone(),
-            pairing_secret: ticket.pairing_secret.to_vec(),
-            private_epochs,
+            wrapped_private_epochs,
         },
         masters,
     )?;
@@ -239,9 +194,9 @@ pub fn issue_remote_auth_device_grant_from_ticket<M: PersonaMasters + ?Sized>(
         data_root,
         response.device_id,
         Some(ticket.ticket_id),
-        pairing.wrapping_key,
+        wrapping_key,
     )?;
-    Ok((grant, pairing))
+    Ok(grant)
 }
 
 #[cfg(test)]
@@ -385,104 +340,110 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    fn fixture_epochs() -> Vec<PrivateEpochPlaintext> {
+        vec![PrivateEpochPlaintext {
+            persona_id: fixture_persona(),
+            epoch_id: fixture_epoch(),
+            epoch_secret: b"private-epoch-seed".to_vec(),
+        }]
+    }
+
     #[test]
-    fn issue_remote_auth_device_grant_from_pairing_wraps_private_epochs() {
+    fn a_confirmed_pairing_issues_a_grant_whose_epochs_the_second_machine_opens() {
         let root = temp_data_root("remote-auth-pairing");
         crate::custody::wallet::ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
 
-        let spec = sample_paired_remote_auth_spec();
-        let (grant, pairing) = issue_remote_auth_device_grant_from_pairing(&root, &spec, &masters()[..]).unwrap();
+        let (first, second) =
+            confirmed_pairing(&sample_pairing_ticket_request(), sample_pairing_claims());
+        let grant =
+            issue_remote_auth_device_grant_for_pairing(&root, &first, &fixture_epochs(), &masters()[..])
+                .unwrap();
         assert_all_certificates_check(&grant);
-        assert_eq!(pairing.short_auth_string.len(), 6);
+        // The second machine never saw the first's key, only derived its own.
         assert_eq!(
             unwrap_private_epoch_material(
                 &stored_epochs_for(&root, &grant, fixture_persona())[0],
                 fixture_persona(),
                 fixture_epoch(),
-                pairing.wrapping_key
+                second.wrapping_key()
             )
             .unwrap(),
             b"private-epoch-seed".to_vec()
         );
+        let kept = load_remote_auth_wrapping_key_bridge(&root).unwrap().unwrap();
+        assert_eq!(kept.keys.len(), 1);
+        assert_eq!(kept.keys[0].ticket_id, Some(first.ticket().ticket_id));
+        assert_eq!(kept.keys[0].wrapping_key, first.wrapping_key());
 
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// Phase E2: a pairing that is refused, abandoned or expired leaves the
+    /// wallet as it was, byte for byte.
     #[test]
-    fn issue_remote_auth_device_grant_from_pairing_rejects_private_read_without_epochs() {
-        let root = temp_data_root("remote-auth-pairing-missing-epochs");
+    fn a_pairing_that_does_not_issue_leaves_the_wallet_byte_for_byte() {
+        let root = temp_data_root("remote-auth-pairing-refused");
         crate::custody::wallet::ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
+        let before = tree(&root);
+        assert!(!before.is_empty(), "the control: the snapshot sees the wallet");
+        let issue = |pairing: &ConfirmedPairing, epochs: &[PrivateEpochPlaintext]| {
+            issue_remote_auth_device_grant_for_pairing(&root, pairing, epochs, &masters()[..])
+                .unwrap_err()
+                .kind()
+        };
+        let request = sample_pairing_ticket_request();
 
-        let mut spec = sample_paired_remote_auth_spec();
-        spec.private_epochs.clear();
-        let err = issue_remote_auth_device_grant_from_pairing(&root, &spec, &masters()[..]).unwrap_err();
-        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        // Abandoned: the exchange ran and nobody confirmed the code.
+        let offer = PairingOffer::mint(&request).unwrap();
+        let answer =
+            PairingAnswer::new(offer.ticket().clone(), sample_pairing_claims(), 1).unwrap();
+        drop(offer.accept(answer.response(), 1).unwrap());
+        assert_eq!(tree(&root), before);
 
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn issue_remote_auth_device_grant_from_pairing_rejects_epoch_outside_persona_set() {
-        let root = temp_data_root("remote-auth-pairing-persona-mismatch");
-        crate::custody::wallet::ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
-
-        let mut spec = sample_paired_remote_auth_spec();
-        spec.private_epochs.push(PrivateEpochPlaintext {
+        // Refused: private.read with no epoch, and an epoch of a persona the
+        // ticket does not name.
+        let (first, _) = confirmed_pairing(&request, sample_pairing_claims());
+        assert_eq!(issue(&first, &[]), io::ErrorKind::InvalidInput);
+        let mut stray = fixture_epochs();
+        stray.push(PrivateEpochPlaintext {
             persona_id: second_persona(),
             epoch_id: second_epoch(),
             epoch_secret: b"bad".to_vec(),
         });
-        let err = issue_remote_auth_device_grant_from_pairing(&root, &spec, &masters()[..]).unwrap_err();
-        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(issue(&first, &stray), io::ErrorKind::InvalidInput);
+        assert_eq!(tree(&root), before);
+
+        // Expired: the ticket ran out between the compare and the issue.
+        let mut short = request.clone();
+        short.expires_at_ms = Some(short.issued_at_ms + 1);
+        let (expired, _) = confirmed_pairing(&short, sample_pairing_claims());
+        assert_eq!(issue(&expired, &fixture_epochs()), io::ErrorKind::PermissionDenied);
+        assert_eq!(tree(&root), before);
+
+        // The control: the same pairing, with its epochs, does write.
+        issue_remote_auth_device_grant_for_pairing(&root, &first, &fixture_epochs(), &masters()[..])
+            .unwrap();
+        assert_ne!(tree(&root), before);
 
         let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
-    fn issue_remote_auth_device_grant_from_ticket_wraps_private_epochs() {
-        let root = temp_data_root("remote-auth-ticket");
+    fn a_revoked_device_is_refused_a_pairing_before_anything_is_written() {
+        let root = temp_data_root("remote-auth-pairing-revoked");
         crate::custody::wallet::ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
+        let mut roster = crate::custody::wallet::load_device_roster(&root).unwrap().unwrap();
+        roster.revoked.push(fixture_device());
+        crate::custody::wallet::save_device_roster(&root, &roster).unwrap();
+        let before = tree(&root);
 
-        let ticket = mint_remote_auth_pairing_ticket(&sample_pairing_ticket_request());
-        let response = sample_pairing_response();
-        let epochs = vec![PrivateEpochPlaintext {
-            persona_id: fixture_persona(),
-            epoch_id: fixture_epoch(),
-            epoch_secret: b"private-epoch-seed".to_vec(),
-        }];
-        let (grant, pairing) =
-            issue_remote_auth_device_grant_from_ticket(&root, &ticket, &response, epochs, &masters()[..]).unwrap();
-        assert_all_certificates_check(&grant);
-        assert_eq!(
-            parse_remote_auth_pairing_code(&format_remote_auth_pairing_code(ticket.pairing_secret))
-                .unwrap(),
-            ticket.pairing_secret
-        );
-        assert_eq!(
-            unwrap_private_epoch_material(
-                &stored_epochs_for(&root, &grant, fixture_persona())[0],
-                fixture_persona(),
-                fixture_epoch(),
-                pairing.wrapping_key
-            )
-            .unwrap(),
-            b"private-epoch-seed".to_vec()
-        );
-
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn issue_remote_auth_device_grant_from_ticket_rejects_expired_ticket() {
-        let root = temp_data_root("remote-auth-ticket-expired");
-        crate::custody::wallet::ensure_wallet_state(&root, fixture_root(), "Studio PC").unwrap();
-
-        let mut ticket = mint_remote_auth_pairing_ticket(&sample_pairing_ticket_request());
-        ticket.expires_at_ms = Some(1);
-        let response = sample_pairing_response();
-        let err = issue_remote_auth_device_grant_from_ticket(&root, &ticket, &response, Vec::new(), &masters()[..])
-            .unwrap_err();
-        assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
+        let (first, _) =
+            confirmed_pairing(&sample_pairing_ticket_request(), sample_pairing_claims());
+        let error =
+            issue_remote_auth_device_grant_for_pairing(&root, &first, &fixture_epochs(), &masters()[..])
+                .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(tree(&root), before);
 
         let _ = std::fs::remove_dir_all(&root);
     }

@@ -914,6 +914,29 @@ and no scope. Mark: **"SAS, our commitment (Recommended)"**.
   under a key from the same exchange. The grant is issued only after the code is confirmed
   (D16, unchanged).
 - Not taken: vodozemac's `hpke` channel with its two-digit check code.
+- *Mine, to be judged (as built in `sporran::wallet_grant::pairing`, E1 and E2):*
+  - The commitment is SHA-256 over the first machine's exchange key as unpadded base64, then the
+    canonical CBOR of every ticket field but the commitment. Matrix hashes the key's base64, then
+    the canonical JSON of its start message. The commitment rides in the ticket, so the ticket is
+    schema version 2 and a version 1 ticket is refused.
+  - Four messages: ticket, response, reveal, bundle. Matrix's accept is the ticket here, and its
+    two MAC messages are the bundle's one.
+  - The code is Matrix's `decimal` form from vodozemac: three numbers of 1000 to 9191, shown
+    `1234-5678-9012`. The emoji form is not taken.
+  - The code and the wrapping key are vodozemac's HKDF output under info that begins
+    `DRAMATIS_PAIRING_SAS` or `DRAMATIS_PAIRING_WRAP` and continues with both exchange keys,
+    SHA-256 of the ticket's terms, SHA-256 of the response and the ticket id. So what the second
+    machine says of itself (device id, grant key, label, exposure, tags and document keys) is
+    inside the compared code. Matrix puts the two identities in the info and MACs the keys
+    after the compare.
+  - The bundle carries vodozemac's `calculate_mac` over SHA-256 of its body, info beginning
+    `DRAMATIS_PAIRING_MAC`, and is refused if it names a persona the ticket did not.
+  - A pairing can be issued for or installed only as a `ConfirmedPairing`, which only
+    `Paired::confirm` makes.
+  - Unchanged from before: the ticket's expiry is also the grant's.
+- The typed 32-hex code is gone: a ticket now carries its commitment, and D16 has the secret in
+  the QR. Graphshell's device pairing plan (2026-10-28, line 143) still names a typed code and is
+  that repository's to update, as D16 says.
 
 Links: area custody · refines dramatis_repo D16 · plans E · summary Pairing uses vodozemac's SAS for the exchange and the compared code; the hash commitment, message order and epoch-key wrap are ours.
 
@@ -1213,6 +1236,25 @@ Not rulings. Each is what the P2 lane was briefed to build.
   `in-process-custody` 7 passed against a served custodian, both now asking for the agreement
   key in every refusal case (K4). *Not run:* any Linux or Mac machine; an installed custodian;
   a transport using the key.
+- 2026-12-07. E1 and E2 built on this laptop, Windows alone. `sporran::wallet_grant::pairing`
+  is the exchange (`PairingOffer`, `PairingAnswer`, `Paired`, `ConfirmedPairing`) over
+  vodozemac 0.12.0's `Sas`; `derive_remote_auth_pairing_material`, the typed code and
+  `PairedRemoteAuthGrantSpec` are gone. Its nine tests: one code and one wrapping key on both
+  sides; a revealed key that is not the committed one and a ticket changed on the way both fail
+  the commitment; a changed response and a machine in the middle give different codes; expiry,
+  another ticket's messages and schema version 1 refuse; the MAC passes only its own bytes
+  between its own two machines; the commitment recomputed apart (sporran's library 76 passed).
+  castellan issues with `issue_remote_auth_device_grant_for_pairing` and installs with
+  `install_remote_auth_pairing_bundle`, each taking only a `ConfirmedPairing`; `_from_pairing`
+  and `_from_ticket` are gone and their tests run on the new flow. An abandoned, refused or
+  expired pairing and a revoked device leave the first machine's wallet byte for byte, a
+  changed, foreign or over-wide bundle leaves the second machine's, each with a control that
+  does write (castellan with `wallet,test-support`: library 204 passed, `wallet_authority` 6).
+  *Found:* a second machine with no wallet seed cannot seal a kept wrapping key, so it keeps
+  none and a grant re-sent after a rotation cannot be opened there yet (P3's). Graphshell's
+  `host/ports/mere-resident/tests/all/carriage_commissioning.rs` calls the removed
+  `issue_remote_auth_device_grant_from_pairing` in two tests and will not compile against
+  this commit. *Not run:* any Linux or Mac machine; E3 to E6.
 
 ## Sources
 

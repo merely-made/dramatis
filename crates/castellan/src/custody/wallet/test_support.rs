@@ -106,26 +106,6 @@ pub(super) fn sample_remote_auth_spec() -> RemoteAuthGrantSpec {
     }
 }
 
-pub(super) fn sample_paired_remote_auth_spec() -> PairedRemoteAuthGrantSpec {
-    PairedRemoteAuthGrantSpec {
-        device_id: fixture_device(),
-        delegatee_pubkey: DevicePublicKey::from(delegatee().public_key()),
-        label: "Pocket relay".into(),
-        exposure: DeviceExposure::ExposedEgress,
-        issued_at_ms: 1_700_000_001,
-        expires_at_ms: Some(1_800_000_001),
-        personas: vec![fixture_persona()],
-        scopes: vec!["identity.act".into(), "private.read".into()],
-        attenuations: vec!["no-subdelegation".into()],
-        pairing_secret: b"qr-code-derived-shared-secret".to_vec(),
-        private_epochs: vec![PrivateEpochPlaintext {
-            persona_id: fixture_persona(),
-            epoch_id: fixture_epoch(),
-            epoch_secret: b"private-epoch-seed".to_vec(),
-        }],
-    }
-}
-
 pub(super) fn sample_pairing_ticket_request() -> RemoteAuthPairingTicketRequest {
     RemoteAuthPairingTicketRequest {
         issued_at_ms: 1_700_000_001,
@@ -141,13 +121,61 @@ pub(super) fn sample_pairing_ticket_request() -> RemoteAuthPairingTicketRequest 
     }
 }
 
-pub(super) fn sample_pairing_response() -> RemoteAuthPairingResponse {
-    RemoteAuthPairingResponse {
+/// What the fixture device says of itself when it answers a ticket.
+pub(super) fn sample_pairing_claims() -> PairingClaims {
+    PairingClaims {
         device_id: fixture_device(),
         delegatee_pubkey: DevicePublicKey::from(delegatee().public_key()),
         label: "Pocket relay".into(),
         exposure: DeviceExposure::ExposedEgress,
+        documents: Vec::new(),
     }
+}
+
+/// What a local device identity says of itself when it answers a ticket.
+pub(super) fn claims_of(local: &LocalDeviceIdentity, exposure: DeviceExposure) -> PairingClaims {
+    PairingClaims {
+        device_id: local.device_id,
+        delegatee_pubkey: local.public_key(),
+        label: local.label.clone(),
+        exposure,
+        documents: Vec::new(),
+    }
+}
+
+/// One whole exchange in memory, the codes compared and confirmed: the first
+/// machine's end, then the second's.
+pub(super) fn confirmed_pairing(
+    request: &RemoteAuthPairingTicketRequest,
+    claims: PairingClaims,
+) -> (ConfirmedPairing, ConfirmedPairing) {
+    let now = request.issued_at_ms;
+    let offer = PairingOffer::mint(request).unwrap();
+    let answer = PairingAnswer::new(offer.ticket().clone(), claims, now).unwrap();
+    let (reveal, first) = offer.accept(answer.response(), now).unwrap();
+    let second = answer.reveal(&reveal).unwrap();
+    assert_eq!(first.code(), second.code());
+    (first.confirm(), second.confirm())
+}
+
+/// Every file under a root with its bytes: what "the wallet is unchanged"
+/// compares.
+pub(super) fn tree(
+    root: &std::path::Path,
+) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+    let mut files = std::collections::BTreeMap::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                files.insert(path.clone(), std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    files
 }
 
 #[cfg(test)]

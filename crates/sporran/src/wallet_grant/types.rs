@@ -4,8 +4,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! The wire shapes: grant payloads and signatures, pairing tickets and
-//! responses, enrollment bundles, and the specs the flows take as input.
+//! The wire shapes: grant payloads and signatures, pairing tickets,
+//! responses and reveals, enrollment bundles, and the specs the flows take
+//! as input.
 
 use personae::carry::DeviceGrantSet;
 
@@ -84,8 +85,8 @@ pub struct RemoteAuthPairingTicketRequest {
     pub attenuations: Vec<String>,
 }
 
-/// QR / clipboard transported pairing ticket the new device scans before it
-/// sends back its device identity.
+/// The pairing ticket the first machine shows as a QR and the second machine
+/// reads before it answers.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RemoteAuthPairingTicket {
     pub schema_version: u32,
@@ -100,16 +101,63 @@ pub struct RemoteAuthPairingTicket {
     #[serde(default)]
     pub attenuations: Vec<String>,
     pub pairing_secret: [u8; REMOTE_AUTH_PAIRING_SECRET_LEN],
+    /// The first machine's commitment to its exchange key: SHA-256 over the
+    /// key's unpadded base64, then every other field here (D38).
+    pub commitment: [u8; 32],
 }
 
-/// The new device's response after scanning the ticket and minting its own
-/// device identity.
+/// The second machine's response after reading the ticket: who it is, and
+/// its exchange key.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RemoteAuthPairingResponse {
+    pub ticket_id: Uuid,
     pub device_id: DeviceId,
     pub delegatee_pubkey: DevicePublicKey,
     pub label: String,
     pub exposure: DeviceExposure,
+    /// The second machine's X25519 exchange key.
+    pub exchange_key: [u8; 32],
+    /// Its tag and document key for each persona the ticket names, for the
+    /// persona document to list (persona document D17).
+    #[serde(default)]
+    pub documents: Vec<PairingDeviceDocument>,
+}
+
+/// One persona's name for the second machine: its tag and the key that
+/// signs its device document.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairingDeviceDocument {
+    pub persona_id: PersonaId,
+    pub tag: String,
+    pub key: [u8; 32],
+}
+
+/// The first machine's exchange key, sent once the response is in hand.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteAuthPairingReveal {
+    pub ticket_id: Uuid,
+    pub exchange_key: [u8; 32],
+}
+
+/// The first machine's last pairing message: what it sends once it has
+/// issued, under the pairing's MAC (D38).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteAuthPairingBundle {
+    /// Canonical CBOR of a [`PairingBundleBody`], checked as received.
+    pub body: Vec<u8>,
+    /// The pairing's MAC over `body`, as unpadded base64.
+    pub mac: String,
+}
+
+/// What a pairing bundle carries.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairingBundleBody {
+    pub ticket_id: Uuid,
+    pub enrollment: RemoteAuthEnrollmentBundle,
+    /// The signed persona document of each persona enrolled, now listing
+    /// the second machine (persona document D17).
+    #[serde(default)]
+    pub persona_documents: Vec<String>,
 }
 
 /// Typed handoff bundle the delegator gives the delegatee after accepting a
@@ -118,9 +166,7 @@ pub struct RemoteAuthPairingResponse {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RemoteAuthEnrollmentBundle {
     pub schema_version: u32,
-    /// The pairing ticket this bundle completes, when the host wants the
-    /// delegatee to recover the cached wrapping key derived from the
-    /// pre-shared pairing secret.
+    /// The pairing ticket this bundle completes.
     #[serde(default)]
     pub ticket_id: Option<Uuid>,
     pub grant: DeviceGrantSet,
@@ -135,27 +181,3 @@ pub struct RemoteAuthEnrollmentBundle {
     pub persona_wallets: Vec<PersonaWalletManifest>,
 }
 
-/// A remote-auth issuance request where pairing still holds plaintext epoch
-/// material and the pre-shared pairing secret (not a PAKE password).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PairedRemoteAuthGrantSpec {
-    pub device_id: DeviceId,
-    pub delegatee_pubkey: DevicePublicKey,
-    pub label: String,
-    pub exposure: DeviceExposure,
-    pub issued_at_ms: u64,
-    pub expires_at_ms: Option<u64>,
-    pub personas: Vec<PersonaId>,
-    pub scopes: Vec<String>,
-    pub attenuations: Vec<String>,
-    pub pairing_secret: Vec<u8>,
-    pub private_epochs: Vec<PrivateEpochPlaintext>,
-}
-
-/// Deterministic pairing-derived material both sides compute from the same
-/// pre-shared pairing secret and transcript identities.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RemoteAuthPairingMaterial {
-    pub wrapping_key: [u8; 32],
-    pub short_auth_string: String,
-}

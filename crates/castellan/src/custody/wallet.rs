@@ -65,15 +65,13 @@ pub use devices::{
 };
 pub use enroll::{
     install_remote_auth_enrollment_bundle, install_remote_auth_enrollment_bundle_with_wrapping_key,
+    install_remote_auth_pairing_bundle, remote_auth_pairing_bundle,
 };
 pub use epochs::{
     ensure_persona_epoch_bridge, load_current_private_epoch, load_persona_epoch_bridge,
     save_persona_epoch_bridge, stage_persona_private_epoch,
 };
-pub use issue::{
-    issue_remote_auth_device_grant, issue_remote_auth_device_grant_from_pairing,
-    issue_remote_auth_device_grant_from_ticket,
-};
+pub use issue::{issue_remote_auth_device_grant, issue_remote_auth_device_grant_for_pairing};
 pub use carry::{CarryStatus, carry_or_fresh, carry_staging_dir};
 pub use masters::{NoPersonaMasters, PersonaMasters, no_master};
 pub use revoke::revoke_remote_auth_device;

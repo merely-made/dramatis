@@ -38,6 +38,42 @@ pub fn install_remote_auth_enrollment_bundle_with_wrapping_key(
     install_remote_auth_enrollment_bundle_inner(data_root, bundle, Some(wrapping_key))
 }
 
+/// The first machine's last pairing message, made once it has issued for a
+/// confirmed pairing: the second machine's enrollment and the persona
+/// documents that now list it, under the pairing's MAC (D38).
+pub fn remote_auth_pairing_bundle(
+    data_root: &Path,
+    pairing: &ConfirmedPairing,
+    persona_documents: Vec<String>,
+) -> io::Result<RemoteAuthPairingBundle> {
+    let enrollment = build_remote_auth_enrollment_bundle(data_root, pairing.response().device_id)?;
+    pairing
+        .seal_bundle(enrollment, persona_documents)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+}
+
+/// Install the bundle a confirmed pairing brought, on the second machine.
+/// Returns the persona documents the bundle carried.
+///
+/// The bundle is checked against the pairing before anything is written: it
+/// carries the pairing's MAC, answers its ticket, and names no persona the
+/// ticket did not.
+pub fn install_remote_auth_pairing_bundle(
+    data_root: &Path,
+    bundle: &RemoteAuthPairingBundle,
+    pairing: &ConfirmedPairing,
+) -> io::Result<Vec<String>> {
+    let body = pairing
+        .open_bundle(bundle)
+        .map_err(|error| io::Error::new(io::ErrorKind::PermissionDenied, error))?;
+    install_remote_auth_enrollment_bundle_inner(
+        data_root,
+        &body.enrollment,
+        Some(pairing.wrapping_key()),
+    )?;
+    Ok(body.persona_documents)
+}
+
 pub(crate) fn install_remote_auth_enrollment_bundle_inner(
     data_root: &Path,
     bundle: &RemoteAuthEnrollmentBundle,
@@ -319,67 +355,105 @@ mod tests {
         let _ = std::fs::remove_dir_all(&delegatee_root);
     }
 
+    /// Both roots of a pairing test: the first machine with its wallet, the
+    /// second with only its device identity.
+    fn two_machines(tag: &str, seed: u8) -> (std::path::PathBuf, std::path::PathBuf, LocalDeviceIdentity) {
+        let first = temp_data_root(&format!("{tag}-from"));
+        let second = temp_data_root(&format!("{tag}-to"));
+        crate::custody::wallet::ensure_wallet_state(&first, fixture_root(), "Studio PC").unwrap();
+        let local = LocalDeviceIdentity::new(fixture_device(), [seed; 32], "Pocket relay".into());
+        crate::custody::wallet::save_local_device_identity(&second, &local).unwrap();
+        (first, second, local)
+    }
+
+    fn current_epoch(root: &std::path::Path) -> Vec<PrivateEpochPlaintext> {
+        let epoch = crate::custody::wallet::load_current_private_epoch(root, fixture_persona())
+            .unwrap()
+            .expect("the first machine's epoch bridge");
+        vec![PrivateEpochPlaintext {
+            persona_id: fixture_persona(),
+            epoch_id: epoch.epoch_id,
+            epoch_secret: epoch.epoch_secret.clone(),
+        }]
+    }
+
     #[test]
-    fn install_remote_auth_enrollment_bundle_with_wrapping_key_restores_private_epoch_bridge() {
-        let delegator_root = temp_data_root("enrollment-install-private-read-from");
-        let delegatee_root = temp_data_root("enrollment-install-private-read-to");
-        crate::custody::wallet::ensure_wallet_state(
-            &delegator_root,
-            fixture_root(),
-            "Studio PC",
-        )
-        .unwrap();
-
-        let local = crate::custody::wallet::LocalDeviceIdentity::new(
-            fixture_device(),
-            [44; 32],
-            "Pocket relay".into(),
+    fn a_paired_second_machine_installs_its_bundle_and_reads_the_private_epoch() {
+        let (first_root, second_root, local) = two_machines("pairing-install", 44);
+        let (first, second) = confirmed_pairing(
+            &sample_pairing_ticket_request(),
+            claims_of(&local, DeviceExposure::HiddenClient),
         );
-        crate::custody::wallet::save_local_device_identity(&delegatee_root, &local).unwrap();
+        let epochs = current_epoch(&first_root);
+        let grant =
+            issue_remote_auth_device_grant_for_pairing(&first_root, &first, &epochs, &masters()[..])
+                .unwrap();
+        let bundle =
+            remote_auth_pairing_bundle(&first_root, &first, vec!["persona document".into()]).unwrap();
 
-        let ticket = mint_remote_auth_pairing_ticket(&sample_pairing_ticket_request());
-        let current_epoch =
-            crate::custody::wallet::load_current_private_epoch(&delegator_root, fixture_persona())
+        let documents = install_remote_auth_pairing_bundle(&second_root, &bundle, &second).unwrap();
+        assert_eq!(documents, vec!["persona document".to_string()]);
+        assert_eq!(load_device_grant_set(&second_root, local.device_id).unwrap(), grant);
+        let restored =
+            crate::custody::wallet::load_current_private_epoch(&second_root, fixture_persona())
                 .unwrap()
-                .expect("delegator epoch bridge should exist");
-        let (grant, pairing) = issue_remote_auth_device_grant_from_ticket(
-            &delegator_root,
-            &ticket,
-            &RemoteAuthPairingResponse {
-                device_id: local.device_id,
-                delegatee_pubkey: local.public_key(),
-                label: local.label.clone(),
-                exposure: DeviceExposure::HiddenClient,
-            },
-            vec![PrivateEpochPlaintext {
-                persona_id: fixture_persona(),
-                epoch_id: current_epoch.epoch_id,
-                epoch_secret: current_epoch.epoch_secret.clone(),
-            }],
-            &masters()[..],
-        )
-        .unwrap();
-        let mut bundle =
-            build_remote_auth_enrollment_bundle(&delegator_root, local.device_id).unwrap();
-        bundle.ticket_id = Some(ticket.ticket_id);
+                .expect("the second machine's epoch");
+        assert_eq!(restored.epoch_id, epochs[0].epoch_id);
+        assert_eq!(restored.epoch_secret, epochs[0].epoch_secret);
 
-        install_remote_auth_enrollment_bundle_with_wrapping_key(
-            &delegatee_root,
-            &bundle,
-            pairing.wrapping_key,
-        )
-        .unwrap();
+        let _ = std::fs::remove_dir_all(&first_root);
+        let _ = std::fs::remove_dir_all(&second_root);
+    }
 
-        let restored_epoch =
-            crate::custody::wallet::load_current_private_epoch(&delegatee_root, fixture_persona())
-                .unwrap()
-                .expect("delegatee current epoch should be restored");
-        assert_eq!(bundle.grant, grant);
-        assert_eq!(restored_epoch.epoch_id, current_epoch.epoch_id);
-        assert_eq!(restored_epoch.epoch_secret, current_epoch.epoch_secret);
+    #[test]
+    fn a_bundle_that_is_not_this_pairings_is_refused_and_nothing_is_written() {
+        let (first_root, second_root, local) = two_machines("pairing-install-refused", 46);
+        let request = sample_pairing_ticket_request();
+        let claims = || claims_of(&local, DeviceExposure::HiddenClient);
+        let (first, second) = confirmed_pairing(&request, claims());
+        let epochs = current_epoch(&first_root);
+        issue_remote_auth_device_grant_for_pairing(&first_root, &first, &epochs, &masters()[..])
+            .unwrap();
+        let bundle = remote_auth_pairing_bundle(&first_root, &first, Vec::new()).unwrap();
+        let before = tree(&second_root);
+        let refused = |bundle: &RemoteAuthPairingBundle, pairing: &ConfirmedPairing| {
+            let error = install_remote_auth_pairing_bundle(&second_root, bundle, pairing).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::PermissionDenied, "{error}");
+            assert_eq!(tree(&second_root), before);
+        };
 
-        let _ = std::fs::remove_dir_all(&delegator_root);
-        let _ = std::fs::remove_dir_all(&delegatee_root);
+        // One byte changed on the way.
+        let mut changed = bundle.clone();
+        *changed.body.last_mut().unwrap() ^= 1;
+        refused(&changed, &second);
+        // Another pairing's second machine, and this bundle under another
+        // pairing's MAC.
+        let (other_first, other_second) = confirmed_pairing(&request, claims());
+        refused(&bundle, &other_second);
+        let body = second.open_bundle(&bundle).unwrap();
+        let resealed = other_first
+            .seal_bundle(body.enrollment.clone(), Vec::new())
+            .unwrap();
+        refused(&resealed, &second);
+        // A first machine that sends a persona its ticket never named.
+        crate::custody::wallet::ensure_wallet_state(&first_root, super::super::test_support::second_root(), "Studio PC")
+            .unwrap();
+        let mut wide = sample_remote_auth_spec();
+        wide.device_id = local.device_id;
+        wide.delegatee_pubkey = local.public_key();
+        wide.personas = vec![fixture_persona(), second_persona()];
+        wide.scopes = vec!["identity.act".into()];
+        wide.wrapped_private_epochs = Vec::new();
+        issue_remote_auth_device_grant(&first_root, &wide, &masters()[..]).unwrap();
+        let wide = build_remote_auth_enrollment_bundle(&first_root, local.device_id).unwrap();
+        refused(&first.seal_bundle(wide, Vec::new()).unwrap(), &second);
+
+        // The control: the bundle as sent installs.
+        install_remote_auth_pairing_bundle(&second_root, &bundle, &second).unwrap();
+        assert_ne!(tree(&second_root), before);
+
+        let _ = std::fs::remove_dir_all(&first_root);
+        let _ = std::fs::remove_dir_all(&second_root);
     }
 
     #[test]

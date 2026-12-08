@@ -46,12 +46,14 @@ pub fn validate_remote_auth_spec(data_root: &Path, spec: &RemoteAuthGrantSpec) -
     Ok(())
 }
 
-/// Check a paired remote-auth grant spec against the wallet before issuing.
-pub fn validate_paired_remote_auth_spec(
+/// Check the plaintext epochs a pairing carries against its ticket and the
+/// wallet before issuing.
+pub fn validate_pairing_epochs(
     data_root: &Path,
-    spec: &PairedRemoteAuthGrantSpec,
+    ticket: &RemoteAuthPairingTicket,
+    private_epochs: &[PrivateEpochPlaintext],
 ) -> io::Result<()> {
-    for &persona in &spec.personas {
+    for &persona in &ticket.personas {
         if load_persona_wallet(data_root, persona)?.is_none() {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
@@ -59,8 +61,8 @@ pub fn validate_paired_remote_auth_spec(
             ));
         }
     }
-    for epoch in &spec.private_epochs {
-        if !spec.personas.contains(&epoch.persona_id) {
+    for epoch in private_epochs {
+        if !ticket.personas.contains(&epoch.persona_id) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!(
@@ -70,7 +72,7 @@ pub fn validate_paired_remote_auth_spec(
             ));
         }
     }
-    if spec.scopes.iter().any(|scope| scope == "private.read") && spec.private_epochs.is_empty() {
+    if ticket.scopes.iter().any(|scope| scope == "private.read") && private_epochs.is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "remote-auth pairing grant with private.read must carry plaintext private epochs",

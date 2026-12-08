@@ -170,61 +170,48 @@ mod tests {
                 .unwrap()
                 .expect("initial epoch bridge should exist");
 
-        let ticket_a = mint_remote_auth_pairing_ticket(&RemoteAuthPairingTicketRequest {
-            issued_at_ms: 1_700_000_001,
+        let request = |issued_at_ms| RemoteAuthPairingTicketRequest {
+            issued_at_ms,
             expires_at_ms: Some(4_102_444_800_000),
             personas: vec![fixture_persona()],
             scopes: vec!["identity.act".into(), "private.read".into()],
             attenuations: vec!["no-subdelegation".into()],
-        });
-        let response_a = RemoteAuthPairingResponse {
-            device_id: first_device,
-            delegatee_pubkey: DevicePublicKey::from(delegatee().public_key()),
-            label: "Pocket relay".into(),
-            exposure: DeviceExposure::ExposedEgress,
         };
-        issue_remote_auth_device_grant_from_ticket(
-            &root,
-            &ticket_a,
-            &response_a,
-            vec![PrivateEpochPlaintext {
-                persona_id: fixture_persona(),
-                epoch_id: initial_epoch.epoch_id,
-                epoch_secret: initial_epoch.epoch_secret.clone(),
-            }],
-            &masters()[..],
-        )
-        .unwrap();
+        let epochs = vec![PrivateEpochPlaintext {
+            persona_id: fixture_persona(),
+            epoch_id: initial_epoch.epoch_id,
+            epoch_secret: initial_epoch.epoch_secret.clone(),
+        }];
+        let (pairing_a, _) = confirmed_pairing(
+            &request(1_700_000_001),
+            PairingClaims {
+                device_id: first_device,
+                delegatee_pubkey: DevicePublicKey::from(delegatee().public_key()),
+                label: "Pocket relay".into(),
+                exposure: DeviceExposure::ExposedEgress,
+                documents: Vec::new(),
+            },
+        );
+        issue_remote_auth_device_grant_for_pairing(&root, &pairing_a, &epochs, &masters()[..])
+            .unwrap();
 
         let second_delegatee = InMemoryProvider::from_seed([7; 32])
             .derive_keypair(b"wallet-grant-second-delegatee")
             .unwrap();
-        let ticket_b = mint_remote_auth_pairing_ticket(&RemoteAuthPairingTicketRequest {
-            issued_at_ms: 1_700_000_002,
-            expires_at_ms: Some(4_102_444_800_000),
-            personas: vec![fixture_persona()],
-            scopes: vec!["identity.act".into(), "private.read".into()],
-            attenuations: vec!["no-subdelegation".into()],
-        });
-        let response_b = RemoteAuthPairingResponse {
-            device_id: second_device,
-            delegatee_pubkey: DevicePublicKey::from(second_delegatee.public_key()),
-            label: "Desk relay".into(),
-            exposure: DeviceExposure::HiddenClient,
-        };
-        let second_grant_before = issue_remote_auth_device_grant_from_ticket(
-            &root,
-            &ticket_b,
-            &response_b,
-            vec![PrivateEpochPlaintext {
-                persona_id: fixture_persona(),
-                epoch_id: initial_epoch.epoch_id,
-                epoch_secret: initial_epoch.epoch_secret.clone(),
-            }],
-            &masters()[..],
-        )
-        .unwrap();
-        let second_grant_ref_before = device_grant_set_ref(&second_grant_before.0);
+        let (pairing_b, _) = confirmed_pairing(
+            &request(1_700_000_002),
+            PairingClaims {
+                device_id: second_device,
+                delegatee_pubkey: DevicePublicKey::from(second_delegatee.public_key()),
+                label: "Desk relay".into(),
+                exposure: DeviceExposure::HiddenClient,
+                documents: Vec::new(),
+            },
+        );
+        let second_grant_before =
+            issue_remote_auth_device_grant_for_pairing(&root, &pairing_b, &epochs, &masters()[..])
+                .unwrap();
+        let second_grant_ref_before = device_grant_set_ref(&second_grant_before);
 
         let outcome = revoke_remote_auth_device(&root, first_device, &masters()[..]).unwrap();
         assert_eq!(outcome.rotated_personas, vec![fixture_persona()]);
@@ -257,7 +244,7 @@ mod tests {
             stored_epochs_for(&root, &refreshed_second_grant, fixture_persona()).len(),
             1
         );
-        let wrapping_key = second_grant_before.1.wrapping_key;
+        let wrapping_key = pairing_b.wrapping_key();
         assert_eq!(
             stored_epochs_for(&root, &refreshed_second_grant, fixture_persona())[0].index,
             blinded_epoch_index(fixture_persona(), refreshed_epoch.epoch_id, wrapping_key),
@@ -270,7 +257,7 @@ mod tests {
                 // The refreshed epoch, not the original: a refresh replaces the
                 // entry, so asking for the old pair now fails at the index.
                 refreshed_epoch.epoch_id,
-                second_grant_before.1.wrapping_key,
+                pairing_b.wrapping_key(),
             )
             .unwrap(),
             refreshed_epoch.epoch_secret
@@ -323,64 +310,48 @@ mod tests {
                 .unwrap()
                 .expect("initial epoch bridge should exist");
 
-        let ticket_a = mint_remote_auth_pairing_ticket(&RemoteAuthPairingTicketRequest {
-            issued_at_ms: 1_700_000_001,
+        let request = |issued_at_ms| RemoteAuthPairingTicketRequest {
+            issued_at_ms,
             expires_at_ms: Some(4_102_444_800_000),
             personas: vec![fixture_persona()],
             scopes: vec!["identity.act".into(), "private.read".into()],
             attenuations: vec!["no-subdelegation".into()],
-        });
+        };
+        let epochs = vec![PrivateEpochPlaintext {
+            persona_id: fixture_persona(),
+            epoch_id: initial_epoch.epoch_id,
+            epoch_secret: initial_epoch.epoch_secret.clone(),
+        }];
         let local_a = crate::custody::wallet::LocalDeviceIdentity::new(
             first_device,
             [81; 32],
             "Pocket relay".into(),
         );
-        let response_a = RemoteAuthPairingResponse {
-            device_id: local_a.device_id,
-            delegatee_pubkey: local_a.public_key(),
-            label: local_a.label.clone(),
-            exposure: DeviceExposure::ExposedEgress,
-        };
-        issue_remote_auth_device_grant_from_ticket(
+        let (pairing_a, _) = confirmed_pairing(
+            &request(1_700_000_001),
+            claims_of(&local_a, DeviceExposure::ExposedEgress),
+        );
+        issue_remote_auth_device_grant_for_pairing(
             &delegator_root,
-            &ticket_a,
-            &response_a,
-            vec![PrivateEpochPlaintext {
-                persona_id: fixture_persona(),
-                epoch_id: initial_epoch.epoch_id,
-                epoch_secret: initial_epoch.epoch_secret.clone(),
-            }],
+            &pairing_a,
+            &epochs,
             &masters()[..],
         )
         .unwrap();
 
-        let ticket_b = mint_remote_auth_pairing_ticket(&RemoteAuthPairingTicketRequest {
-            issued_at_ms: 1_700_000_002,
-            expires_at_ms: Some(4_102_444_800_000),
-            personas: vec![fixture_persona()],
-            scopes: vec!["identity.act".into(), "private.read".into()],
-            attenuations: vec!["no-subdelegation".into()],
-        });
         let local_b = crate::custody::wallet::LocalDeviceIdentity::new(
             second_device,
             [82; 32],
             "Desk relay".into(),
         );
-        let response_b = RemoteAuthPairingResponse {
-            device_id: local_b.device_id,
-            delegatee_pubkey: local_b.public_key(),
-            label: local_b.label.clone(),
-            exposure: DeviceExposure::HiddenClient,
-        };
-        let second_pairing = issue_remote_auth_device_grant_from_ticket(
+        let (pairing_b, second_machine) = confirmed_pairing(
+            &request(1_700_000_002),
+            claims_of(&local_b, DeviceExposure::HiddenClient),
+        );
+        issue_remote_auth_device_grant_for_pairing(
             &delegator_root,
-            &ticket_b,
-            &response_b,
-            vec![PrivateEpochPlaintext {
-                persona_id: fixture_persona(),
-                epoch_id: initial_epoch.epoch_id,
-                epoch_secret: initial_epoch.epoch_secret.clone(),
-            }],
+            &pairing_b,
+            &epochs,
             &masters()[..],
         )
         .unwrap();
@@ -397,7 +368,7 @@ mod tests {
         install_remote_auth_enrollment_bundle_with_wrapping_key(
             &delegatee_root,
             &bundle,
-            second_pairing.1.wrapping_key,
+            second_machine.wrapping_key(),
         )
         .unwrap();
 
@@ -418,7 +389,7 @@ mod tests {
             blinded_epoch_index(
                 fixture_persona(),
                 delegator_epoch.epoch_id,
-                second_pairing.1.wrapping_key,
+                second_machine.wrapping_key(),
             )
         );
 

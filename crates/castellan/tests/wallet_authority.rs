@@ -194,35 +194,47 @@ mod revocation {
                 [n; 32],
                 "fixture".into(),
             );
-            let (set, material) = issue_remote_auth_device_grant_from_pairing(
-                root.path(),
-                &PairedRemoteAuthGrantSpec {
+            let issued_at_ms = 1_770_000_000_000;
+            let offer = PairingOffer::mint(&RemoteAuthPairingTicketRequest {
+                issued_at_ms,
+                expires_at_ms: Some(4_102_444_800_000),
+                personas: vec![persona],
+                scopes: vec![
+                    "transport.egress".into(),
+                    "identity.act".into(),
+                    "private.read".into(),
+                ],
+                attenuations: vec!["no-subdelegation".into()],
+            })
+            .unwrap();
+            let answer = PairingAnswer::new(
+                offer.ticket().clone(),
+                PairingClaims {
                     device_id: local.device_id,
                     delegatee_pubkey: local.public_key(),
                     label: "audit fixture".into(),
                     exposure: DeviceExposure::HiddenClient,
-                    issued_at_ms: 1_770_000_000_000,
-                    expires_at_ms: Some(4_102_444_800_000),
-                    personas: vec![persona],
-                    scopes: vec![
-                        "transport.egress".into(),
-                        "identity.act".into(),
-                        "private.read".into(),
-                    ],
-                    attenuations: vec!["no-subdelegation".into()],
-                    pairing_secret: vec![0x53; 16],
-                    private_epochs: vec![PrivateEpochPlaintext {
-                        persona_id: persona,
-                        epoch_id: old_epoch.epoch_id,
-                        epoch_secret: old_epoch.epoch_secret.clone(),
-                    }],
+                    documents: Vec::new(),
                 },
+                issued_at_ms,
+            )
+            .unwrap();
+            let (_, paired) = offer.accept(answer.response(), issued_at_ms).unwrap();
+            let pairing = paired.confirm();
+            let set = issue_remote_auth_device_grant_for_pairing(
+                root.path(),
+                &pairing,
+                &[PrivateEpochPlaintext {
+                    persona_id: persona,
+                    epoch_id: old_epoch.epoch_id,
+                    epoch_secret: old_epoch.epoch_secret.clone(),
+                }],
                 &profile,
             )
             .unwrap();
-            enrolled.push((local, set, material));
+            enrolled.push((local, set, pairing.wrapping_key()));
         }
-        let (withdrawn, set, material) = &enrolled[1];
+        let (withdrawn, set, wrapping_key) = &enrolled[1];
         let persona_id = set.personas[&persona].certificate.id();
         let statements: Vec<_> = revoke_device_grant_set(&personae::InMemoryProvider::from_seed(master_seed), |_| Ok(personae::InMemoryProvider::from_seed([0x51; 32])), set, 1_780_000_000_000)
             .unwrap()
@@ -270,7 +282,7 @@ mod revocation {
             &record.epochs[0],
             persona,
             old_epoch.epoch_id,
-            material.wrapping_key,
+            *wrapping_key,
         )
         .unwrap();
         assert_eq!(decrypted, old_epoch.epoch_secret);

@@ -71,21 +71,43 @@ impl fmt::Display for WrappedEpochError {
 
 impl std::error::Error for WrappedEpochError {}
 
-/// Pairing-transcript derivation error for remote-auth grants.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum PairingMaterialError {
-    EmptyPairingSecret,
+/// Why a pairing exchange stopped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PairingError {
+    /// The ticket's time has passed.
+    Expired,
+    /// A ticket of a schema version this code does not read.
+    Version,
+    /// A response or reveal that names another ticket.
+    WrongTicket,
+    /// The revealed key is not the one the ticket committed to.
+    Commitment,
+    /// A key the exchange refuses.
+    Key,
+    /// A message that would not encode.
+    Encode,
+    /// Bytes that do not carry this pairing's MAC.
+    Mac,
+    /// A bundle that names a persona its ticket did not.
+    Persona,
 }
 
-impl fmt::Display for PairingMaterialError {
+impl fmt::Display for PairingError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::EmptyPairingSecret => write!(f, "pairing secret must not be empty"),
-        }
+        f.write_str(match self {
+            Self::Expired => "the pairing ticket has expired",
+            Self::Version => "the pairing ticket is of another version",
+            Self::WrongTicket => "the message names another pairing ticket",
+            Self::Commitment => "the revealed key does not match the ticket's commitment",
+            Self::Mac => "the message does not carry this pairing's MAC",
+            Self::Persona => "the bundle names a persona the ticket did not",
+            Self::Key => "the exchange refused a key",
+            Self::Encode => "a pairing message would not encode",
+        })
     }
 }
 
-impl std::error::Error for PairingMaterialError {}
+impl std::error::Error for PairingError {}
 
 /// Encode/decode failure for remote-auth pairing tickets.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -104,24 +126,6 @@ impl fmt::Display for PairingTicketError {
 }
 
 impl std::error::Error for PairingTicketError {}
-
-/// Human entry failure for a formatted pairing code.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum PairingCodeError {
-    InvalidLength,
-    InvalidHex,
-}
-
-impl fmt::Display for PairingCodeError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::InvalidLength => write!(f, "pairing code does not carry 16 secret bytes"),
-            Self::InvalidHex => write!(f, "pairing code contains non-hex digits"),
-        }
-    }
-}
-
-impl std::error::Error for PairingCodeError {}
 
 /// Encode/decode failure for a remote-auth enrollment bundle.
 #[derive(Clone, Debug, PartialEq, Eq)]

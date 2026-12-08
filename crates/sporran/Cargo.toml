@@ -24,6 +24,12 @@ hex = "0.4"
 async-trait = "0.1"
 getrandom = "0.4"
 chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
+# Pairing's key exchange and compared code (dramatis_repo D16, persona
+# document D38): the SAS module only.
+vodozemac = { version = "0.12", default-features = false }
+# The commitment's hash, as Matrix's SAS flow names it.
+sha2.workspace = true
+zeroize = "1"
 
 [dev-dependencies]
 tempfile = "3"

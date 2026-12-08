@@ -16,7 +16,8 @@ use ostiary::frame::{read_cbor_message_async, write_cbor_message_async};
 use ostiary::wire::{AppHostMessage, AppMessage, BrowserChallenge};
 use personae::carry::{DeviceId, LocalDeviceIdentity};
 use personae::{
-    CarrierKeypair, DeviceAuthor, DeviceKeyProvider, DeviceKeypair, KeyTier, PersonaId,
+    CarrierKeypair, DeviceAgreement, DeviceAuthor, DeviceKeyProvider, DeviceKeypair, KeyTier,
+    PersonaId,
 };
 
 /// An application declaring `declared` device labels, granted `granted`.
@@ -25,6 +26,7 @@ fn authority(declared: &[&str], granted: &[&str]) -> AppAuthority {
     let usage = CustodyUse {
         operations: [
             CustodyOperation::DeviceCarrierKey,
+            CustodyOperation::DeviceAgreementKey,
             CustodyOperation::DeviceAuthorKey,
             CustodyOperation::DeviceAuthorSign,
         ]
@@ -64,6 +66,13 @@ fn respond(
             Ok(CustodyAnswer::DeviceCarrierKey(ReleasedDeviceKey {
                 public_key: key.public_key().to_bytes(),
                 seed: key.to_seed(),
+            }))
+        },
+        CustodyCall::DeviceAgreementKey { persona, label, .. } => {
+            let key = DeviceAgreement::new(device, PersonaId::from_uuid(persona), &label).unwrap();
+            Ok(CustodyAnswer::DeviceAgreementKey(ReleasedDeviceKey {
+                public_key: key.public_key(),
+                seed: *key.secret(),
             }))
         },
         CustodyCall::DeviceAuthorKey { persona, label, .. } => Ok(CustodyAnswer::DeviceAuthorKey {
@@ -157,6 +166,10 @@ fn a_granted_label_yields_a_device_carrier_and_a_verifying_author_signature() {
         carrier.public_key().to_bytes(),
         expected.public_key().to_bytes()
     );
+    let agreement = keys.agreement_key(persona, b"mesh").unwrap();
+    let expected = DeviceAgreement::new(&device, persona, b"mesh").unwrap();
+    assert_eq!(agreement.public_key(), expected.public_key());
+    assert_eq!(*agreement.secret(), *expected.secret());
     let author = keys.author_public_key(persona, b"mesh").unwrap();
     assert_ne!(author.to_bytes(), carrier.public_key().to_bytes());
     let signature = keys.author_sign(persona, b"mesh", b"op").unwrap();
@@ -178,6 +191,9 @@ fn an_undeclared_label_is_refused_for_each_operation() {
     };
     assert!(refused(identity.ask(move |c| {
         c.device_carrier_key(persona, None, label()).map(drop)
+    })));
+    assert!(refused(identity.ask(move |c| {
+        c.device_agreement_key(persona, None, label()).map(drop)
     })));
     assert!(refused(identity.ask(move |c| {
         c.device_author_key(persona, None, label()).map(drop)
@@ -205,6 +221,9 @@ fn a_declared_but_ungranted_label_is_refused_for_each_operation() {
         c.device_carrier_key(persona, None, label()).map(drop)
     })));
     assert!(refused(identity.ask(move |c| {
+        c.device_agreement_key(persona, None, label()).map(drop)
+    })));
+    assert!(refused(identity.ask(move |c| {
         c.device_author_key(persona, None, label()).map(drop)
     })));
     assert!(refused(identity.ask(move |c| {
@@ -220,6 +239,10 @@ fn a_locked_custodian_reads_as_locked_for_every_device_key() {
     let keys = identity.device_keys(None);
     assert!(matches!(
         keys.device_carrier(persona, b"mesh"),
+        Err(IdentityError::Locked)
+    ));
+    assert!(matches!(
+        keys.agreement_key(persona, b"mesh").map(drop),
         Err(IdentityError::Locked)
     ));
     assert!(matches!(

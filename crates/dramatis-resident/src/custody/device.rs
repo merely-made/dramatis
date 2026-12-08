@@ -33,6 +33,13 @@ pub(super) async fn answer(
         } => host
             .device_carrier_key(&root, persona_of(persona), device_label.as_deref(), &label)
             .map(CustodyAnswer::DeviceCarrierKey),
+        CustodyCall::DeviceAgreementKey {
+            persona,
+            device_label,
+            label,
+        } => host
+            .device_agreement_key(&root, persona_of(persona), device_label.as_deref(), &label)
+            .map(CustodyAnswer::DeviceAgreementKey),
         CustodyCall::DeviceAuthorKey {
             persona,
             device_label,

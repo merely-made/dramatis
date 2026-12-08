@@ -91,6 +91,7 @@ fn entry(label: &str, author: bool, carrier: bool, services: &[(&str, &str, &str
         label: label.into(),
         author,
         carrier,
+        agree: false,
         services: services
             .iter()
             .map(|(carrier, kind, endpoint)| DeviceService {
@@ -281,6 +282,40 @@ fn an_app_sets_the_entries_of_the_labels_its_grant_names() {
         left.keys(Role::Carrier),
         &[("lan".to_string(), both.keys(Role::Carrier)["lan"])].into()
     );
+}
+
+#[test]
+fn an_entry_that_names_agree_lists_the_devices_own_x25519_key() {
+    let dir = vault();
+    let (mut h, session) = custodian(&dir);
+    let with = |agree| DeviceEntry {
+        agree,
+        ..entry("mesh", false, true, &[])
+    };
+    let own = published(&mut h, session, vec![with(true)]);
+    // The listed key is the public half of the secret custody releases.
+    let release = Operation::DeviceAgreementKey {
+        persona: persona().as_uuid().to_string(),
+        device_label: DEVICE.map(Into::into),
+        label: Bytes(b"mesh".to_vec()),
+    };
+    let Answer::Seed { public_key, seed } = answer(h.outcome(session, release)) else {
+        panic!()
+    };
+    let secret = <[u8; 32]>::try_from(seed.expose()).unwrap();
+    assert_eq!(
+        personae::DeviceAgreement::from_secret(secret).public_key(),
+        public_key
+    );
+    assert_eq!(own.keys(Role::Agree).get("mesh"), Some(&public_key));
+    assert_ne!(
+        own.keys(Role::Agree).get("mesh"),
+        own.keys(Role::Carrier).get("mesh")
+    );
+    // A later call without it removes it and keeps the carrier key.
+    let left = published(&mut h, session, vec![with(false)]);
+    assert!(left.keys(Role::Agree).is_empty());
+    assert_eq!(left.keys(Role::Carrier), own.keys(Role::Carrier));
 }
 
 #[test]

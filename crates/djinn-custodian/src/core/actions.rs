@@ -257,6 +257,7 @@ impl Core {
                     })
                 }),
             operation @ (Operation::DeviceCarrierKey { .. }
+            | Operation::DeviceAgreementKey { .. }
             | Operation::DeviceAuthorKey { .. }
             | Operation::DeviceAuthorSign { .. }
             | Operation::PublishDeviceEntries { .. }) => self.perform_device(operation),

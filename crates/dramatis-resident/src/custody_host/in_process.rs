@@ -237,6 +237,14 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
         Ok(ReleasedDeviceKey { public_key: key.public_key().to_bytes(), seed: key.to_seed() })
     }
 
+    fn device_agreement_key(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8]) -> Result<ReleasedDeviceKey, CustodyRefusal> {
+        if PersonaeHost::is_locked(self) {
+            return Err(CustodyRefusal::Locked);
+        }
+        let key = djinn_custodian::wallet::device_agreement(wallet_root, persona, device_label, label).map_err(wallet_refusal)?;
+        Ok(ReleasedDeviceKey { public_key: key.public_key(), seed: *key.secret() })
+    }
+
     fn device_author_key(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8]) -> Result<[u8; 32], CustodyRefusal> {
         if PersonaeHost::is_locked(self) {
             return Err(CustodyRefusal::Locked);

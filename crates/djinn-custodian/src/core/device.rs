@@ -5,8 +5,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! Device-key admission and handling (persona document D6): a signing grant
-//! whose device rules name the label admits the carrier key, the author
-//! public key and author signatures alike, and publishing a device's
+//! whose device rules name the label admits the carrier key, the
+//! key-agreement key, the author public key and author signatures alike, and publishing a device's
 //! entries under labels it names every one of (D34).
 
 use super::*;
@@ -40,6 +40,9 @@ impl Core {
             match operation {
                 Operation::DeviceCarrierKey { persona, label, .. } => {
                     ("device-carrier-key", persona, one(label), &[])
+                },
+                Operation::DeviceAgreementKey { persona, label, .. } => {
+                    ("device-agreement-key", persona, one(label), &[])
                 },
                 Operation::DeviceAuthorKey { persona, label, .. } => {
                     ("device-author-key", persona, one(label), &[])
@@ -124,6 +127,17 @@ impl Core {
                         public_key: key.public_key().to_bytes(),
                         seed: Secret::copy_from(&*seed),
                     }
+                }),
+            Operation::DeviceAgreementKey {
+                persona,
+                device_label,
+                label,
+            } => self
+                .vault
+                .device_agreement_key(&persona, device_label.as_deref(), &label.0)
+                .map(|key| Answer::Seed {
+                    public_key: key.public_key(),
+                    seed: Secret::copy_from(&*key.secret()),
                 }),
             Operation::DeviceAuthorKey {
                 persona,

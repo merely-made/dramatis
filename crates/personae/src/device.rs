@@ -10,7 +10,8 @@
 //! persona's id and a caller's label, and nothing else: a sibling device or
 //! a master holder cannot recompute it. A [`DeviceKeypair`] is a carrier key
 //! a transport binds; a [`DeviceAuthor`] signs log operations and never gives
-//! up its secret.
+//! up its secret; a [`DeviceAgreement`] is the X25519 key a transport agrees
+//! keys with (D39).
 //!
 //! Per persona and without a label, the same seed gives the device's
 //! [`device_tag`] (D13, D18), its name in the persona document, and its
@@ -26,6 +27,9 @@ use crate::{Ed25519Keypair, Ed25519PublicKey, Ed25519Signature, IdentityError, P
 pub const DEVICE_CARRIER_CONTEXT: &str = "dramatis.device.carrier.v1";
 /// The blake3 context of a device author key.
 pub const DEVICE_AUTHOR_CONTEXT: &str = "dramatis.device.author.v1";
+
+/// The blake3 context of a device key-agreement key.
+pub const DEVICE_AGREE_CONTEXT: &str = "dramatis.device.agree.v1";
 
 /// The blake3 context of the key that signs a device's document.
 pub const DEVICE_DOCUMENT_CONTEXT: &str = "dramatis.device.document.v1";
@@ -77,12 +81,12 @@ impl DeviceDocumentKey {
 impl ZeroizeOnDrop for DeviceDocumentKey {}
 
 /// `derive_key(context, device_seed ‖ persona ‖ u32_le(label.len()) ‖ label)`.
-fn derive(
+fn derive_seed(
     context: &str,
     device: &LocalDeviceIdentity,
     persona: PersonaId,
     label: &[u8],
-) -> Result<Ed25519Keypair, IdentityError> {
+) -> Result<Zeroizing<[u8; 32]>, IdentityError> {
     let length = u32::try_from(label.len())
         .map_err(|_| IdentityError::DerivationFailed("device key label is too long".into()))?;
     let mut material = Zeroizing::new(Vec::with_capacity(52 + label.len()));
@@ -90,10 +94,17 @@ fn derive(
     material.extend_from_slice(persona.as_uuid().as_bytes());
     material.extend_from_slice(&length.to_le_bytes());
     material.extend_from_slice(label);
-    let mut seed = blake3::derive_key(context, &material);
-    let keypair = Ed25519Keypair::from_seed(seed);
-    seed.zeroize();
-    Ok(keypair)
+    Ok(Zeroizing::new(blake3::derive_key(context, &material)))
+}
+
+/// The Ed25519 key of [`derive_seed`].
+fn derive(
+    context: &str,
+    device: &LocalDeviceIdentity,
+    persona: PersonaId,
+    label: &[u8],
+) -> Result<Ed25519Keypair, IdentityError> {
+    derive_seed(context, device, persona, label).map(|seed| Ed25519Keypair::from_seed(*seed))
 }
 
 /// A carrier key made on this device for one persona and label.
@@ -167,9 +178,46 @@ impl DeviceAuthor {
 
 impl ZeroizeOnDrop for DeviceAuthor {}
 
+/// An X25519 key-agreement key made on this device for one persona and label
+/// (D39). Its secret goes to the transport that agrees keys with it.
+pub struct DeviceAgreement(x25519_dalek::StaticSecret);
+
+impl DeviceAgreement {
+    /// This device's key-agreement key for `persona` under `label`.
+    ///
+    /// # Errors
+    ///
+    /// A label longer than `u32::MAX` bytes.
+    pub fn new(
+        device: &LocalDeviceIdentity,
+        persona: PersonaId,
+        label: &[u8],
+    ) -> Result<Self, IdentityError> {
+        derive_seed(DEVICE_AGREE_CONTEXT, device, persona, label)
+            .map(|seed| Self::from_secret(*seed))
+    }
+
+    /// A key-agreement secret custody released.
+    pub fn from_secret(secret: [u8; 32]) -> Self {
+        Self(x25519_dalek::StaticSecret::from(secret))
+    }
+
+    /// The public half a device's document lists under `agree`.
+    pub fn public_key(&self) -> [u8; 32] {
+        x25519_dalek::PublicKey::from(&self.0).to_bytes()
+    }
+
+    /// The secret, for the transport that binds it.
+    pub fn secret(&self) -> Zeroizing<[u8; 32]> {
+        Zeroizing::new(self.0.to_bytes())
+    }
+}
+
+impl ZeroizeOnDrop for DeviceAgreement {}
+
 /// Where an application gets this device's keys: custody in process or over
-/// its route. The carrier key crosses; an author key answers only its public
-/// key and signatures.
+/// its route. The carrier and key-agreement keys cross; an author key
+/// answers only its public key and signatures.
 pub trait DeviceKeyProvider {
     /// The released carrier keypair for `persona` under `label`.
     ///
@@ -194,6 +242,17 @@ pub trait DeviceKeyProvider {
     ) -> Result<DeviceKeypair, IdentityError> {
         self.carrier_keypair(persona, label).map(DeviceKeypair::new)
     }
+
+    /// The released key-agreement key for `persona` under `label` (D39).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::carrier_keypair`].
+    fn agreement_key(
+        &self,
+        persona: PersonaId,
+        label: &[u8],
+    ) -> Result<DeviceAgreement, IdentityError>;
 
     /// The public key of the author key for `persona` under `label`.
     ///
@@ -328,6 +387,57 @@ mod tests {
         );
         let carrier = DeviceKeypair::carrier(&device, persona, b"mesh").unwrap();
         assert_ne!(key.public_key().to_bytes(), carrier.public_key().to_bytes());
+    }
+
+    /// The agreement public key for seed `[7; 32]`, persona `[9; 16]` and
+    /// label `mesh`, as lowercase hex.
+    const PINNED_AGREE: &str = "ce7ea90c257740a7f0359b8d861959579c57c9bd4210e6202ee6ebef1526c323";
+
+    #[test]
+    fn an_agreement_key_is_x25519_over_its_own_context() {
+        let (device, persona) = (device(7), fixed_persona());
+        let mut material = [7u8; 32].to_vec();
+        material.extend_from_slice(&[9; 16]);
+        material.extend_from_slice(&4u32.to_le_bytes());
+        material.extend_from_slice(b"mesh");
+        let secret = blake3::derive_key(DEVICE_AGREE_CONTEXT, &material);
+        let key = DeviceAgreement::new(&device, persona, b"mesh").unwrap();
+        assert_eq!(*key.secret(), secret);
+        let expected = x25519_dalek::PublicKey::from(&x25519_dalek::StaticSecret::from(secret));
+        assert_eq!(key.public_key(), expected.to_bytes());
+        assert_eq!(hex::encode(key.public_key()), PINNED_AGREE);
+        // RFC 7748 section 6.1: Alice's public key from her private key.
+        let alice: [u8; 32] =
+            hex::decode("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a")
+                .unwrap()
+                .try_into()
+                .unwrap();
+        assert_eq!(
+            hex::encode(DeviceAgreement::from_secret(alice).public_key()),
+            "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"
+        );
+        let carrier = DeviceKeypair::carrier(&device, persona, b"mesh").unwrap();
+        let author = DeviceAuthor::new(&device, persona, b"mesh").unwrap();
+        assert_ne!(key.public_key(), carrier.public_key().to_bytes());
+        assert_ne!(key.public_key(), author.public_key().to_bytes());
+    }
+
+    #[test]
+    fn two_devices_agree_on_one_secret_and_a_third_does_not() {
+        let persona = fixed_persona();
+        let key = |seed| DeviceAgreement::new(&device(seed), persona, b"mesh").unwrap();
+        let shared = |ours: &DeviceAgreement, theirs: &DeviceAgreement| {
+            let secret = x25519_dalek::StaticSecret::from(*ours.secret());
+            secret
+                .diffie_hellman(&x25519_dalek::PublicKey::from(theirs.public_key()))
+                .to_bytes()
+        };
+        let (one, two, three) = (key(1), key(2), key(3));
+        assert_eq!(shared(&one, &two), shared(&two, &one));
+        assert_ne!(shared(&one, &two), shared(&three, &two));
+        assert_ne!(one.public_key(), two.public_key());
+        let other = DeviceAgreement::new(&device(1), PersonaId::new(), b"mesh").unwrap();
+        assert_ne!(one.public_key(), other.public_key());
     }
 
     #[test]

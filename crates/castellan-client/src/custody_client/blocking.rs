@@ -307,6 +307,25 @@ impl BlockingCustodyClient {
         expect_device_carrier(self.call(call)?)
     }
 
+    /// See [`CustodyClient::device_agreement_key`].
+    ///
+    /// # Errors
+    ///
+    /// As [`CustodyClient::device_agreement_key`].
+    pub fn device_agreement_key(
+        &mut self,
+        persona: uuid::Uuid,
+        device_label: Option<String>,
+        label: Vec<u8>,
+    ) -> Result<ReleasedDeviceKey, CustodyClientError> {
+        let call = CustodyCall::DeviceAgreementKey {
+            persona,
+            device_label,
+            label,
+        };
+        expect_device_agreement(self.call(call)?)
+    }
+
     /// See [`CustodyClient::device_author_key`].
     ///
     /// # Errors

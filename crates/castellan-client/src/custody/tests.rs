@@ -193,6 +193,7 @@ fn the_document_calls_round_trip_and_a_publish_needs_every_label() {
         label: label.into(),
         author: true,
         carrier: false,
+        agree: true,
         services: vec![DeviceService {
             carrier: "iroh".into(),
             kind: "IrohEndpoint".into(),

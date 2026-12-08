@@ -397,6 +397,16 @@ impl ResidentCustody for RemoteHost {
         self.wallet_device_carrier(persona, device_label, label)
     }
 
+    fn device_agreement_key(
+        &self,
+        _wallet_root: &Path,
+        persona: PersonaId,
+        device_label: Option<&str>,
+        label: &[u8],
+    ) -> Result<ReleasedDeviceKey, CustodyRefusal> {
+        self.wallet_device_agreement(persona, device_label, label)
+    }
+
     fn device_author_key(
         &self,
         _wallet_root: &Path,

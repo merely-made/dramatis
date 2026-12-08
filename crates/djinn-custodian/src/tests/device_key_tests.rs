@@ -22,7 +22,7 @@ use serde_json::json;
 
 use super::h2_tests::{answer, base, config, vault, wallet};
 use super::{Harness, code, djinn};
-use crate::wallet::{device_author, device_carrier_key};
+use crate::wallet::{device_agreement, device_author, device_carrier_key};
 
 const DEVICE: Option<&str> = Some("this device");
 
@@ -157,6 +157,14 @@ fn carrier(persona: PersonaId, label: &[u8]) -> Operation {
     }
 }
 
+fn agreement(persona: PersonaId, label: &[u8]) -> Operation {
+    Operation::DeviceAgreementKey {
+        persona: persona.as_uuid().to_string(),
+        device_label: DEVICE.map(Into::into),
+        label: Bytes(label.to_vec()),
+    }
+}
+
 fn author_key(persona: PersonaId, label: &[u8]) -> Operation {
     Operation::DeviceAuthorKey {
         persona: persona.as_uuid().to_string(),
@@ -229,6 +237,40 @@ fn the_carrier_key_crosses_as_its_seed_and_public_key() {
 }
 
 #[test]
+fn the_agreement_key_crosses_as_its_secret_and_x25519_public_key() {
+    let (dir, chain) = (vault(), super::any_root());
+    let persona = chain.persona_id();
+    let (mut h, session) = custodian(&dir, chain);
+    let Answer::Seed { public_key, seed } = answer(h.outcome(session, agreement(persona, b"mesh")))
+    else {
+        panic!()
+    };
+    let expected = device_agreement(&wallet(&dir), persona, None, b"mesh").unwrap();
+    assert_eq!(public_key, expected.public_key());
+    assert_eq!(seed.expose(), &*expected.secret());
+    let secret = <[u8; 32]>::try_from(seed.expose()).unwrap();
+    assert_eq!(
+        personae::DeviceAgreement::from_secret(secret).public_key(),
+        public_key,
+        "the secret makes the public half"
+    );
+    let carrier = device_carrier_key(&wallet(&dir), persona, None, b"mesh").unwrap();
+    assert_ne!(public_key, carrier.public_key().to_bytes());
+    // A label the grant does not name is refused.
+    let other = h.outcome(session, agreement(persona, b"other"));
+    assert_eq!(code(&other), "operation-or-scope");
+}
+
+#[test]
+fn two_roots_holding_one_persona_make_different_agreement_keys() {
+    let chain = super::any_root();
+    let persona = chain.persona_id();
+    let (a, b) = (root_with(chain), root_with(chain));
+    let key = |root: &Path| device_agreement(root, persona, DEVICE, b"mesh").unwrap();
+    assert_ne!(key(a.path()).public_key(), key(b.path()).public_key());
+}
+
+#[test]
 fn a_locked_custodian_refuses_every_device_key() {
     let (dir, chain) = (vault(), super::any_root());
     let persona = chain.persona_id();
@@ -237,6 +279,7 @@ fn a_locked_custodian_refuses_every_device_key() {
     let session = h.open(djinn());
     for operation in [
         carrier(persona, b"mesh"),
+        agreement(persona, b"mesh"),
         author_key(persona, b"mesh"),
         author_sign(persona, b"mesh", b"op"),
     ] {

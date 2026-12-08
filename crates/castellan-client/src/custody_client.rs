@@ -304,6 +304,25 @@ impl CustodyClient {
         expect_device_carrier(self.call(call).await?)
     }
 
+    /// This machine's X25519 key-agreement key for `persona` under `label`.
+    ///
+    /// # Errors
+    ///
+    /// The application's or the custodian's refusal, or a transport error.
+    pub async fn device_agreement_key(
+        &mut self,
+        persona: uuid::Uuid,
+        device_label: Option<String>,
+        label: Vec<u8>,
+    ) -> Result<ReleasedDeviceKey, CustodyClientError> {
+        let call = CustodyCall::DeviceAgreementKey {
+            persona,
+            device_label,
+            label,
+        };
+        expect_device_agreement(self.call(call).await?)
+    }
+
     /// The public key of this machine's author key under `label`.
     ///
     /// # Errors
@@ -371,6 +390,7 @@ fn answer_name(answer: &CustodyAnswer) -> &'static str {
         CustodyAnswer::Lock(_) => "a lock state",
         CustodyAnswer::EpochKeys { .. } => "epoch keys",
         CustodyAnswer::DeviceCarrierKey(_) => "a device carrier key",
+        CustodyAnswer::DeviceAgreementKey(_) => "a device key-agreement key",
         CustodyAnswer::DeviceAuthorKey { .. } => "a device author key",
         CustodyAnswer::Documents(_) => "a persona's documents",
     }
@@ -467,6 +487,13 @@ fn expect_device_carrier(answer: CustodyAnswer) -> Result<ReleasedDeviceKey, Cus
     match answer {
         CustodyAnswer::DeviceCarrierKey(key) => Ok(key),
         other => Err(mismatch("device carrier key", &other)),
+    }
+}
+
+fn expect_device_agreement(answer: CustodyAnswer) -> Result<ReleasedDeviceKey, CustodyClientError> {
+    match answer {
+        CustodyAnswer::DeviceAgreementKey(key) => Ok(key),
+        other => Err(mismatch("device key-agreement key", &other)),
     }
 }
 

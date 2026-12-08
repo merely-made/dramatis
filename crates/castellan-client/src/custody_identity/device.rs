@@ -8,7 +8,7 @@
 //! for its carrier key or an author's public key and signatures by label,
 //! and names no custody call. Author keys never cross.
 
-use personae::{DeviceKeyProvider, Ed25519Signature, PersonaId};
+use personae::{DeviceAgreement, DeviceKeyProvider, Ed25519Signature, PersonaId};
 
 use super::*;
 
@@ -52,6 +52,30 @@ impl DeviceKeyProvider for CustodyDeviceKeys<'_> {
             ));
         }
         Ok(keypair)
+    }
+
+    fn agreement_key(
+        &self,
+        persona: PersonaId,
+        label: &[u8],
+    ) -> Result<DeviceAgreement, IdentityError> {
+        self.identity.pending()?;
+        let (persona, device_label, label) = (
+            *persona.as_uuid(),
+            self.device_label.clone(),
+            label.to_vec(),
+        );
+        let released = self
+            .identity
+            .ask(move |client| client.device_agreement_key(persona, device_label, label))
+            .map_err(identity_error)?;
+        let key = DeviceAgreement::from_secret(released.seed);
+        if key.public_key() != released.public_key {
+            return Err(IdentityError::DerivationFailed(
+                "djinn's key-agreement key does not match its public key".into(),
+            ));
+        }
+        Ok(key)
     }
 
     fn author_public_key(

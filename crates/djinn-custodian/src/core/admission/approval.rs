@@ -217,6 +217,7 @@ impl Core {
                 ))
             },
             Operation::DeviceCarrierKey { .. }
+            | Operation::DeviceAgreementKey { .. }
             | Operation::DeviceAuthorKey { .. }
             | Operation::DeviceAuthorSign { .. }
             | Operation::PublishDeviceEntries { .. } => self.authorize_device(principal, operation),

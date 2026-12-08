@@ -144,6 +144,14 @@ pub enum Operation {
         device_label: Option<String>,
         label: Bytes,
     },
+    /// This machine's X25519 key-agreement key for `persona` under `label`
+    /// (persona document D39); answered as [`Answer::Seed`], the seed being
+    /// the X25519 secret.
+    DeviceAgreementKey {
+        persona: String,
+        device_label: Option<String>,
+        label: Bytes,
+    },
     /// The public key of this machine's author key for `persona` under
     /// `label`; answered as [`Answer::PublicKey`]. The key never leaves.
     DeviceAuthorKey {
@@ -166,7 +174,7 @@ pub enum Operation {
     Documents { persona: Option<String> },
     /// Set this machine's entries in its device document for `persona`
     /// (persona document D34): for each label named, custody derives the
-    /// author and carrier keys asked for and takes the services as given,
+    /// author, carrier and agreement keys asked for and takes the services as given,
     /// replacing what that label held; a label named with nothing is
     /// removed, and labels not named are untouched. Custody signs and stores
     /// the document; answered as [`Answer::Documents`].
@@ -187,6 +195,8 @@ pub struct DeviceEntry {
     pub author: bool,
     /// List the carrier key (`authentication`).
     pub carrier: bool,
+    /// List the key-agreement key (`keyAgreement`, D39).
+    pub agree: bool,
     pub services: Vec<DeviceService>,
 }
 
@@ -364,7 +374,8 @@ pub enum Answer {
         keys: Vec<ReleasedKey>,
     },
     /// A released unassociated key or device carrier key: its public half
-    /// and seed.
+    /// and seed. For a device key-agreement key, its X25519 public half and
+    /// secret.
     Seed {
         #[serde(with = "fixed")]
         public_key: [u8; 32],

@@ -32,6 +32,7 @@ use personae::{Ed25519PublicKey, Ed25519Signature, PersonaId};
 const PASSPHRASE: &str = "fixture-passphrase";
 const DEVICE: &[CustodyOperation] = &[
     CustodyOperation::DeviceCarrierKey,
+    CustodyOperation::DeviceAgreementKey,
     CustodyOperation::DeviceAuthorKey,
     CustodyOperation::DeviceAuthorSign,
     CustodyOperation::Documents,
@@ -111,7 +112,7 @@ fn authority(declared: &[&str], granted: &[&str]) -> AppAuthority {
     )
 }
 
-fn calls(persona: PersonaId, label: &[u8]) -> [CustodyCall; 3] {
+fn calls(persona: PersonaId, label: &[u8]) -> [CustodyCall; 4] {
     let (persona, device_label) = (*persona.as_uuid(), Some("this device".to_string()));
     [
         CustodyCall::DeviceCarrierKey {
@@ -126,9 +127,14 @@ fn calls(persona: PersonaId, label: &[u8]) -> [CustodyCall; 3] {
         },
         CustodyCall::DeviceAuthorSign {
             persona,
-            device_label,
+            device_label: device_label.clone(),
             label: label.to_vec(),
             message: b"op".to_vec(),
+        },
+        CustodyCall::DeviceAgreementKey {
+            persona,
+            device_label,
+            label: label.to_vec(),
         },
     ]
 }
@@ -148,7 +154,15 @@ async fn a_granted_label_answers_all_three_and_the_signature_verifies() {
     let (root, persona) = (tempfile::tempdir().unwrap(), owner_persona());
     let (keeper, _served) = custodian(root.path(), persona, true, true);
     let granted = authority(&["mesh"], &["mesh"]);
-    let [carrier, author, sign] = calls(persona, b"mesh");
+    let [carrier, author, sign, agree] = calls(persona, b"mesh");
+    let Ok(CustodyAnswer::DeviceAgreementKey(agreement)) = ask(&keeper, &granted, agree).await
+    else {
+        panic!("a key-agreement key")
+    };
+    assert_eq!(
+        personae::DeviceAgreement::from_secret(agreement.seed).public_key(),
+        agreement.public_key
+    );
     let Ok(CustodyAnswer::DeviceCarrierKey(released)) = ask(&keeper, &granted, carrier).await
     else {
         panic!("a carrier key")
@@ -169,6 +183,7 @@ async fn a_granted_label_answers_all_three_and_the_signature_verifies() {
         released.public_key, public_key,
         "the carrier is not the author"
     );
+    assert_ne!(agreement.public_key, released.public_key);
     let signature: [u8; 64] = signature.try_into().unwrap();
     assert!(
         Ed25519PublicKey::from_bytes(&public_key)
@@ -228,6 +243,7 @@ fn entry(label: &str) -> DeviceEntry {
         label: label.into(),
         author: true,
         carrier: true,
+        agree: true,
         services: vec![DeviceService {
             carrier: "iroh".into(),
             kind: "IrohEndpoint".into(),
@@ -272,7 +288,11 @@ async fn an_app_publishes_its_labels_and_reads_both_documents_back() {
     };
     let own = DeviceDocument::parse_signed(listed.document(), device).unwrap();
     // Custody derived the keys the device calls answer.
-    let [carrier, author, _] = calls(persona, b"mesh");
+    let [carrier, author, _, agree] = calls(persona, b"mesh");
+    let Ok(CustodyAnswer::DeviceAgreementKey(agreement)) = ask(&keeper, &granted, agree).await
+    else {
+        panic!("a key-agreement key")
+    };
     let Ok(CustodyAnswer::DeviceCarrierKey(released)) = ask(&keeper, &granted, carrier).await
     else {
         panic!("a carrier key")
@@ -284,6 +304,7 @@ async fn an_app_publishes_its_labels_and_reads_both_documents_back() {
     let own = own.document();
     assert_eq!(own.keys(Role::Author).get("mesh"), Some(&public_key));
     assert_eq!(own.keys(Role::Carrier).get("mesh"), Some(&released.public_key));
+    assert_eq!(own.keys(Role::Agree).get("mesh"), Some(&agreement.public_key));
     assert_eq!(
         own.services().get(&("iroh".into(), "mesh".into())),
         Some(&Service::new("IrohEndpoint", "node-id"))

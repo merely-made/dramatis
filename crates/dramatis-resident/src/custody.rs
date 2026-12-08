@@ -355,6 +355,7 @@ pub(crate) async fn answer(
             Ok(CustodyAnswer::EpochKeys { keys: released })
         },
         call @ (CustodyCall::DeviceCarrierKey { .. }
+        | CustodyCall::DeviceAgreementKey { .. }
         | CustodyCall::DeviceAuthorKey { .. }
         | CustodyCall::DeviceAuthorSign { .. }
         | CustodyCall::Documents { .. }
@@ -396,6 +397,7 @@ fn call_name(call: &CustodyCall) -> &'static str {
         CustodyCall::ReleaseEpochKeys { .. } => "release_epoch_keys",
         CustodyCall::AsProfile { .. } => "as_profile",
         CustodyCall::DeviceCarrierKey { .. } => "device_carrier_key",
+        CustodyCall::DeviceAgreementKey { .. } => "device_agreement_key",
         CustodyCall::DeviceAuthorKey { .. } => "device_author_key",
         CustodyCall::DeviceAuthorSign { .. } => "device_author_sign",
         CustodyCall::Documents { .. } => "documents",

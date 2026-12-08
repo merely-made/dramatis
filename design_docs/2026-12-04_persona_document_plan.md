@@ -927,6 +927,8 @@ family's `curve25519-dalek` 5.1 line. Mark: **"Its own derived key (Recommended)
   public half under `agree`, and releases the secret to the transport as it does the carrier
   key (D18).
 - Not taken: the carrier key converted to X25519; a public key the app supplies.
+- Armillary declares the release. Asked whether this and enrolment's operations may be
+  declared there, Mark: **"Yes, declare each (Recommended)"**.
 - *Mine, to be judged:* the context is `dramatis.device.agree.v1` over the same framed input
   as the other two; the 32 derived bytes are the X25519 secret as `x25519-dalek` takes it.
 
@@ -943,6 +945,7 @@ lists pairing's QR chrome as "Not here". Mark: **"Custody makes, app carries (Re
 - Moving the bytes between machines is the app's (Djinn, in Graphshell), over whatever carrier
   it has.
 - Not taken: a LAN listener in dramatis-resident; every message carried by hand.
+- Armillary declares each enrolment operation when its wire is built (ruled with D39's).
 
 Links: area custody · draws on dramatis_repo D16 · plans E · summary Custody produces and consumes each enrolment message as opaque bytes and keeps the state; an app moves them between machines.
 
@@ -1196,6 +1199,20 @@ Not rulings. Each is what the P2 lane was briefed to build.
   admit both calls. `x25519-dalek` 3.0.0 is in the lock only through
   Affinidi's test-only crates; `vodozemac` 0.12.0 (2026-12-02) asks for `curve25519-dalek`
   5.1, `x25519-dalek` 3.0 and `ed25519-dalek` 3.0, the family's lines, read from crates.io.
+- 2026-12-07. The forks of the key-agreement key and enrolment put as cards and ruled (D38 to
+  D41); phases K and E written. *Web, for D38:* docs.rs for vodozemac 0.12.0, its README and
+  changelog, and the proposals' pages for MSC4108 (open) and MSC4388 (merged 2026-11-18).
+- 2026-12-07. K built on this laptop, Windows alone. Armillary `0e59bfb` declares
+  `device_agreement_key`. personae's `DeviceAgreement` is pinned to a vector computed apart in
+  Python (`blake3`, then `cryptography`'s X25519) and to RFC 7748 section 6.1's key pair; two
+  devices' keys agree on one secret and a third's does not (K1, personae's device tests 8
+  passed). `DeviceEntry` carries `agree`; the listed key is the public half of the secret
+  custody releases, a label outside the grant and a locked custodian refuse, and two roots
+  holding one persona make different keys (K2, K3: the custodian's library 112 passed, three
+  of them new). castellan-client with `client` 27 passed and the resident's `device_keys` with
+  `in-process-custody` 7 passed against a served custodian, both now asking for the agreement
+  key in every refusal case (K4). *Not run:* any Linux or Mac machine; an installed custodian;
+  a transport using the key.
 
 ## Sources
 

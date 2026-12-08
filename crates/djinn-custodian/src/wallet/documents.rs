@@ -19,7 +19,9 @@ use custody_wire::contract::DeviceEntry;
 use insigne::document::device::{DeviceDocument, Service};
 use insigne::document::persona::PersonaDocument;
 use insigne::document::{Dated, Role, SignError, is_utc_seconds};
-use personae::{DeviceAuthor, DeviceDocumentKey, DeviceKeypair, PersonaId, device_tag};
+use personae::{
+    DeviceAgreement, DeviceAuthor, DeviceDocumentKey, DeviceKeypair, PersonaId, device_tag,
+};
 use sporran::wallet_store::{
     device_document_path, list_device_documents, load_document, persona_document_path,
     save_document,
@@ -217,8 +219,8 @@ pub fn publish_device(
 }
 
 /// `base` with every label `entries` names replaced by what it asks for
-/// (D34): custody derives each author and carrier key from this machine's
-/// device seed and takes the services as given. A label named with nothing
+/// (D34, D39): custody derives each author, carrier and agreement key from
+/// this machine's device seed and takes the services as given. A label named with nothing
 /// is removed; labels not named keep what they hold.
 ///
 /// # Errors
@@ -265,6 +267,12 @@ pub fn with_entries(
                 let key = DeviceKeypair::carrier(&device, persona, label).map_err(bad)?;
                 wanted = wanted
                     .with_key(Role::Carrier, &entry.label, key.public_key().to_bytes())
+                    .map_err(bad)?;
+            }
+            if entry.agree {
+                let key = DeviceAgreement::new(&device, persona, label).map_err(bad)?;
+                wanted = wanted
+                    .with_key(Role::Agree, &entry.label, key.public_key())
                     .map_err(bad)?;
             }
             for service in &entry.services {

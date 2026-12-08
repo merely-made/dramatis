@@ -170,6 +170,12 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     ///
     /// Locked, not releasable, or the custodian's other refusals.
     fn device_carrier_key(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8]) -> Result<ReleasedDeviceKey, CustodyRefusal>;
+    /// This machine's X25519 key-agreement key for `persona` under `label` (D39).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::device_carrier_key`].
+    fn device_agreement_key(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8]) -> Result<ReleasedDeviceKey, CustodyRefusal>;
     /// The public key of this machine's author key under `label`; the key stays where it is.
     ///
     /// # Errors
@@ -269,6 +275,7 @@ pub(crate) fn wire_entries(entries: &[DeviceEntry]) -> Vec<custody_wire::DeviceE
             label: entry.label.clone(),
             author: entry.author,
             carrier: entry.carrier,
+            agree: entry.agree,
             services: entry.services.iter().map(service).collect(),
         })
         .collect()

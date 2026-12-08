@@ -5,12 +5,13 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! A device's keys from this data root's own device seed (persona document
-//! D3, D4): the carrier key a transport binds, and the author key that
-//! signs here and is never returned. Callers own lock and admission.
+//! D3, D4, D39): the carrier key a transport binds, the key-agreement key
+//! it agrees keys with, and the author key that signs here and is never
+//! returned. Callers own lock and admission.
 
 use std::path::Path;
 
-use personae::{DeviceAuthor, DeviceKeypair, PersonaId};
+use personae::{DeviceAgreement, DeviceAuthor, DeviceKeypair, PersonaId};
 use zeroize::Zeroize;
 
 use super::{local_device, storage};
@@ -53,6 +54,22 @@ pub fn device_carrier_key(
 ) -> Result<DeviceKeypair, Refusal> {
     with_device(root, persona, device_label, label, |device| {
         DeviceKeypair::carrier(device, persona, label)
+    })
+}
+
+/// This machine's X25519 key-agreement key for `persona` under `label`.
+///
+/// # Errors
+///
+/// As [`device_carrier_key`].
+pub fn device_agreement(
+    root: &Path,
+    persona: PersonaId,
+    device_label: Option<&str>,
+    label: &[u8],
+) -> Result<DeviceAgreement, Refusal> {
+    with_device(root, persona, device_label, label, |device| {
+        DeviceAgreement::new(device, persona, label)
     })
 }
 

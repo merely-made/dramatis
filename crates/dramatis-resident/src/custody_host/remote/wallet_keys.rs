@@ -5,7 +5,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! The wallet's keys through the custodian: epoch keys and this device's
-//! carrier and author keys. An author key is used there and never crosses.
+//! carrier, key-agreement and author keys. An author key is used there and
+//! never crosses.
 
 use super::*;
 
@@ -67,6 +68,29 @@ impl RemoteHost {
             .to_bytes()
             == public_key
         {
+            true => Ok(released),
+            false => Err(unexpected()),
+        }
+    }
+
+    pub(super) fn wallet_device_agreement(
+        &self,
+        persona: PersonaId,
+        device_label: Option<&str>,
+        label: &[u8],
+    ) -> Result<ReleasedDeviceKey, CustodyRefusal> {
+        let operation = Operation::DeviceAgreementKey {
+            persona: persona.as_uuid().to_string(),
+            device_label: device_label.map(str::to_string),
+            label: Bytes(label.to_vec()),
+        };
+        let Answer::Seed { public_key, seed } = self.call(operation, PROMPTED)? else {
+            return Err(unexpected());
+        };
+        let seed = <[u8; 32]>::try_from(seed.expose()).map_err(|_| unexpected())?;
+        let released = ReleasedDeviceKey { public_key, seed };
+        // The secret must make the key the custodian named.
+        match personae::DeviceAgreement::from_secret(released.seed).public_key() == public_key {
             true => Ok(released),
             false => Err(unexpected()),
         }

@@ -145,6 +145,13 @@ pub enum CustodyCall {
         #[serde(with = "b64")]
         label: Vec<u8>,
     },
+    /// This machine's X25519 key-agreement key under `label` (D39).
+    DeviceAgreementKey {
+        persona: Uuid,
+        device_label: Option<String>,
+        #[serde(with = "b64")]
+        label: Vec<u8>,
+    },
     /// The public key of this machine's author key under `label`.
     DeviceAuthorKey {
         persona: Uuid,
@@ -204,6 +211,7 @@ impl CustodyCall {
             Self::WatchLock { .. } => CustodyOperation::WatchLock,
             Self::ReleaseEpochKeys { .. } => CustodyOperation::ReleaseEpochKeys,
             Self::DeviceCarrierKey { .. } => CustodyOperation::DeviceCarrierKey,
+            Self::DeviceAgreementKey { .. } => CustodyOperation::DeviceAgreementKey,
             Self::DeviceAuthorKey { .. } => CustodyOperation::DeviceAuthorKey,
             Self::DeviceAuthorSign { .. } => CustodyOperation::DeviceAuthorSign,
             Self::Documents { .. } => CustodyOperation::Documents,
@@ -417,6 +425,9 @@ pub enum CustodyAnswer {
     },
     /// A released device carrier key.
     DeviceCarrierKey(ReleasedDeviceKey),
+    /// A released device key-agreement key: its X25519 public half, and its
+    /// secret in `seed`.
+    DeviceAgreementKey(ReleasedDeviceKey),
     /// A device author key's public half; the key stays in djinn.
     DeviceAuthorKey {
         #[serde(with = "b64_32")]
@@ -426,7 +437,8 @@ pub enum CustodyAnswer {
     Documents(PersonaDocuments),
 }
 
-/// A released device carrier key: its public half and seed.
+/// A released device key: a carrier key's public half and seed, or a
+/// key-agreement key's X25519 public half and secret.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReleasedDeviceKey {
     #[serde(with = "b64_32")]
@@ -514,6 +526,7 @@ impl CustodyCall {
                 authority.salt((*source).into(), salt, false)?;
             },
             CustodyCall::DeviceCarrierKey { label, .. }
+            | CustodyCall::DeviceAgreementKey { label, .. }
             | CustodyCall::DeviceAuthorKey { label, .. }
             | CustodyCall::DeviceAuthorSign { label, .. } => authority.device_label(label)?,
             CustodyCall::PublishDeviceEntries { entries, .. } => {

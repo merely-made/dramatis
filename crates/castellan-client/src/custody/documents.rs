@@ -20,6 +20,8 @@ pub struct DeviceEntry {
     pub author: bool,
     /// List the carrier key custody derives for this label.
     pub carrier: bool,
+    /// List the X25519 key-agreement key custody derives for this label.
+    pub agree: bool,
     /// The addresses this label is reached at.
     pub services: Vec<DeviceService>,
 }

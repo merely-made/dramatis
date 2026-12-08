@@ -7,7 +7,7 @@
 //! A device's keys in custody (persona document D3, D4, D6). Each refuses
 //! while locked; the author key signs here and is never returned.
 
-use personae::DeviceKeypair;
+use personae::{DeviceAgreement, DeviceKeypair};
 
 use super::{HostCustody, Refusal, Signed, persona_id};
 
@@ -26,6 +26,21 @@ impl HostCustody {
     ) -> Result<DeviceKeypair, Refusal> {
         self.unlocked()?;
         crate::wallet::device_carrier_key(self.wallet()?, persona_id(persona)?, device_label, label)
+    }
+
+    /// This machine's key-agreement key for wallet `persona` under `label`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::device_carrier_key`].
+    pub fn device_agreement_key(
+        &self,
+        persona: &str,
+        device_label: Option<&str>,
+        label: &[u8],
+    ) -> Result<DeviceAgreement, Refusal> {
+        self.unlocked()?;
+        crate::wallet::device_agreement(self.wallet()?, persona_id(persona)?, device_label, label)
     }
 
     /// The public key of this machine's author key for `persona` under `label`.

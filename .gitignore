@@ -44,6 +44,7 @@ __pycache__/
 .cargo-*/
 
 # Claude Code agent worktrees (machine-local)
-.claude/
+.claude/*
+!.claude/settings.json
 # Not tracked: what cargo resolved is a git note on each commit (scripts/record-resolved.sh).
 Cargo.lock

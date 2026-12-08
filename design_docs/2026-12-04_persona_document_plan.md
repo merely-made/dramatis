@@ -17,7 +17,8 @@ in Dramatis, with its two operations declared in Armillary (`36cb620`): custody 
 document and this machine's device document at unlock and an app sets its labels' entries. Not
 built: a device's key-agreement key, a production path for enrolling a second device
 (dramatis_repo D16's flow), any device but this one in a persona document, resolution (P3), the
-consumers (P4), the signing rule on the wire (P5). No app publishes yet.
+consumers (P4), the signing rule on the wire (P5). No app publishes yet. The same day the forks
+of the first two were ruled (D38 to D41) and written as phases K and E.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -235,9 +236,8 @@ device's tag as given text.
   documents are readable while locked. Armillary declares the operation.
 - Pub5, the client and the resident. castellan-client and dramatis-resident carry both calls,
   admitted against the app's declared device labels as P2's are.
-Not in this phase: a device's key-agreement key (what makes an X25519 key on the device is a
-fork not yet put), and any device but this one in the persona document, which waits on
-enrolment.
+Not in this phase: a device's key-agreement key (phase K), and any device but this one in the
+persona document (phase E).
 
 **R. One persona, one key** (D21 to D25). Done when, in Dramatis:
 - R1. A profile's wallet persona id is the version 5 UUID over its master's `did:key`, equal to
@@ -264,6 +264,42 @@ Knot) follow in their own repositories.
 yield different carrier keys and different author keys; neither root can produce the other's;
 the carrier key is returned as a `CarrierKeypair` and the author key is never returned; a locked
 custodian refuses both.
+
+**K. A device's key-agreement key** (D39). Done when, in Dramatis:
+- K1, the key. personae derives it under `dramatis.device.agree.v1`, pinned by a fixed vector
+  checked apart; it differs from the carrier and author keys of the same label; two devices'
+  secrets and public halves agree on one shared secret through `x25519-dalek`.
+- K2, the listing. An entry that names `agree` puts the public half in the device's document
+  under `#<tag>.agree.<label>`; a later call without it removes it; the document verifies.
+- K3, the release. Custody returns the secret for a label the app's grant names and refuses
+  locked or outside the grant; the released secret's public half equals the listed key. The
+  operation is declared in Armillary.
+- K4. castellan-client and dramatis-resident carry the call.
+
+**E. Enrolling a second machine** (dramatis_repo D16, D17, D38, D40, D41). Done when, in Dramatis:
+- E1, the exchange. A ticket carries the 128-bit secret and the first machine's commitment; the
+  second machine answers with its key; the first reveals its own; both compute one code through
+  vodozemac. A key that does not match its commitment is refused, and a changed ticket, response
+  or key gives a different code (negative controls). `derive_remote_auth_pairing_material` is
+  gone.
+- E2, the issue. The grant and the wrapping key are saved only after the first machine's owner
+  confirms the code; a pairing refused, abandoned or expired leaves the wallet byte-unchanged.
+  `issue_remote_auth_device_grant_from_pairing` and `_from_ticket` are gone and the tests that
+  used them run on the new flow.
+- E3, the documents. The response carries the second machine's tag and document key; on
+  confirmation the master signs a persona document listing it; the bundle carries that document;
+  the second machine stores it and signs its own device document, which verifies through it.
+- E4, the profile (D41). Installing the bundle leaves a profile whose persona is the enrolled
+  one and which holds no master. Unlocked, it is the open persona: `Documents`, device keys and
+  `PublishDeviceEntries` answer for it, unlock signs this machine's device document and no
+  persona document, and each master operation refuses by name. A profile with a master behaves
+  as before.
+- E5, the wire (D40). Custody operations make and take each message as opaque bytes and hold
+  the state between steps; two custodians on temporary roots complete an enrolment with the
+  test passing the bytes; a second pairing begun while one is open is refused.
+- E6. castellan-client and dramatis-resident carry the calls.
+Not in this phase: moving the bytes between machines and the screens that show the QR and the
+code (the app's, D40); sending a newer persona document to a device after enrolment (P3).
 
 **P3. Resolution.** Done when: given an author key and a replicated document, a peer dials the
 right device; given a newer document without that device, it stops; a carrier key absent from
@@ -861,6 +897,72 @@ lease and authority keys); app-requested master signatures take consent per oper
   an app names entries, so the tag and the document key are public from the first unlock.
 
 Links: area custody · refines persona document D21 · plans Pub · summary Custody rebuilds the persona document at unlock and signs it with the master, unprompted, only when its content changed.
+
+### persona document D38. Pairing's commitment is ours; vodozemac does the exchange and the code (2026-12-07)
+
+dramatis_repo D16 has the compared code "done with a commitment through vodozemac's audited SAS
+module". *Web, docs.rs for 0.12.0:* the `sas` module offers `Sas::new`, `public_key`,
+`diffie_hellman`, and on the result `bytes` (7 emoji or three numbers), `bytes_raw`,
+`calculate_mac` and `verify_mac`; it has no commitment function, and its module text describes
+the commitment as part of ZRTP's handshake. The same crate has an `hpke` module (added 0.11.0,
+2026-09-11; its check code corrected in 0.11.1) giving an encrypted channel and a two-digit
+check code, the shape of Matrix MSC4388 (merged as a proposal 2026-11-18, its spec change in
+review). The README's audit line (Least Authority, "no significant findings") states no version
+and no scope. Mark: **"SAS, our commitment (Recommended)"**.
+- vodozemac's `Sas` makes each side's ephemeral key, the shared secret and the compared code.
+- Ours: the hash commitment and its check, the order of messages, and the wrap of epoch keys
+  under a key from the same exchange. The grant is issued only after the code is confirmed
+  (D16, unchanged).
+- Not taken: vodozemac's `hpke` channel with its two-digit check code.
+
+Links: area custody · refines dramatis_repo D16 · plans E · summary Pairing uses vodozemac's SAS for the exchange and the compared code; the hash commitment, message order and epoch-key wrap are ours.
+
+### persona document D39. A device's key-agreement key is its own derived key (2026-12-07)
+
+*Read:* a device's document takes an X25519 key under `agree`
+(`insigne/src/document/device.rs:105`, multicodec `0xec01`); nothing in `crates/` makes one.
+D34 has custody derive the author and carrier keys. `x25519-dalek` 3.0.0 is in the lock on the
+family's `curve25519-dalek` 5.1 line. Mark: **"Its own derived key (Recommended)"**.
+- Custody derives a third key per label from the device seed under its own context, lists its
+  public half under `agree`, and releases the secret to the transport as it does the carrier
+  key (D18).
+- Not taken: the carrier key converted to X25519; a public key the app supplies.
+- *Mine, to be judged:* the context is `dramatis.device.agree.v1` over the same framed input
+  as the other two; the 32 derived bytes are the X25519 secret as `x25519-dalek` takes it.
+
+Links: area custody · refines persona document D34 · draws on custody D18 · plans K · summary Custody derives a device's X25519 key-agreement key per label under its own context, lists the public half and releases the secret to the transport.
+
+### persona document D40. Custody makes and reads enrolment messages; an app carries them (2026-12-07)
+
+*Read:* nothing in the family carries a ticket, response or bundle between machines (Findings,
+2026-12-04); the custodian has no network listener and answers local callers; the custody plan
+lists pairing's QR chrome as "Not here". Mark: **"Custody makes, app carries (Recommended)"**.
+- Custody gains operations that produce and consume each enrolment message as opaque bytes and
+  holds the state between steps. Dramatis proves the flow with two custodians on temporary
+  roots.
+- Moving the bytes between machines is the app's (Djinn, in Graphshell), over whatever carrier
+  it has.
+- Not taken: a LAN listener in dramatis-resident; every message carried by hand.
+
+Links: area custody · draws on dramatis_repo D16 · plans E · summary Custody produces and consumes each enrolment message as opaque bytes and keeps the state; an app moves them between machines.
+
+### persona document D41. On a second machine the enrolled persona is a profile without a master (2026-12-07)
+
+*Read:* the master never leaves custody (section 1), so a second machine is delegated (D17).
+Every custodian profile has its own master and is its own persona (phase R); apps get custody's
+open profile (D32); publishing refuses any other persona (`persona-not-open`,
+`djinn-custodian/src/wallet/publish.rs:159`). Enrolled as things stood, a second machine would
+have its own persona open and hold the first by grant. Mark: **"A profile without a master
+(Recommended)"**.
+- Enrolment makes a profile on the second machine that stands for the enrolled persona. Opening
+  it makes that persona the open one: apps get it by default, and its device keys and device
+  document work there.
+- What needs the master refuses there: signing the persona document, the lease and SSH
+  authority keys, root signing, derivation and release from the master.
+- Not taken: the persona held by grant and named by each app; the master copied to the second
+  machine.
+
+Links: area custody · refines persona document D17, persona document D32 · draws on persona document D21 · plans E · summary Enrolment gives the second machine a profile that stands for the enrolled persona and holds no master; master operations refuse there.
 
 ### Choices of mine, to be judged
 

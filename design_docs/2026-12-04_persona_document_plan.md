@@ -19,6 +19,9 @@ built: a device's key-agreement key, a production path for enrolling a second de
 (dramatis_repo D16's flow), any device but this one in a persona document, resolution (P3), the
 consumers (P4), the signing rule on the wire (P5). No app publishes yet. The same day the forks
 of the first two were ruled (D38 to D41) and written as phases K and E.
+2026-12-08: phases K and E are built (D42, D43 ruled on the way). P3's four forks are ruled (D44
+to D47) and P3 is written in four parts; P3a, the directory in insigne, is built. Not built: P3b
+to P3d, P4, P5.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -302,9 +305,35 @@ custodian refuses both.
 Not in this phase: moving the bytes between machines and the screens that show the QR and the
 code (the app's, D40); sending a newer persona document to a device after enrolment (P3).
 
-**P3. Resolution.** Done when: given an author key and a replicated document, a peer dials the
-right device; given a newer document without that device, it stops; a carrier key absent from
-every verified document is refused at admission.
+**P3. Resolution** (D1, D17, D36, D44 to D47). Done when: given an author key and a replicated
+document, a peer dials the right device; given a newer document without that device, it stops; a
+carrier key absent from every verified document is refused at admission. In parts:
+- P3a, insigne, the directory (D44, D46). A directory takes a signed persona document and a
+  signed device document as text, keeps only what verifies, and of two the later `created`.
+  Given an author key it answers the persona, the device's tag, the label, and that label's
+  carrier key, agreement key and services; given a carrier key it answers the persona, the tag
+  and the label. A newer persona document without a device ends both answers for that device's
+  keys. A device document whose persona document is not held is refused. A key two personas list
+  answers nobody by key alone and answers under each when the persona is named. Each by its own
+  test.
+- P3b, Murm, dial and admit (D45). In Murm's transport crate, over a lookup the caller supplies:
+  dialing an author connects to the device that lists it, at the address its document gives,
+  expecting its carrier key; an accepted session whose carrier key no verified document lists is
+  refused. On the memory transport two devices of one persona are each dialed by their own
+  author key; after a newer persona document drops one, dialing it stops and its session is
+  refused.
+- P3c, custody, a newer persona document (D40's pattern). A custody operation takes a persona
+  document as text for a persona this vault has a profile of. It is stored only if it verifies
+  under that persona's master key and is later than the one held. This machine's device document
+  is signed again under it when still listed; a machine it no longer lists signs none and says
+  so. Armillary declares the operation; castellan-client and dramatis-resident carry it.
+- P3d, custody, after a rotation (D47). An enrolled machine keeps its pairing's wrapping key,
+  sealed under its own device store. The first machine's custodian makes a refresh message for
+  one device, the newest persona document and the rewrapped epochs, authenticated under that
+  device's wrapping key; the second's custodian opens it and then reads under the new epoch. A
+  message for another device, a changed one, and one older than what is held are each refused
+  with nothing written. Armillary declares the two operations; the client and the resident
+  carry them.
 
 **P4. The consumers split** (Distillery, Graphshell with Mere, Knot). Done when, in each: no
 transport is built from a key that signs operations; the sites in section 3 read the document; two
@@ -1076,6 +1105,74 @@ more line (`core/consent.rs:28`). Mark: **"Always, with the code (Recommended)"*
 
 Links: area custody · refines persona document D40 · draws on custody D20 · plans E · summary Confirming a pairing raises the custodian's own prompt on both machines every time, showing the code; the other pairing steps follow the wallet grant.
 
+### persona document D44. Each app keeps other personas' documents, in one insigne type (2026-12-08)
+
+*Read:* insigne has the two document types and newest-wins (`Dated::replaces`) and nothing that
+indexes them. Distillery keeps an author-to-master map (`mesh/src/directory.rs:48`) and Mere
+`paired_nodes` (`mere-resident/src/personal_sync.rs:184`); the custodian stores only its own
+personas' documents. Mark: **"Each app, one insigne type (Recommended)"**.
+- insigne gains one directory type: take a document, keep the newest that verifies, resolve an
+  author, admit a carrier.
+- Each app holds one in its own process and feeds it from its own replication.
+- Custody keeps only its own personas' documents.
+- Not taken: the custodian holding every persona's documents and answering lookups over its
+  pipe; both at once.
+
+- *Mine, to be judged (as built, P3a):*
+  - A persona is named by its document's id, the version 5 UUID; an answer carries the master
+    key, the device's tag, the label, and that label's other keys and services.
+  - A key answers only where exactly one place lists it. Two devices of one persona listing one
+    key, or one device listing it under two labels, answer nobody even when the persona is named.
+  - Author and carrier lookups are apart: a key one persona lists as an author and another as a
+    carrier answers each.
+  - A newer persona document that lists a device under another key drops that device's document.
+  - A device document whose persona document is not held is refused, not parked; the app sends
+    it again after the persona document.
+  - The directory keeps each document's signed text, to pass on. It is in memory alone, with no
+    bound and no storage; both are the app's. `forget` drops a persona.
+
+Links: area custody · refines persona document D1, persona document D17 · plans P3, P4 · summary insigne holds one directory type for verified persona and device documents; each app keeps its own in process and custody keeps only its own personas' documents.
+
+### persona document D45. Murm dials and admits from the directory, once (2026-12-08)
+
+*Read:* Dramatis has no transport and no Murm dependency. Murm's transport crate depends on
+insigne (`murm/crates/transport/Cargo.toml:128`), has iroh, Reticulum, I2P and memory transports,
+and admits nobody by a lookup. Mark: **"Murm, once (Recommended)"**.
+- Murm's transport crate gains dialing by author and admission by carrier key over a directory
+  lookup, proven on its memory transport with two devices of one persona.
+- Distillery, Mere and Knot call it in P4; none writes its own.
+- Not taken: each consumer writing its own dial and admission.
+
+Links: area custody · draws on persona document D44 · plans P3, P4 · summary Murm's transport crate turns a directory answer into a dial and an admission, once, for every consumer.
+
+### persona document D46. A key two personas list answers nobody by key alone (2026-12-08)
+
+*Read:* a document lists public keys with no proof that its signer holds them (above, "not
+refused: an author key reused on two devices"), so one persona can list another's author or
+carrier key in its own device document. Mark: **"Neither, by key alone (Recommended)"**.
+- Looked up by key alone, a key two personas list resolves to nobody and admits nobody.
+- A lookup that names the persona still answers.
+- Not taken: the first document to arrive keeping the key; no lookup by key alone at all.
+
+Links: area custody · refines persona document D44 · plans P3 · summary A key listed by two personas resolves and admits nobody by key alone; a lookup naming the persona still answers.
+
+### persona document D47. An enrolled machine keeps its wrapping key; an app carries the refresh (2026-12-08)
+
+*Read:* on a revocation the first machine rotates the epoch and rewraps it for each remaining
+device under that device's wrapping key (`castellan/src/custody/wallet/refresh.rs:50`);
+`RevokeDevice` is on the wire. The wrapping keys are sealed under the wallet seed's store
+(`custody/wallet/devices.rs:90`), which an enrolled machine lacks, so it keeps none, and nothing
+sends the rewrapped record. A remaining second machine loses private reads after any revocation.
+Mark: **"Keep the key, app carries (Recommended)"**.
+- The second machine seals the wrapping key under its own device store, the one its epoch
+  records already fall back to (`custody/wallet/secrets.rs:97`).
+- The first machine's custodian makes a refresh message: the newest persona document and the
+  rewrapped epochs. An app carries it; the second's custodian opens it.
+- No code is compared again.
+- Not taken: enrolling again after each rotation.
+
+Links: area custody · refines persona document D40 · draws on persona document D38 · plans P3 · summary An enrolled machine keeps its pairing wrapping key under its device store; after a rotation the first machine's custodian makes a refresh message an app carries.
+
 ### Choices of mine, to be judged
 
 Not rulings. Each is what the P2 lane was briefed to build.
@@ -1418,6 +1515,23 @@ Not rulings. Each is what the P2 lane was briefed to build.
   `in-process-custody` 17, 1, 7, 4, 1, 1 and 1, the workspace compiles. Phase E is built.
   *Not run:* any Linux or Mac machine; a real consent prompt; Djinn's screens for the QR and
   the code and the carrying of the bytes, which are Graphshell's (D40).
+- 2026-12-08. Graphshell's follow-on to E1, E2 and E4 landed on its `main` as `c75060fd`, in
+  one commit with Mere's asserter change, made by the session on the M4. *Checked here:* the
+  diff of its three files has the patch id of the kept patch (`b14628a7`). Its lock takes
+  Dramatis `d0191f4`, before E5; Graphshell against E5 and E6 is not compiled.
+- 2026-12-08. P3 assessed and its four forks ruled as cards (D44 to D47); P3 written in four
+  parts. A newer persona document reaching an enrolled machine follows D40's pattern (custody
+  reads, an app carries) and is mine to be judged, in P3c.
+- 2026-12-08. P3a built on this laptop, Windows alone: `insigne::document::directory`
+  (`Directory`, `Taken`, `Unlisted`, `Listed`), `PersonaError::PersonaNotHeld`. Six tests
+  (`tests/document_directory.rs`): an author resolves to its device, label, carrier key,
+  agreement key and service, and a carrier is admitted; a newer persona document without a
+  device ends its answers, with an earlier one and a same-second one as controls; a device
+  listed under another key leaves; a device document needs its persona document, a forged one
+  lists nothing, and the later one stands; a key two personas list answers nobody by key alone
+  and each when named, with the answer before the claim as control; a key two devices of one
+  persona list answers nobody. Gates: insigne with `document`, all targets, 25, 3, 17, 6, 15,
+  25, 5, 9, 2 and 7 passed. *Not run:* any Linux or Mac machine; any consumer.
 
 ## Sources
 

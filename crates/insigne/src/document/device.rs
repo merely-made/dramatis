@@ -267,7 +267,14 @@ impl DeviceDocument {
         persona: &PersonaDocument,
         text: &str,
     ) -> Result<Dated<Self>, PersonaError> {
-        let signed = SignedDocument::parse(text)?;
+        Self::read_signed(persona, &SignedDocument::parse(text)?)
+    }
+
+    /// As [`DeviceDocument::parse_signed`], from a document already parsed.
+    pub(crate) fn read_signed(
+        persona: &PersonaDocument,
+        signed: &SignedDocument,
+    ) -> Result<Dated<Self>, PersonaError> {
         let mut asked = String::new();
         let checked = signed
             .check_with(&Expectations::purpose(PROOF_PURPOSE), |url| {

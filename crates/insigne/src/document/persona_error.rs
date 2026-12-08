@@ -31,6 +31,9 @@ pub enum PersonaError {
     /// A device document was built for a tag the persona document does not
     /// list.
     UnlistedTag(String),
+    /// A directory holds no persona document for a device document's
+    /// `controller`. Holds the controller.
+    PersonaNotHeld(String),
     /// `@context` is not exactly the two values these documents use, in
     /// order.
     WrongContext,
@@ -127,6 +130,7 @@ impl fmt::Display for PersonaError {
             },
             Self::WrongSignerKey => f.write_str("proof is not by the key listed for the device"),
             Self::UnlistedTag(tag) => write!(f, "the persona document does not list {tag:?}"),
+            Self::PersonaNotHeld(id) => write!(f, "no persona document is held for {id:?}"),
             Self::WrongContext => f.write_str("@context is not the persona documents'"),
             Self::UnknownMember(name) => write!(f, "unknown member {name:?}"),
             Self::UnknownMethodMember(name) => {

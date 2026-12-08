@@ -27,13 +27,16 @@
 //! keys and its purpose keys, and the [`device::DeviceDocument`], one
 //! device's own keys and services, signed by the key the persona document
 //! lists for it. Each is read as a [`Dated`] document: its proof must say
-//! when it was made, and the later one stands (persona document D36).
+//! when it was made, and the later one stands (persona document D36). A
+//! [`directory::Directory`] holds them for any number of personas and says
+//! where a key is listed (D44).
 
 mod controlled;
 mod dated;
 mod datetime;
 pub mod device;
 pub mod did_key;
+pub mod directory;
 mod error;
 mod json;
 mod names;

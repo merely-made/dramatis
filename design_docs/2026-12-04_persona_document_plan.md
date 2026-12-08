@@ -24,9 +24,10 @@ to D47) and P3 is written in four parts. Built: P3a, the directory in insigne; P
 and admission; P3c, custody taking a newer persona document; P3d, the refresh after a rotation
 (D48 to D50). P4's five forks are ruled (D51 to D55) and P4 is written in five parts. Built: P4a, the
 documents at the door in Murm; P4b, the signer and the persona lookup in Eidetic's stickleback;
-the first two stages of P4c in Distillery, the mesh crate and dialling by carrier key. Five more
-forks of P4c are ruled (D56 to D60). Not built: the rest of P4c (keys from custody and the
-headless host, the door and the rule on sync, the inference run journal), P4d, P4e, P5.
+the first three stages of P4c in Distillery: the mesh crate, dialling by carrier key, and a
+listed device's keys from custody with the headless host. Eight more forks of P4c are ruled
+(D56 to D63). Not built: the rest of P4c (the door and the rule on sync, the inference run
+journal), P4d, P4e, P5.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -372,9 +373,11 @@ tests pass. In five parts (D51 to D55):
   `a_device_answering_as_its_master_is_refused` passes; the existing remote and sync tests pass;
   the personal mesh is named from the persona's id, so a machine with no master finds it (D56);
   each mesh has its rule of accepted personas, asked at the door and by sync (D57); a host
-  whose custodian is locked keeps running and signs nothing (D60). Built in stages: the mesh
-  crate (`3afe2ed`); dialling and admitting at carrier keys (`547b76e`); a listed device's keys
-  from custody, with the headless host; the door and the rule on sync; the inference run
+  whose custodian is locked keeps running and signs nothing (D60), keeps what a run earned
+  and authors it at unlock (D61), and one started while custody does not answer waits for it
+  (D62). Built in stages: the mesh crate (`3afe2ed`); dialling and admitting at carrier keys
+  (`547b76e`); a listed device's keys from custody, with the headless host (`415dbe5`); the door
+  and the rule on sync; the inference run
   journal, which every device of a persona signs today with the one persona-wide key
   (`inference/durable.rs:135, 294`).
 - P4d, Graphshell with Mere. Done when: personal sync binds this machine's carrier key and
@@ -1341,6 +1344,29 @@ implementation, over custody (`castellan-client/src/custody_identity/device.rs:3
 - The seed-file path leaves production and stays for tests and fixtures.
 - Not taken: a device-key provider in process over a device seed file; leaving the seed-file
   host out of P4.
+- *Mine, to be judged (as built, P4c's third stage, Distillery `415dbe5`):*
+  - The seam is a trait in Distillery, `MeshCustody`: the master public key, this device's
+    carrier keypair, its author public key, a signature by it, and the two signed documents.
+    `CustodianMesh` answers it over castellan-client behind a `custodian` feature; tests
+    answer it in process. `InstalledAuthority::open_custody` takes it; `open`, over a master,
+    stays for tests, fixtures and devices admitted by attestation (D58).
+  - The host's device label is `mesh`. Its entry lists an author key and a carrier key, no
+    agreement key and no services.
+  - The host connects as app `distillery` and declares the custody route with `Status`,
+    `WatchLock`, `DeviceCarrierKey`, `DeviceAuthorKey`, `DeviceAuthorSign`, `Documents` and
+    `PublishDeviceEntries`, for the label `mesh` alone. The custodian must speak as the
+    profile the settings name; another profile is refused.
+  - It publishes its entry until one publish succeeds in a process, then only reads the
+    documents, and picks its own device document as the one that lists its author key.
+  - It presents at bind, and again on the maintenance cadence when custody's texts differ
+    from the ones it last presented. A host with no maintenance cadence presents at bind
+    alone. A presentation refused at bind closes the host again.
+  - Settings, all under `[identity]`: `source = "custodian"`, `endpoint`, `device_name`,
+    `timeout_secs` (30), `wait_for_custody` (true), `retry_secs` (5). `source = "seed-file"`
+    is accepted only in builds with the `seed-identity` feature.
+  - `mesh_id` is optional in the headless host's settings: absent, the host joins its
+    persona's personal mesh (D56). Its `listening` line prints the carrier key, the author
+    key and the mesh id.
 
 Links: area custody · draws on persona document D3, custody D11 · plans P4 · summary Distillery's headless host takes its keys from the installed custodian; reading a master seed file is for tests and fixtures alone.
 
@@ -1503,6 +1529,54 @@ custody locks (`knot_sync_host.rs:229`). Mark: **"Keeps running, signs nothing
 
 Links: area custody · draws on persona document D4, persona document D52, persona document D59 · plans P4 · summary A Distillery host keeps its transport and sync through a custody lock, signs nothing while locked and authors again at unlock.
 
+### persona document D61. What a run earned while custody is locked is kept and authored at unlock (2026-12-08)
+
+*Read:* as the third stage was first built, a run that finished while the custodian was locked
+had its completion refused and thrown away; the job waited for the lease to go silent
+(heartbeat interval times misses allowed: 3 by default, heartbeat at least 1 s,
+`mesh/src/lease.rs:39-64`) and another device ran it again. Mark: **"Held, authored at unlock
+(Recommended)"**.
+- The host keeps the finished outcome and authors it when custody signs again, stamped at
+  that time. The board decides whether the lease still stands.
+- Not taken: dropping the completion on any lock.
+- *Mine, to be judged (as built, Distillery `415dbe5`):* every outcome a stopped run is owed is
+  kept the same way (a completion, an inline result, a release, an owner's revoke), oldest
+  first; a refusal is reported as `AuthoringRefused` and the rest of the tick goes on; an
+  outcome kept over a refusal whose lease this device no longer holds on its own board is
+  dropped and reported as `LeaseLost`, since every peer would drop it; the queue is in memory
+  and does not survive the process.
+
+Links: area custody · draws on persona document D60 · plans P4 · summary A Distillery host keeps what a run earned while custody was locked and authors it at unlock, if its lease still stands.
+
+### persona document D62. A host started while custody does not answer waits for it (2026-12-08)
+
+*Read:* a headless host cannot bind without its carrier key, which custody releases only when
+unlocked. As first built, `distillery-host` started while the custodian was locked, or not
+running, exited with "custody is locked or unreachable". Mark: **"A setting, waits by default
+(Recommended)"**.
+- `identity.wait_for_custody`, true by default: the host stays up off the network, says it is
+  waiting, asks again until custody answers, then binds. False: it exits instead.
+- Not taken: the same setting false by default; no setting.
+- *Mine, to be judged (as built, Distillery `415dbe5`):* it asks again every
+  `identity.retry_secs` (5); what counts as waiting is what castellan-client calls pending,
+  a custodian that is locked or absent, at the connection or when the carrier key is asked
+  for; any other refusal ends the start; both keys are asked for before anything binds, so a
+  waiting host holds no port and no store; the waiting line is printed once per distinct
+  refusal.
+
+Links: area custody · draws on persona document D52, persona document D60 · plans P4 · summary A headless Distillery host started while the custodian is locked or not running waits and binds when it answers, unless its settings say to exit.
+
+### persona document D63. The headless host's binary requires the custodian feature (2026-12-08)
+
+*Read:* custody support in Distillery sits behind a `custodian` cargo feature, off by default,
+so a plain build of `distillery-host` produced a host that refused both identity sources at
+run time. Mark: **"Binary requires the feature (Recommended)"**.
+- `required-features = ["custodian"]` on the binary: building it without the feature fails at
+  build time and names the feature. Users of the distillery library are unchanged.
+- Not taken: the feature on by default; leaving the refusal to run time.
+
+Links: area custody · draws on persona document D52 · plans P4 · summary distillery-host builds only with the custodian feature; the distillery library's default dependencies are unchanged.
+
 ### Choices of mine, to be judged
 
 Not rulings. Each is what the P2 lane was briefed to build.
@@ -1646,6 +1720,17 @@ Not rulings. Each is what the P2 lane was briefed to build.
   crates/athanor/Cargo.toml` failed on it (insigne had no `document` feature there), and no
   targeted update could move it past the locked Genet. A fresh resolve of that lock passed.
   The root lock needed `murm-sync` and `gemot` moved too before `c7a794e` itself would build.
+- A board fold costs about 64 ms in a debug build once one device has presented documents
+  (20 folds in 1.29 s, measured on this laptop; a release build was not measured). The fold
+  checks each presented pair twice, once in `directory::presents` and once as the directory
+  takes them (`mesh/src/board.rs:395-416`), `MeshStore::board` folds every operation again on
+  every call, and a resident asks for the board at least twice a tick. The cost grows with
+  the devices on a mesh. Not changed.
+- `CustodianMesh` has no test of its own: castellan-client has no scripted custody host a
+  dependent crate can stand up. What runs against it is a custodian endpoint nothing listens
+  on, which covers the connection and the waiting refusal alone.
+- The third stage's lane left 20 string literals in two files with their `\n` escapes turned
+  into raw line breaks. They compiled and passed; found by reading the diff and restored.
 
 ## 7. Not verified
 
@@ -1974,6 +2059,27 @@ Not rulings. Each is what the P2 lane was briefed to build.
   `probe/remote-fixture` was edited and not built. The same day the next stage's four forks
   were ruled as cards (D56 to D59). T-PC's Dramatis checkout was brought current (235
   commits; its two dirty files were already upstream in `05183e8`).
+- 2026-12-08. P4c, third stage, built in Distillery (`415dbe5`), by one lane in the main
+  checkout, then read, corrected and extended there before the commit, on this laptop,
+  Windows alone. `mesh_custody.rs` with `mesh_custody/custodian.rs`; `InstalledAuthority`
+  opens over a master or over custody; `persona_mesh_id` in the mesh crate; `presence.rs`;
+  the headless host's two identity sources in `mesh_host/app/`; `mesh_host/earned.rs` (D61);
+  `start_when_custody_answers` (D62). D61 to D63 ruled as cards on the way. Tests, over an
+  in-process custody with a lock a test turns: two listed devices of one persona, neither
+  holding the master, name one mesh, bind their carrier keys and exchange operations and a
+  blob; a locked custody refuses each signature, the host goes on, and it authors and
+  presents again at unlock; a locked custody binds nothing, a refused presentation closes
+  the host, and the same root and port bind afterwards; a run that finishes while locked is
+  refused twice, kept, and committed at unlock; the same with the clock moved ten heartbeats
+  on is dropped as a lost lease; a custodian endpoint nothing listens on is a waiting
+  refusal, the host is still asking after two refusals, and exits at once with
+  `wait_for_custody = false`. Gates: mesh with `admitted-ingress` 136 and 3; distillery lib 42
+  and its integration tests, default and with `custodian,seed-identity` (custody host 5,
+  absent custodian 1); with `remote,inference-stages` 97, 1 and 5; the all-features check;
+  clippy; building the host without `custodian` is refused by name. *Not run:* a real custodian at any point (the
+  declaration's grant, the publish of the `mesh` entry, a signature through
+  `sign_elsewhere`, `--check`, the wait through a lock rather than an absence); any Linux or
+  Mac machine. *Still broken until P4d:* Graphshell's resident, as after the second stage.
 - 2026-12-08. P4c, second stage, built in Distillery (`547b76e`), by one lane in the main
   checkout and checked there before the commit, on this laptop, Windows alone.
   `mesh_host/carrier.rs`; blob sources are every known device at its carrier key; the stage

@@ -26,8 +26,10 @@ and admission; P3c, custody taking a newer persona document; P3d, the refresh af
 documents at the door in Murm; P4b, the signer and the persona lookup in Eidetic's stickleback;
 the first three stages of P4c in Distillery: the mesh crate, dialling by carrier key, and a
 listed device's keys from custody with the headless host. Eight more forks of P4c are ruled
-(D56 to D63). Not built: the rest of P4c (the door and the rule on sync, the inference run
-journal), P4d, P4e, P5.
+(D56 to D63), then four of its fourth stage (D64 to D67) and four more on the way to its
+fifth (D68 to D71). Built: the fourth stage, the door
+and the rule on sync, as a gate in Murm's sync lane and the gated mesh in Distillery. Not
+built: the rest of P4c (the inference run journal and its space's gate), P4d, P4e, P5.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -377,7 +379,7 @@ tests pass. In five parts (D51 to D55):
   and authors it at unlock (D61), and one started while custody does not answer waits for it
   (D62). Built in stages: the mesh crate (`3afe2ed`); dialling and admitting at carrier keys
   (`547b76e`); a listed device's keys from custody, with the headless host (`415dbe5`); the door
-  and the rule on sync; the inference run
+  and the rule on sync (Murm `6520c4c`, Distillery `d9a1076`); the inference run
   journal, which every device of a persona signs today with the one persona-wide key
   (`inference/durable.rs:135, 294`).
 - P4d, Graphshell with Mere. Done when: personal sync binds this machine's carrier key and
@@ -1594,6 +1596,31 @@ session is claimed (`sync/src/space/host.rs:254`). Mark: **"In Murm's sync lane
   this change.
 - Not taken: a door service beside sync in Murm, with the hook waiting on it; the same in
   Distillery with no Murm change.
+- *Mine, to be judged (as built, Murm `6520c4c`):*
+  - The gate is a trait, `SpaceGate` (`offer`, `judge`, `stands`, `limits`), with one
+    implementation over insigne's directory, `DocumentGate`, which takes the app's rule and
+    its offer as closures. `JoinedSpace::join_gated` takes it; `join` is unchanged.
+  - The gated lane's key on the wire is BLAKE3 of `murm/sync/gated-lane/v1` and the hash of
+    the lane's own key.
+  - murm-sync now always builds the transport's `directory` feature, and so insigne.
+  - The door's frame is version 2 with a kind byte: 1 for the two documents, 2 for one opaque
+    proof (D66). Each part is checked against the size limit before it is allocated.
+  - The accepting end admits the stream before the door runs, since the stream's setup
+    framing has budgets too small for documents. The session is claimed only after the door.
+  - A host holds at most 16 inbound sessions at its doors at once, across all its gated lanes
+    (`MAX_AT_DOOR`); one over is refused before its stream is admitted. A constant, not a
+    setting.
+  - `refused_at_door` counts a refusal by this end's judge, a timeout, a malformed frame and
+    an oversize part. A stream the other end closed is not counted. `closed_by_rejudge`
+    counts sessions closed on judging again. Both are new public fields of `SyncStatus`.
+  - Sessions are judged again after every door, refusals included, since a refused peer's
+    documents can still be news. An app that learns a newer document another way calls
+    `JoinedSpace::rejudge`.
+  - The rule and the proof judge are called with the gate's lock held and must not call back
+    into the gate.
+  - A dialler its own gate refuses stops dialling that peer. One the other end cut, or lost,
+    dials again every 5 seconds without end, and is counted each time it is refused.
+  - A peer's admission record is kept after its session ends cleanly.
 
 Links: area custody · refines persona document D51, persona document D57 · draws on persona document D45 · plans P4 · summary Murm's sync lane runs the door on the session's own stream before the session is claimed, for any space joined with a gate.
 
@@ -1607,6 +1634,20 @@ settings file takes peer keys as 64 hex. Mark: **"did:key (Recommended)"**.
 - The host prints its own persona's did:key on its listening line, and the custodian's
   "created profile" line gains it beside the hex. The host's own persona is always accepted.
 - Not taken: the master key in hex; either spelling.
+- *Mine, to be judged (as built, Dramatis `b0b2fce`, Distillery `d9a1076`):*
+  - The custodian's "adopted profile" line gains the did:key too.
+  - The opener's rule is a type in the mesh crate, `Accepted`: a set of master keys that
+    clones share and that may be replaced while the mesh is joined. The bind functions take
+    it as a new argument and add this device's own persona as a *kept* key, which a later
+    replacement never drops. Whoever replaces the set calls `SyncedMesh::rejudge` after; the
+    setter does not.
+  - The rule accepts a persona only when its id is the one made from its master key and the
+    master is in the set.
+  - `--check` lists the personas the host accepts, its own first. It connects to custody once
+    for both the carrier key and the persona; with custody locked it says "this host's own"
+    without a did:key.
+  - A new resident receipt, `DoorActivity`, reports what the door refused and closed since
+    the last maintenance pass. A host with `maintenance_secs = 0` gets none.
 
 Links: area custody · refines persona document D57 · draws on persona document D1 · plans P4 · summary distillery-host's settings list accepted personas as did:key identifiers, and the host and the custodian print a persona that way.
 
@@ -1624,6 +1665,15 @@ master path until P4d, so a second install is an attested device new to the mesh
 - Removed with the attested path in P5.
 - Not taken: admitted only when this end's board already holds the attestation; refused at a
   gated door.
+- *Mine, to be judged (as built, Distillery `d9a1076`):*
+  - The proof is the attestation in the CBOR the board carries it in, strictly decoded and
+    refused over 4096 bytes.
+  - A host in custody offers the last documents custody gave it, from a cell its presence
+    refreshes, so the door never waits on custody. It reads them once before anything binds;
+    a refusal there fails the bind. The cell takes custody's newer texts even when authoring
+    them then fails.
+  - An attested session is judged again like any other: when the opener's set stops
+    accepting its master, it is closed.
 
 Links: area custody · refines persona document D58 · draws on persona document D64 · plans P4, P5 · summary Until P5 an attested device enters a gated mesh by presenting its master-signed attestation, judged by the app's rule.
 
@@ -1637,8 +1687,75 @@ handle. Mark: **"Closed when the document arrives (Recommended)"**.
 - A space judges its live sessions again when its directory takes a newer document. A carrier
   no longer listed is closed, and refused when it dials again.
 - Not taken: judged at session start only.
+- *Mine, to be judged (as built, Distillery `d9a1076`):*
+  - The mesh's gate keeps its own directory, apart from the board's. It takes every document
+    the store's board holds before the mesh joins, then the documents of each presenting
+    operation the mesh takes: one received by sync, as the store accepts it, and one this
+    device authors, before it is published. A newer one judges the sessions again inside
+    that call.
+  - *Not covered:* a presenting operation that arrives by record ingress or a drop import
+    reaches the gate only at the next restart. Ruled in D70; not yet built.
+  - A host that never saw the newer persona document admits a dropped device on its old
+    documents. Nothing at the door can know otherwise.
 
 Links: area custody · refines persona document D57 · draws on persona document D50, persona document D59, persona document D64 · plans P4 · summary When a newer persona document drops a device, a gated space closes that device's live sync session and refuses its next one.
+
+### persona document D68. The mesh's board says who may write a run journal (2026-12-08)
+
+*Read:* every device of a persona signs the inference run journal with one persona-wide key,
+and a journal outside a graph's key group admits that key alone
+(`distillery/src/inference/durable.rs:130-136`). With one author key per device (D4) a journal
+must tell that another writer is its persona's. The mesh board's directory already resolves
+both a listed author and an attested one (`mesh/src/directory.rs`); a directory fed at the
+journal's own door would know only devices that had stood there, and an attested device's
+operations only from that device. A board fold costs about 64 ms in a debug build. Mark:
+**"The mesh's board answers (Recommended)"**.
+- The journal asks a lookup its host supplies, answered from the mesh board's directory:
+  listed devices, and attested ones until P5 (D58).
+- An operation whose author resolves to nobody is refused and fetched again later.
+- The mesh crate keeps a current directory in hand for the lookup.
+- Not taken: the journal's gate keeping its own directory, fed at its door.
+
+Links: area custody · draws on persona document D4, persona document D53, persona document D58 · plans P4 · summary A run journal admits a writer the mesh board's directory resolves to its persona, listed or attested.
+
+### persona document D69. The run journal is signed by the mesh author key (2026-12-08)
+
+*Read:* Graphshell gives the journal the mesh author key today
+(`mere-resident/src/resident_distillery.rs:745`), and custody's grant for Distillery names one
+device label, `mesh` (`distillery/src/mesh_custody/custodian.rs:41`). Mark: **"The mesh author
+key (Recommended)"**.
+- One author key per device signs the mesh and its journal. No second label, grant or
+  document entry.
+- Not taken: the journal's own key under a label `inference`.
+
+Links: area custody · applies persona document D4 · draws on persona document D6, persona document D52 · plans P4 · summary A device signs its run journal with the same author key it signs the mesh with.
+
+### persona document D70. The store tells the gate of every presenting operation (2026-12-08)
+
+*Read:* as the fourth stage was built, a device's documents reach the mesh's gate from sync
+and from this device's own authoring. One that arrives by record ingress or a drop import
+reaches it only when the host restarts, so D67's closing lags on those paths. Mark: **"The
+store tells the gate (Recommended)"**.
+- The mesh store reports every presenting operation it accepts, whatever path brought it; the
+  gated mesh feeds its gate and judges its sessions again at once.
+- Not taken: feeding the gate from the board on each maintenance pass; leaving it to the
+  restart.
+
+Links: area custody · refines persona document D67 · plans P4 · summary Every presenting operation a mesh store accepts reaches the mesh's gate at once, by any path.
+
+### persona document D71. A dialler cut at the door backs off (2026-12-08)
+
+*Read:* as built in Murm `6520c4c`, a dialler the other end cuts at the door dials again
+every 5 seconds without end (`sync/src/space/lane.rs`, `RETRY`), and the refusing host counts
+each one, so its door receipt repeats on every maintenance pass. Mark: **"The dialler backs
+off (Recommended)"**.
+- After the other end cuts it at the door, a dialler waits twice as long each time up to a
+  ceiling, a setting whose default is 10 minutes, and returns to 5 seconds once admitted.
+- The refusing host still counts and reports each attempt it sees.
+- This clears Murm's `crates/sync` for this change.
+- Not taken: the host's receipt naming a refused peer once; no change.
+
+Links: area custody · refines persona document D64 · plans P4 · summary A dialler refused at a gated door doubles its wait up to a settable ceiling and resets once admitted.
 
 ### Choices of mine, to be judged
 
@@ -1794,6 +1911,19 @@ Not rulings. Each is what the P2 lane was briefed to build.
   on, which covers the connection and the waiting refusal alone.
 - The third stage's lane left 20 string literals in two files with their `\n` escapes turned
   into raw line breaks. They compiled and passed; found by reading the diff and restored.
+  The fourth stage's lane found three more in `tests/host_blob_delivery_large.rs` and
+  restored them.
+- Murm's untracked lock on this laptop held Retinue at a revision without `has_path`, so
+  `--features reticulum` did not compile until `cargo update -p retinue`.
+- Another session committed twice in Murm's main checkout while the gate was being built
+  there, and stashed and restored the lane's edits on the way. The tree was compared with the
+  lane's saved patch before the commit, and only the gate's files were staged.
+- Moving Murm in Distillery's lock moved Dramatis's and Eidetic's crates with it.
+- mere-transport's `bind_stack` test failed twice for the Murm lane while the machine was
+  busy ("workers recorded at start", 2 against 4) and not in a quiet run. Not changed.
+- A device its persona dropped dials again every 5 seconds and is refused and counted each
+  time, so a host's `DoorActivity` receipt repeats on every maintenance pass for as long as
+  that device keeps trying. Ruled in D71; not yet built.
 
 ## 7. Not verified
 
@@ -2122,6 +2252,41 @@ Not rulings. Each is what the P2 lane was briefed to build.
   `probe/remote-fixture` was edited and not built. The same day the next stage's four forks
   were ruled as cards (D56 to D59). T-PC's Dramatis checkout was brought current (235
   commits; its two dirty files were already upstream in `05183e8`).
+- 2026-12-08. P4c, fourth stage, built in Murm (`6520c4c`) and Distillery (`d9a1076`), by
+  one lane in each main checkout, each read, corrected and extended there before its commit,
+  on this laptop, Windows alone. D64 to D67 ruled as cards first; the custodian's two lines
+  gained the did:key (Dramatis `b0b2fce`). *Murm:* `sync/src/space/gate.rs` (`SpaceGate`,
+  `DocumentGate`); `JoinedSpace::join_gated` and `rejudge`; the door on a bare stream with a
+  second kind of frame for a proof (`transport/src/directory/door.rs`); the accepting end's
+  door in `host.rs` under a cap of 16, the dialling end's in `lane.rs`; two counts on
+  `SyncStatus`. Tests: two gated ends of one persona converge both ways, in memory and over
+  loopback iroh; a persona the rule does not accept gets no session; a gated end and an
+  ungated end never meet; documents that do not list the proved key are refused; a proof is
+  admitted only when the judge accepts it for the proved key; a device dropped by a
+  document the app learns, or by one that arrives at the door, is closed and refused; an end
+  that offers nothing is cut at the wait; a session over the cap at a host's doors is turned
+  away in under half the wait, and with the cap lifted that test fails. *Distillery:*
+  `mesh/src/gate.rs` (`Accepted`, `mesh_gate`, the attestation as a proof, the board feeding
+  the gate); `SyncedMesh::join_gated`; the bind functions take the opener's rule and always
+  join gated; `installed/door.rs`, the offer cell in `presence.rs`; `accept_personas`, the
+  listening line and `--check`; the `DoorActivity` receipt. Tests: the five custody-host
+  tests on the gated mesh; a host of another persona gets nothing either way, the refusal
+  is counted and reported, and with each rule changed to accept the other both jobs cross;
+  an attested and a listed host of one persona converge; an attested host under another
+  master is refused; a dropped device's session closes as its persona's newer document is
+  presented, nothing more reaches it, its next door is refused, and after the host restarts
+  on the same store it is refused at the door again; a gate fed the board alone refuses a
+  device the board knows is dropped and admits it from the board before the drop; a
+  did:key is taken and hex refused by name. Gates, Murm: murm-sync with `reticulum,i2p` lib
+  40 and its suites (space gate 10, stream sync 10, sync lane 8, space converge 5, live sync
+  3, space join 3); mere-transport with `directory` 80; the workspace check. Gates,
+  Distillery: mesh with `admitted-ingress` 141 and 3; distillery lib 43 and its integration
+  tests, default (gated mesh 4, custody host 5) and with `custodian,seed-identity` (gated
+  mesh 5, large delivery 2); with `remote,inference-stages` 98; the all-features check;
+  clippy. *Not run:* a real custodian at any point; any Linux or Mac machine; the door over
+  Reticulum or I2P (memory and loopback iroh alone); `probe/remote-fixture`. *Still broken
+  until P4d:* Graphshell's resident, now also on the bind functions' new argument and on
+  any exhaustive match over `ResidentReceipt`.
 - 2026-12-08. P4c, third stage, built in Distillery (`415dbe5`), by one lane in the main
   checkout, then read, corrected and extended there before the commit, on this laptop,
   Windows alone. `mesh_custody.rs` with `mesh_custody/custodian.rs`; `InstalledAuthority`

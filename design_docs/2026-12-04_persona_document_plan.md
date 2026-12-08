@@ -22,7 +22,8 @@ of the first two were ruled (D38 to D41) and written as phases K and E.
 2026-12-08: phases K and E are built (D42, D43 ruled on the way). P3's four forks are ruled (D44
 to D47) and P3 is written in four parts. Built: P3a, the directory in insigne; P3b, Murm's dial
 and admission; P3c, custody taking a newer persona document; P3d, the refresh after a rotation
-(D48 to D50). Not built: P4, P5.
+(D48 to D50). P4's five forks are ruled (D51 to D55) and P4 is written in five parts. Not built:
+P4, P5.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -345,7 +346,35 @@ carrier key absent from every verified document is refused at admission. In part
 **P4. The consumers split** (Distillery, Graphshell with Mere, Knot). Done when, in each: no
 transport is built from a key that signs operations; the sites in section 3 read the document; two
 devices of one persona run at once and exchange operations; each repo's existing remote and sync
-tests pass.
+tests pass. In five parts (D51 to D55):
+
+- P4a, Murm, documents at the door (D51). Done when, in `transport::directory`: both ends of a
+  new session send their signed persona and device documents before admission; the acceptor
+  takes them into its directory and admits by the session's carrier key; a session that
+  presents none, one whose documents do not verify, and one whose documents do not list its
+  carrier key are each refused; on the memory transport a machine the acceptor has never seen
+  is admitted on its documents, and a persona the app does not accept is refused with them.
+- P4b, Eidetic, the shared pieces (D53, D55). Done when, in stickleback: one signer type builds
+  a p2mere header from a signature made elsewhere and carries a refusal out; an operation's
+  header names its persona's master key, and one function resolves an operation to its persona
+  through a directory, answering that the author is not yet listed apart from that it is
+  listed by another; `stable_writer_subject` still reads an attestation, for the operations
+  that carry one (D4); Mere's catchment uses the signer in place of its own.
+- P4c, Distillery (D52). Done when: the transport binds this machine's carrier key and the mesh
+  author is this machine's author key, signing in custody; the headless host reaches the
+  installed custodian and no production path reads a master seed file; the board's directory
+  is insigne's, fed at the door and from the board; the author-as-address and
+  peer-equals-author sites of section 3 route and admit through `transport::directory`; two
+  devices of one persona run at once and exchange operations; the twin of
+  `a_device_answering_as_its_master_is_refused` passes; the existing remote and sync tests pass.
+- P4d, Graphshell with Mere. Done when: personal sync binds this machine's carrier key and
+  writes under its author key, per graph; `paired_nodes` and the device segment are answered by
+  the directory; two devices of one persona run at once and exchange operations; operations
+  that carry an attestation stay readable; the existing sync tests pass.
+- P4e, Knot (D54). Done when: a device's writer is its author key, signing in custody, and its
+  carrier is its carrier key; the writer seed is no longer released; `knot_sync_host` admits by
+  writer and dials by carrier through the directory; a rotation leaves the writer where it is;
+  logs under the old writer keys stay readable; the existing sync tests pass.
 
 **P5. The signing rule on the wire.** Done when: `Derive` and `release` refuse every purpose
 other than carrier and key agreement, with a test per refused purpose; no production caller in
@@ -1240,6 +1269,80 @@ record has no field for it (`personae/src/carry/mod.rs:398`). Mark: **"Revoke dr
 
 Links: area custody · refines persona document D37, persona document D47 · plans P3 · summary The first machine records an enrolled device's tag, and revoking that device signs a persona document without it in the same act.
 
+### persona document D51. A session presents its documents at the door, in Murm (2026-12-08)
+
+*Read:* a newly enrolled machine's carrier key is listed only in its own device document, made
+on that machine (D34); the pairing response carries its tag and document key and nothing else
+(`sporran/src/wallet_grant/types.rs:138`). Murm's `admit` refuses a carrier key the acceptor's
+directory does not list (`murm/crates/transport/src/directory.rs:127`), and nothing built
+carries a device's documents to a peer. Mark: **"At the door, in Murm (Recommended)"**.
+- Both ends of a new session send their signed persona and device documents before admission.
+  The acceptor takes them into its directory, then admits by carrier key.
+- Built once, in Murm's directory module. Each app still decides which personas it accepts.
+- Not taken: documents travelling only in each app's own log; a pairing step returning the
+  second machine's device document to the first.
+
+Links: area custody · refines persona document D44, persona document D45 · plans P4 · summary Both ends of a new session present their signed persona and device documents before admission, in Murm's directory module, once for every consumer.
+
+### persona document D52. A headless host reaches the custodian (2026-12-08)
+
+*Read:* Distillery's headless host reads a 64-hex master seed from a file into an in-memory
+provider (`distillery/src/mesh_host/app.rs:80-99`) and never reaches a custodian, so it has no
+device seed (D3) and nothing that signs a device document. `DeviceKeyProvider` has one
+implementation, over custody (`castellan-client/src/custody_identity/device.rs:32`). Mark:
+**"Through the custodian (Recommended)"**.
+- The headless host calls the installed custodian like every other app.
+- The seed-file path leaves production and stays for tests and fixtures.
+- Not taken: a device-key provider in process over a device seed file; leaving the seed-file
+  host out of P4.
+
+Links: area custody · draws on persona document D3, custody D11 · plans P4 · summary Distillery's headless host takes its keys from the installed custodian; reading a master seed file is for tests and fixtures alone.
+
+### persona document D53. An operation names its persona's key (2026-12-08)
+
+*Read:* a Mere personal-sync operation carries a master-signed attestation of its writer in
+its header (`pandect/src/personal_sync.rs:655-668`) and Distillery publishes one on its board
+(`mesh/src/directory.rs:78`). A device author key (D4) has none; the persona's documents list
+it. A key two personas list resolves to nobody by key alone (D46). Mark: **"The persona's key
+(Recommended)"**.
+- The header names the persona's master key, 32 bytes. A reader resolves the author within that
+  persona through the directory.
+- An operation whose author is not yet listed waits for the documents.
+- Not taken: nothing in the header; a new per-device attestation signed by the master.
+
+Links: area custody · draws on persona document D4, persona document D46 · plans P4 · summary An operation's header names its persona's master key and a reader resolves the author within that persona through the directory.
+
+### persona document D54. Knot's writer is the device author key (2026-12-08)
+
+*Read:* Knot's writer key is an epoch key bound to the device, released to Knot as a seed
+(`knot-editor/src/startup.rs:45, 67`). It changes at every rotation, and since P3d a
+revocation moves every remaining machine to a new epoch; any machine holding the epoch can
+compute a sibling's (D3's reading). D3 left whether it moves to Mark. Mark: **"The device
+author key (Recommended)"**.
+- Knot's writer becomes the author key made on the device (D3, D4), signing in custody. Its
+  carrier is the device carrier key.
+- It stays put at a rotation. Logs under the old writer keys stay readable.
+- Not taken: keeping the epoch-bound writer and adding only a carrier key.
+- This refines section 3's Knot entry, which kept `SIGNING_KEY_CONTEXT` as the writer.
+
+Links: area custody · refines persona document D3, persona document D4 · plans P4 · summary Knot's writer is the author key made on the device, signing in custody, and its carrier is the device carrier key; the epoch-bound writer seed is no longer released.
+
+### persona document D55. The custody signer and the persona lookup live in stickleback (2026-12-08)
+
+*Read:* each consumer signs p2mere operations with a seed in process. The seam for signing in
+custody exists once, `DomainSigner` and `SigningRequest` in Mere's catchment
+(`catchment/src/replica_signer.rs`, 77 lines), over p2mere-core's public `Signer` trait
+(`identity.rs:410`, taken by `Builder::build`); Graphshell and Knot take catchment and
+Distillery does not. All three take Eidetic's stickleback, which depends on p2mere-core, insigne
+and personae and holds `stable_writer_subject` (`writer.rs`, 96 lines, 7 call sites in Mere and
+Graphshell). Mark: **"Eidetic's stickleback (Recommended)"**.
+- The signer seam moves to stickleback beside `stable_writer_subject`, with the lookup of an
+  operation's persona through a directory (D53). Catchment and the three consumers use it.
+- This clears Eidetic for that change and no other.
+- Not taken: the seam staying in catchment with Distillery taking Mere; a copy in each consumer.
+
+Links: area custody · draws on persona document D53 · plans P4 · summary Eidetic's stickleback holds the one signer that takes a signature made in custody and the one lookup of an operation's persona through a directory.
+
 ### Choices of mine, to be judged
 
 Not rulings. Each is what the P2 lane was briefed to build.
@@ -1674,6 +1777,9 @@ Not rulings. Each is what the P2 lane was briefed to build.
   with `wallet,test-support` 208, 3 and 6. *Not run:* any Linux or Mac machine; a grant whose
   consent prompts; any app carrying a document between machines.
 - 2026-12-08. P3d assessed; its three forks ruled as cards (D48 to D50).
+- 2026-12-08. P4 assessed against Distillery `c7a794e`, Graphshell `e6b59400`, Mere
+  `a1f9ea883`, Knot `c6e0aca`, Eidetic `e88e616` and Murm; its five forks ruled as cards (D51
+  to D55) and P4 written in five parts.
 - 2026-12-08. P3d built on this laptop, Windows alone. personae: `rotation` on the persona's
   wallet manifest, `document_tags` on a roster device record. sporran:
   `wallet_grant::refresh` (`RemoteAuthRefresh`, its sealed body, seal, open, encode, decode).

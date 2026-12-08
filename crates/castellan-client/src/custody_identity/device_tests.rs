@@ -10,7 +10,7 @@
 
 use super::epoch_tests::actorless_fixture;
 use super::*;
-use crate::custody::{CustodyRefusal, ReleasedDeviceKey};
+use crate::custody::{CustodyRefusal, DeviceEntry, PersonaDocuments, ReleasedDeviceKey};
 use ostiary::declaration::{AppAuthority, AppGrant, CustodyOperation, CustodyUse, NamePattern};
 use ostiary::frame::{read_cbor_message_async, write_cbor_message_async};
 use ostiary::wire::{AppHostMessage, AppMessage, BrowserChallenge};
@@ -29,6 +29,8 @@ fn authority(declared: &[&str], granted: &[&str]) -> AppAuthority {
             CustodyOperation::DeviceAgreementKey,
             CustodyOperation::DeviceAuthorKey,
             CustodyOperation::DeviceAuthorSign,
+            CustodyOperation::Documents,
+            CustodyOperation::PublishDeviceEntries,
         ]
         .into(),
         device_labels: labels(declared),
@@ -90,6 +92,24 @@ fn respond(
                 signature: author.sign(&message).to_bytes().to_vec(),
             })
         },
+        // Stand-ins for the signed texts: enough to see what was asked.
+        CustodyCall::Documents { persona } => Ok(CustodyAnswer::Documents(PersonaDocuments {
+            persona: Some(format!("persona {}", persona.unwrap_or_default())),
+            devices: Vec::new(),
+            tag: None,
+        })),
+        CustodyCall::PublishDeviceEntries {
+            persona,
+            device_label,
+            entries,
+        } => Ok(CustodyAnswer::Documents(PersonaDocuments {
+            persona: Some(format!("persona {persona}")),
+            devices: entries
+                .iter()
+                .map(|entry| format!("{} {} {}", entry.label, entry.author, entry.carrier))
+                .collect(),
+            tag: device_label,
+        })),
         _ => Err(CustodyRefusal::NotServed),
     }
 }
@@ -253,4 +273,44 @@ fn a_locked_custodian_reads_as_locked_for_every_device_key() {
         keys.author_sign(persona, b"mesh", b"op"),
         Err(IdentityError::Locked)
     ));
+}
+
+fn entry(label: &str) -> DeviceEntry {
+    DeviceEntry {
+        label: label.into(),
+        author: true,
+        carrier: true,
+        agree: false,
+        services: Vec::new(),
+    }
+}
+
+#[test]
+fn documents_are_asked_and_entries_published_through_the_same_connection() {
+    let persona = PersonaId::new();
+    let identity = provider(authority(&["mesh"], &["mesh"]), device(), false);
+    let held = identity.documents(Some(*persona.as_uuid())).unwrap();
+    assert_eq!(held.persona, Some(format!("persona {}", persona.as_uuid())));
+    let published = identity
+        .publish_device_entries(
+            *persona.as_uuid(),
+            Some("this device".into()),
+            vec![entry("mesh")],
+        )
+        .unwrap();
+    assert_eq!(published.devices, ["mesh true true"]);
+    assert_eq!(published.tag.as_deref(), Some("this device"));
+
+    // A label the declaration does not cover never reaches custody.
+    let refused =
+        identity.publish_device_entries(*persona.as_uuid(), None, vec![entry("vault")]);
+    assert!(
+        matches!(&refused, Err(CustodyClientError::Refused(_))),
+        "{refused:?}"
+    );
+
+    // Locked, publishing is refused as every device key is.
+    let locked = provider(authority(&["mesh"], &["mesh"]), device(), true);
+    let pending = locked.publish_device_entries(*persona.as_uuid(), None, vec![entry("mesh")]);
+    assert!(pending.is_err_and(|error| error.is_pending()));
 }

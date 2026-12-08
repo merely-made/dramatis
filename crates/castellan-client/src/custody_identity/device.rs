@@ -9,8 +9,10 @@
 //! and names no custody call. Author keys never cross.
 
 use personae::{DeviceAgreement, DeviceKeyProvider, Ed25519Signature, PersonaId};
+use uuid::Uuid;
 
 use super::*;
+use crate::custody::{DeviceEntry, PersonaDocuments};
 
 /// [`CustodyIdentity`] as a [`DeviceKeyProvider`]. `device_label` mints this
 /// machine's device identity when it has none, as for epoch keys.
@@ -26,6 +28,32 @@ impl CustodyIdentity {
             identity: self,
             device_label,
         }
+    }
+
+    /// A persona's signed documents as djinn holds them; absent, the open
+    /// persona's. Each is the text that was signed, for the caller to check.
+    ///
+    /// # Errors
+    ///
+    /// What djinn refused, or the route's failure.
+    pub fn documents(&self, persona: Option<Uuid>) -> Result<PersonaDocuments, CustodyClientError> {
+        self.ask(move |client| client.documents(persona))
+    }
+
+    /// Name what this device's document lists for `persona` (D34): djinn
+    /// derives each key, signs the document and stores it. Answers the
+    /// persona's documents as they then stand.
+    ///
+    /// # Errors
+    ///
+    /// A label the grant does not cover, Locked, or the route's failure.
+    pub fn publish_device_entries(
+        &self,
+        persona: Uuid,
+        device_label: Option<String>,
+        entries: Vec<DeviceEntry>,
+    ) -> Result<PersonaDocuments, CustodyClientError> {
+        self.ask(move |client| client.publish_device_entries(persona, device_label, entries))
     }
 }
 

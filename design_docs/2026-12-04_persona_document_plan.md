@@ -23,8 +23,9 @@ of the first two were ruled (D38 to D41) and written as phases K and E.
 to D47) and P3 is written in four parts. Built: P3a, the directory in insigne; P3b, Murm's dial
 and admission; P3c, custody taking a newer persona document; P3d, the refresh after a rotation
 (D48 to D50). P4's five forks are ruled (D51 to D55) and P4 is written in five parts. Built: P4a, the
-documents at the door in Murm; P4b, the signer and the persona lookup in Eidetic's stickleback.
-Not built: P4c to P4e, P5.
+documents at the door in Murm; P4b, the signer and the persona lookup in Eidetic's stickleback;
+the first stage of P4c, Distillery's mesh crate. Four forks of P4c's second stage are ruled (D56
+to D59). Not built: the rest of P4c, P4d, P4e, P5.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -367,7 +368,9 @@ tests pass. In five parts (D51 to D55):
   is insigne's, fed at the door and from the board; the author-as-address and
   peer-equals-author sites of section 3 route and admit through `transport::directory`; two
   devices of one persona run at once and exchange operations; the twin of
-  `a_device_answering_as_its_master_is_refused` passes; the existing remote and sync tests pass.
+  `a_device_answering_as_its_master_is_refused` passes; the existing remote and sync tests pass;
+  the personal mesh is named from the persona's id, so a machine with no master finds it (D56);
+  each mesh has its rule of accepted personas, asked at the door and by sync (D57).
 - P4d, Graphshell with Mere. Done when: personal sync binds this machine's carrier key and
   writes under its author key, per graph; `paired_nodes` and the device segment are answered by
   the directory; two devices of one persona run at once and exchange operations; operations
@@ -1329,6 +1332,27 @@ it. A key two personas list resolves to nobody by key alone (D46). Mark: **"The 
 - An operation whose author is not yet listed waits for the documents.
 - Not taken: nothing in the header; a new per-device attestation signed by the master.
 
+- *Mine, to be judged (as built, P4c's mesh stage, Distillery `3afe2ed`):*
+  - The 32 bytes sit in `MeshExt.persona`, left out of the header's bytes when absent. A test
+    holds one operation that names no persona to the bytes it had at `c7a794e`.
+  - A device presents its documents as a board event, `DevicePresented`, beside
+    `DeviceAttested`. The store refuses one unless both documents verify, the header names
+    that persona and the device document lists the operation's own author, each with a code
+    (`device-documents-unnamed`, `invalid-device-documents`, `device-documents-other-persona`,
+    `device-documents-unlisted-author`).
+  - "Waits" is the fold's: an operation by an author no document lists yet is stored, and its
+    author resolves to nobody until the documents are on the board. Nothing is held back.
+  - The fold takes every presented persona document, then every device document, each in text
+    order, so the directory does not depend on the order operations arrived in.
+  - A key both attested and listed answers by its attestation first.
+  - A machine's old attested author and its new listed author are two devices of one persona;
+    nothing links them but the master key both resolve to.
+  - An author whose headers name more than one persona resolves to nobody, as a key two
+    personas list does (D46).
+  - A checkpoint snapshot carries no directory, attested or listed, as before.
+  - The inference run journal (`inference/durable.rs`) still signs with a keypair; it is a
+    separate log and moves with the rest of P4c.
+
 Links: area custody · draws on persona document D4, persona document D46 · plans P4 · summary An operation's header names its persona's master key and a reader resolves the author within that persona through the directory.
 
 ### persona document D54. Knot's writer is the device author key (2026-12-08)
@@ -1378,6 +1402,66 @@ Graphshell). Mark: **"Eidetic's stickleback (Recommended)"**.
     signing of the header moved.
 
 Links: area custody · draws on persona document D53 · plans P4 · summary Eidetic's stickleback holds the one signer that takes a signature made in custody and the one lookup of an operation's persona through a directory.
+
+### persona document D56. Distillery's personal mesh is named from the persona's id (2026-12-08)
+
+*Read:* the personal mesh id is the public key of a keypair derived from the master under
+`DISTILLERY_MESH_SALT` (`distillery/src/installed.rs:291`). An enrolled second machine holds
+no master and refuses that derivation (D41), so it cannot compute the id. Knot names its space
+from the persona's UUID (`knot-editor/src/startup.rs:188`). Mark: **"From the persona's id
+(Recommended)"**.
+- The id is a hash of a fixed context and the persona's UUID: the same on every device and
+  across rotations.
+- Anyone who knows the persona can compute it, so who gets in rests on the documents (D57).
+- An existing personal mesh gets a new id; data under the old id stays where it is (as D31).
+- Not taken: a shared epoch key, which would move every device to a new mesh at each rotation;
+  the id carried by hand in a second machine's settings.
+
+Links: area custody · draws on persona document D41, persona document D31 · plans P4 · summary Distillery's personal mesh id is computed from the persona's UUID, so every device of the persona finds it and no master is needed.
+
+### persona document D57. Each mesh has a rule of accepted personas, sync included (2026-12-08)
+
+*Read:* mesh sync admits any peer that knows the mesh id: `SyncedMesh::join` passes no
+admission hooks (`mesh/src/sync.rs:90`), though murm-sync has them (`join_with_hooks`,
+`sync/src/joined_space.rs:109`), and the store keeps operations from any author. Inference
+stages already filter by persona with a readers rule (`inference_stage/automatic.rs:121`);
+blob routing goes to every attested device (`mesh_host/runs.rs:124`). D51 left which personas
+an app accepts to the app. Mark: **"A rule per mesh, sync included (Recommended)"**.
+- Whoever opens a mesh says which personas it accepts: the personal mesh its own persona, a
+  graph's compute space the graph's readers, the headless host a list in its settings.
+- Documents are presented at the door before sync, and sync admits only carriers that an
+  accepted persona lists.
+- Not taken: the rule at the door for Distillery's own sessions with sync left open; any
+  persona whose documents verify.
+
+Links: area custody · refines persona document D51 · draws on persona document D56 · plans P4 · summary Each Distillery mesh is opened with a rule of accepted personas, asked at the door and by sync, so the mesh id is no longer the only gate.
+
+### persona document D58. An attested device is admitted until P5 (2026-12-08)
+
+*Read:* D4 keeps operations under the persona-wide key readable through their attestations.
+As built in P4c's mesh stage, a device known only by its attestation is also still routed to
+and admitted at its author key (`DeviceDirectory::carrier_of`), which the 8 existing remote
+tests and Distillery's attestation publishers rely on. After P5 no production build can sign
+as one. Mark: **"Admitted until P5 (Recommended)"**.
+- Old builds keep working beside new ones through P4.
+- At P5 the attested path is cut down to reading and the tests move to listed devices.
+- Not taken: readable only from this stage on.
+
+Links: area custody · refines persona document D4 · plans P4, P5 · summary A device known only by its old attestation is still dialled and admitted until P5, where the attested path becomes read-only.
+
+### persona document D59. A dropped device's leases are left to lapse (2026-12-08)
+
+*Read:* as built, a device that a newer persona document drops stops resolving at once, so it
+is no longer routed to or admitted for remote sessions
+(`a_device_a_later_persona_document_drops_stops_resolving`). Its claims and live leases stay
+on the board until they lapse: when heartbeats stop, and at most 24 hours after the grant
+(`mesh/src/lease.rs:37`), as for a device that goes silent. Mark: **"Left to lapse
+(Recommended)"**.
+- No new rule in the fold; a job it claimed is reclaimed as it would be from a silent device.
+- Not taken: every live lease of a dropped device reclaimed at the drop, with a new reclaim
+  reason.
+
+Links: area custody · draws on persona document D50 · plans P4 · summary A device dropped by a newer persona document stops resolving at once and its leases lapse as a silent device's do.
 
 ### Choices of mine, to be judged
 
@@ -1516,6 +1600,12 @@ Not rulings. Each is what the P2 lane was briefed to build.
   revision and left sporran's lock entry at the old one with its old dependency list, while
   the new source was compiled: `sha2`, `vodozemac` and `zeroize` came up unresolved.
   `cargo update -p sporran` moved the rest.
+- In Distillery the same trap has a second place: the nested `crates/athanor` workspace keeps
+  its own untracked lock, which on this laptop still held Dramatis `dbdb581f`, Graphshell
+  `48eaca16` and an older Genet. The commit hook's `house convergence --manifest
+  crates/athanor/Cargo.toml` failed on it (insigne had no `document` feature there), and no
+  targeted update could move it past the locked Genet. A fresh resolve of that lock passed.
+  The root lock needed `murm-sync` and `gemot` moved too before `c7a794e` itself would build.
 
 ## 7. Not verified
 
@@ -1825,6 +1915,25 @@ Not rulings. Each is what the P2 lane was briefed to build.
 - 2026-12-08. P4 assessed against Distillery `c7a794e`, Graphshell `e6b59400`, Mere
   `a1f9ea883`, Knot `c6e0aca`, Eidetic `e88e616` and Murm; its five forks ruled as cards (D51
   to D55) and P4 written in five parts.
+- 2026-12-08. P4c, first stage, built in Distillery (`3afe2ed`, merged as `0a367ce`), by one
+  lane in the main checkout and checked there before the commit, on this laptop, Windows
+  alone. The mesh crate: `MeshAuthor` (`author.rs`) on every authoring path in `wire.rs`,
+  `sync.rs` and `remote.rs`, over `stickleback::sign_elsewhere`; `MeshExt.persona`;
+  `MeshEvent::DevicePresented`, checked by the store and folded by the board;
+  `DeviceDirectory` answering for attested and listed devices (`master_of`, `carrier_of`,
+  `author_of_carrier`); remote admission by carrier key. The distillery crate: call sites
+  alone. Tests: a legacy operation keeps its bytes; a refusal or a wrong signature signs
+  nothing; two devices of one persona author at once and a second store resolves both;
+  presented documents are refused with each of the four codes; a listed device answering as
+  its author is refused as client and as server, beside the unchanged master test; the
+  directory survives serde and the fold does not depend on arrival order; a device a later
+  persona document drops stops resolving. Gates: mesh 134 and 3, with `admitted-ingress` 135
+  and 3; distillery lib 34 and its integration tests; with `remote,inference-stages` 86, 1
+  and 5. *Not built in it:* the transport still binds the author key, the headless host
+  still reads a seed, nothing presents documents in production, and
+  `probe/remote-fixture` was edited and not built. The same day the next stage's four forks
+  were ruled as cards (D56 to D59). T-PC's Dramatis checkout was brought current (235
+  commits; its two dirty files were already upstream in `05183e8`).
 - 2026-12-08. P4b built in Eidetic (`4d255cc`, merged as `2ec8bf4`) and Mere (`3e58165c4`),
   on this laptop, Windows alone. stickleback: `sign_elsewhere` and `SigningRefusal`
   (`signer.rs`); `NamesPersona`; behind the new `directory` feature, `listed_writer`,

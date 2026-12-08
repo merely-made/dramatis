@@ -22,8 +22,8 @@ of the first two were ruled (D38 to D41) and written as phases K and E.
 2026-12-08: phases K and E are built (D42, D43 ruled on the way). P3's four forks are ruled (D44
 to D47) and P3 is written in four parts. Built: P3a, the directory in insigne; P3b, Murm's dial
 and admission; P3c, custody taking a newer persona document; P3d, the refresh after a rotation
-(D48 to D50). P4's five forks are ruled (D51 to D55) and P4 is written in five parts. Not built:
-P4, P5.
+(D48 to D50). P4's five forks are ruled (D51 to D55) and P4 is written in five parts. Built: P4a, the
+documents at the door in Murm. Not built: P4b to P4e, P5.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -1282,6 +1282,24 @@ carries a device's documents to a peer. Mark: **"At the door, in Murm (Recommend
 - Not taken: documents travelling only in each app's own log; a pairing step returning the
   second machine's device document to the first.
 
+- *Mine, to be judged (as built, P4a):*
+  - The frame is a version byte, then the two texts, each behind a four-byte length. It has no
+    CBOR envelope: the texts are the signed things, and the frame is read before anything is
+    trusted.
+  - The dialler sends first. The acceptor answers with its own only once it has admitted, so a
+    refused dialler hears a closed stream and nothing else.
+  - `DoorLimits` bounds an end not yet admitted: 64 KiB a document and 10 seconds a send or a
+    read by default, both the caller's to set.
+  - The caller is asked whether it accepts a persona, by id and master key, before anything is
+    kept; a refused persona leaves the directory as it was. Documents that verify for an
+    accepted persona stay held even when they do not list the session's carrier.
+  - The carrier is looked up within the presented persona, so a key another persona also lists
+    (D46) does not shut the door.
+  - An end presents one device document, its own. An earlier persona document than the one
+    held is left out, and the device document must stand under the one held.
+  - The directory is held inside the caller's closure and never across a read or a send.
+    Closing a refused session is the caller's, as in P3b.
+
 Links: area custody · refines persona document D44, persona document D45 · plans P4 · summary Both ends of a new session present their signed persona and device documents before admission, in Murm's directory module, once for every consumer.
 
 ### persona document D52. A headless host reaches the custodian (2026-12-08)
@@ -1780,6 +1798,18 @@ Not rulings. Each is what the P2 lane was briefed to build.
 - 2026-12-08. P4 assessed against Distillery `c7a794e`, Graphshell `e6b59400`, Mere
   `a1f9ea883`, Knot `c6e0aca`, Eidetic `e88e616` and Murm; its five forks ruled as cards (D51
   to D55) and P4 written in five parts.
+- 2026-12-08. P4a built in Murm (`edbe9ce`), on this laptop, Windows alone:
+  `transport::directory::door` (`Presented`, `DoorLimits`, `DoorError`, `send_presented`,
+  `read_presented`, `take_presented`, `accept_at_door`, `dial_at_door`). Four tests on the
+  memory transport: a machine the acceptor never saw is admitted on its documents, with the
+  empty directory refusing it first as control, and each end then routes the other's author;
+  a persona not accepted is refused with nothing kept and the dialler hears a closed stream;
+  another carrier presenting the same documents, a changed persona or device document, a
+  device document under a persona not presented, a device the held later document dropped
+  and an unauthenticated session are each refused, with the right carrier admitted as
+  control; a silent, closed, oversized, other-version or non-UTF-8 end stays outside. Gates:
+  the transport crate's library with `directory` 79 (1 ignored); Murm's hooks. *Not run:* any
+  Linux or Mac machine; the door over iroh, I2P or Reticulum; any consumer.
 - 2026-12-08. P3d built on this laptop, Windows alone. personae: `rotation` on the persona's
   wallet manifest, `document_tags` on a roster device record. sporran:
   `wallet_grant::refresh` (`RemoteAuthRefresh`, its sealed body, seal, open, encode, decode).

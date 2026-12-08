@@ -971,6 +971,18 @@ lists pairing's QR chrome as "Not here". Mark: **"Custody makes, app carries (Re
 - Not taken: a LAN listener in dramatis-resident; every message carried by hand.
 - Armillary declares each enrolment operation when its wire is built (ruled with D39's).
 
+- *Mine, to be judged (as built, E6):*
+  - At the door a pairing is seven operations, one per step (`pairing_open`, `_answer`,
+    `_accept`, `_reveal`, `_confirm`, `_install`, `_cancel`), since ostiary's rule is one
+    operation per call. An application that declares only the second machine's steps cannot
+    open a pairing. The custodian's wire keeps the one `Pairing` operation.
+  - The client's call and answer print the step's name and never a message: a ticket holds
+    the pairing's secret and a bundle the grant.
+  - The resident gives every step the prompted deadline (150 seconds), since the wallet
+    grant's own consent can ask as well as the confirmation.
+  - The resident's in-process test host holds no pairing and refuses the call; only a
+    custodian enrols.
+
 Links: area custody · draws on dramatis_repo D16 · plans E · summary Custody produces and consumes each enrolment message as opaque bytes and keeps the state; an app moves them between machines.
 
 ### persona document D41. On a second machine the enrolled persona is a profile without a master (2026-12-07)
@@ -1391,6 +1403,21 @@ Not rulings. Each is what the P2 lane was briefed to build.
   *Not run:* any Linux or Mac machine; a real consent prompt (polkit, Windows Hello, the Mac
   dialog) showing the code, since the tests decide the petition through the test mechanism;
   E6.
+- 2026-12-08. E6 built on this laptop, Windows alone. Armillary's ostiary declares the seven
+  pairing operations (`5e87269`, 39 tests). castellan-client carries `CustodyCall::Pairing`
+  and `CustodyAnswer::Pairing` with `pairing` on both clients (two tests: each step is its
+  own operation, round trips and prints no message; a step is admitted only when declared
+  and granted). The resident answers it through its custody host; the remote host sends the
+  custodian's `Pairing` operation. One test, `tests/pairing.rs`: two residents, each to its
+  own served custodian over its pipe, carry an enrolment between them. A step the
+  application did not declare is refused before custody; a wrong code comes back as the
+  custodian's `pairing-code` with nobody asked; each custodian's mechanism is then asked
+  once and what it shows names `pairing-confirm` and the code; the second machine ends with
+  the persona's document listing it, its own device document under that, and the enrolled
+  profile beside its own. Gates: castellan-client with `client` 29 passed, the resident with
+  `in-process-custody` 17, 1, 7, 4, 1, 1 and 1, the workspace compiles. Phase E is built.
+  *Not run:* any Linux or Mac machine; a real consent prompt; Djinn's screens for the QR and
+  the code and the carrying of the bytes, which are Graphshell's (D40).
 
 ## Sources
 

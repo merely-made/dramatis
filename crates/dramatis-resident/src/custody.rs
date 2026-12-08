@@ -37,6 +37,7 @@ use personae::ProfileId;
 use crate::custody_host::VaultOutput;
 use crate::keeper::Keeper;
 mod device;
+mod pairing;
 pub(crate) mod payload;
 
 /// Which derived keys djinn releases, by root and salt (D11). Everything
@@ -360,6 +361,7 @@ pub(crate) async fn answer(
         | CustodyCall::DeviceAuthorSign { .. }
         | CustodyCall::Documents { .. }
         | CustodyCall::PublishDeviceEntries { .. }) => device::answer(&keeper, &app, call).await,
+        CustodyCall::Pairing(step) => pairing::answer(&keeper, &app, step).await,
         CustodyCall::WatchLock { seen } => {
             let mut lock = keeper.lock_state();
             loop {
@@ -402,6 +404,7 @@ fn call_name(call: &CustodyCall) -> &'static str {
         CustodyCall::DeviceAuthorSign { .. } => "device_author_sign",
         CustodyCall::Documents { .. } => "documents",
         CustodyCall::PublishDeviceEntries { .. } => "publish_device_entries",
+        CustodyCall::Pairing(step) => step.operation().name(),
     }
 }
 

@@ -393,6 +393,7 @@ fn answer_name(answer: &CustodyAnswer) -> &'static str {
         CustodyAnswer::DeviceAgreementKey(_) => "a device key-agreement key",
         CustodyAnswer::DeviceAuthorKey { .. } => "a device author key",
         CustodyAnswer::Documents(_) => "a persona's documents",
+        CustodyAnswer::Pairing(_) => "a pairing step",
     }
 }
 
@@ -519,5 +520,6 @@ mod connection_tests;
 
 mod blocking;
 mod documents;
+mod pairing;
 
 pub use blocking::BlockingCustodyClient;

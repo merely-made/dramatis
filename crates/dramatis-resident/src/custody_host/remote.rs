@@ -397,6 +397,7 @@ fn verify(
 }
 
 mod documents;
+mod pairing;
 mod resident;
 mod wanted;
 mod wallet_keys;

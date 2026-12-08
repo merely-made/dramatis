@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::*;
-use castellan_client::custody::{CustodyEpoch, ResidentStatus};
+use castellan_client::custody::{CustodyEpoch, PairingCall, PairingMade, ResidentStatus};
 use custody_wire::contract::Status;
 use dramatis::view::VaultProtectionView;
 
@@ -444,6 +444,10 @@ impl ResidentCustody for RemoteHost {
         entries: &[castellan_client::custody::DeviceEntry],
     ) -> Result<castellan_client::custody::PersonaDocuments, CustodyRefusal> {
         self.wallet_publish_entries(persona, device_label, entries)
+    }
+
+    fn pairing(&self, step: PairingCall) -> Result<PairingMade, CustodyRefusal> {
+        self.wallet_pairing(step)
     }
 
     fn station_grant(

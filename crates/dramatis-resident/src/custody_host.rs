@@ -26,7 +26,8 @@ use std::sync::Arc;
 use dramatis::authentication::PassphraseChangeFailureV1;
 use dramatis::intents::{CreateProfileIntentV1, SwitchProfileIntentV1};
 use castellan_client::custody::{
-    CustodyRefusal, DeviceEntry, EpochKeyRequest, KeySource, PersonaDocuments, ReleasedDeviceKey,
+    CustodyRefusal, DeviceEntry, EpochKeyRequest, KeySource, PairingCall, PairingMade,
+    PersonaDocuments, ReleasedDeviceKey,
     ReleasedEpochKey, ReleasedKey, ResidentStatus, StationGrantRequest,
 };
 use castellan_client::custody_payload::{PayloadRequest, PayloadResult};
@@ -202,6 +203,16 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     ///
     /// Locked, not releasable, or the custodian's other refusals.
     fn publish_device_entries(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, entries: &[DeviceEntry]) -> Result<PersonaDocuments, CustodyRefusal>;
+    /// One step of enrolling a second machine (persona document D40). The
+    /// custodian holds the pairing; a host that holds none refuses.
+    ///
+    /// # Errors
+    ///
+    /// Locked, or the custodian's refusal by name.
+    fn pairing(&self, step: PairingCall) -> Result<PairingMade, CustodyRefusal> {
+        let _ = step;
+        Err(CustodyRefusal::Refused { reason: "this custody host holds no pairing".into() })
+    }
     fn station_grant(&self, wallet_root: &Path, request: &StationGrantRequest, issuer: [u8; 32]) -> Result<personae::carry::DeviceGrantSet, CustodyRefusal>;
     fn revoke_device(&self, wallet_root: &Path, device: uuid::Uuid) -> Result<personae::carry::RemoteAuthRevocationOutcome, CustodyRefusal>;
     /// The wallet's public records: its persona index and device roster. A

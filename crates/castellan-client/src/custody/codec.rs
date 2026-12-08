@@ -46,6 +46,30 @@ pub(super) mod b64_list {
     }
 }
 
+pub(super) mod b64_opt {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(
+        bytes: &Option<Vec<u8>>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        match bytes {
+            Some(bytes) => super::b64::serialize(bytes, serializer),
+            None => serializer.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<Vec<u8>>, D::Error> {
+        use base64::Engine;
+        Option::<String>::deserialize(deserializer)?
+            .map(|text| base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(text))
+            .transpose()
+            .map_err(serde::de::Error::custom)
+    }
+}
+
 pub(super) mod b64_32 {
     use serde::{Deserializer, Serializer};
 

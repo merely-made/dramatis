@@ -180,6 +180,8 @@ pub enum CustodyCall {
         device_label: Option<String>,
         entries: Vec<DeviceEntry>,
     },
+    /// One step of enrolling a second machine (persona document D40).
+    Pairing(PairingCall),
 }
 
 impl CustodyCall {
@@ -216,6 +218,7 @@ impl CustodyCall {
             Self::DeviceAuthorSign { .. } => CustodyOperation::DeviceAuthorSign,
             Self::Documents { .. } => CustodyOperation::Documents,
             Self::PublishDeviceEntries { .. } => CustodyOperation::PublishDeviceEntries,
+            Self::Pairing(step) => step.operation(),
             Self::AsProfile { .. } => unreachable!("unwrapped above"),
         }
     }
@@ -435,6 +438,8 @@ pub enum CustodyAnswer {
     },
     /// A persona's signed documents, as text.
     Documents(PersonaDocuments),
+    /// What a pairing step made.
+    Pairing(PairingMade),
 }
 
 /// A released device key: a carrier key's public half and seed, or a
@@ -551,6 +556,9 @@ impl From<KeySource> for SaltSource {
 
 mod documents;
 pub use documents::{DeviceEntry, DeviceService, PersonaDocuments};
+
+mod pairing;
+pub use pairing::{PairingCall, PairingMade};
 
 mod codec;
 pub(super) use codec::b64;

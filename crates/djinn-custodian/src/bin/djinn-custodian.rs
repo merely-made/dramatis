@@ -42,6 +42,7 @@ use djinn_custodian::core::Core;
 use djinn_custodian::driver::Service;
 use djinn_custodian::platform::{self, Confinement};
 use djinn_custodian::policy::{Config, ConsentMode};
+use insigne::document::did_key::did_key;
 use zeroize::Zeroizing;
 
 fn main() {
@@ -269,7 +270,8 @@ fn init(config: &Config) -> Result<(), String> {
     if !created {
         return Err("the new vault already held that profile".into());
     }
-    println!("created profile {} with master {}", id.0, hex(&profile.master.public_key().to_bytes()));
+    let master = profile.master.public_key().to_bytes();
+    println!("created profile {} with master {}, persona {}", id.0, hex(&master), did_key(&master));
     // Its wallet persona record, in the wallet beside the vault (D22, D24).
     let wallet = personae::wallet_dir(directory);
     if let Err(error) = castellan::custody::wallet::ensure_profile_record(&wallet, &profile.master.public_key()) {
@@ -373,10 +375,12 @@ fn adopt_vault(config: &Config, from: &Path) -> Result<(), String> {
         return Err("the copy did not open to the same identity; it was removed".into());
     }
     adopted.lock();
+    let master = adopted.master_public_key().unwrap_or_default();
     println!(
-        "adopted profile {} with master {}; retire {} once Djinn uses the custodian",
+        "adopted profile {} with master {}, persona {}; retire {} once Djinn uses the custodian",
         adopted.profile().unwrap_or_default(),
-        hex(&adopted.master_public_key().unwrap_or_default()),
+        hex(&master),
+        did_key(&master),
         from.display()
     );
     Ok(())

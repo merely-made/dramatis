@@ -190,9 +190,6 @@ impl SessionHello {
         let session_signer = provider
             .attest_derived_key(salt)
             .map_err(|_| HandshakeError::Identity)?;
-        let keypair = provider
-            .derive_keypair(salt)
-            .map_err(|_| HandshakeError::Identity)?;
         let mut hello = Self {
             version: if secure_channel.is_some() {
                 SECURE_WIRE_VERSION
@@ -216,7 +213,11 @@ impl SessionHello {
             ),
             None => transcript(&hello, binding),
         };
-        hello.transcript_signature = keypair.sign(&message).to_bytes().to_vec();
+        // Signed where the provider keeps the key (persona document D92).
+        let (_, signature) = provider
+            .sign_derived(salt, &message)
+            .map_err(|_| HandshakeError::Identity)?;
+        hello.transcript_signature = signature.to_vec();
         Ok(hello)
     }
 

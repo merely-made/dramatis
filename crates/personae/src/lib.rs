@@ -62,6 +62,7 @@
 pub mod carry;
 pub mod delegation;
 mod device;
+mod device_in_memory;
 #[cfg(feature = "ssh")]
 pub mod enroll;
 mod error;
@@ -89,12 +90,13 @@ pub use crate::device::{
     DEVICE_TAG_CONTEXT, DeviceAgreement, DeviceAuthor, DeviceDocumentKey, DeviceKeyProvider,
     DeviceKeypair, device_tag,
 };
+pub use crate::device_in_memory::InMemoryDeviceKeys;
 pub use crate::error::IdentityError;
 pub use crate::keypair::{DerivedKeypair, Ed25519Keypair, Ed25519PublicKey, Ed25519Signature};
 pub use crate::provider::{
     AttestationKeys, IdentityProvider, InMemoryProvider, attest_derived_key,
 };
-pub use crate::retained::RetainedKeys;
+pub use crate::retained::{RetainedKeys, RetainedSigner};
 pub use crate::seal::{seal_bytes, unseal_bytes};
 pub use crate::sealed_record_storage::{
     ResolvedDirectory, SealedRecordChange, SealedRecordStorage,

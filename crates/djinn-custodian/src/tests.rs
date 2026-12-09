@@ -303,8 +303,11 @@ fn released_keys_are_exactly_the_in_process_derivations_and_rebuild_as_retained_
         rebuilt.push((key.salt.0.clone(), personae::Ed25519Keypair::from_seed(seed), attestation));
     }
     let retained = personae::RetainedKeys::from_released(personae::Ed25519PublicKey::from_bytes(&master).unwrap(), rebuilt).unwrap();
-    assert!(retained.derive_keypair(b"mesh-author").is_ok());
-    assert!(retained.derive_keypair(b"anything-else").is_err(), "nothing but the release");
+    // The rebuilt set signs as the vault does and hands no keypair on (D95).
+    let signed = personae::IdentityProvider::sign_derived(&retained, b"mesh-author", b"m").unwrap();
+    assert_eq!(signed, personae::IdentityProvider::sign_derived(&direct, b"mesh-author", b"m").unwrap());
+    assert!(personae::IdentityProvider::derive_keypair(&retained, b"mesh-author").is_err());
+    assert!(personae::IdentityProvider::sign_derived(&retained, b"anything-else", b"m").is_err(), "nothing but the release");
 }
 
 #[test]

@@ -103,14 +103,18 @@ impl SennetStationMaterial {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{InMemoryProvider, RetainedKeys};
+    use crate::retained::ScopedRelease;
+    use crate::InMemoryProvider;
 
     #[test]
     fn stable_released_identity_is_confined_to_its_protocol_device_and_realm() {
         let wallet = InMemoryProvider::from_seed([19; 32]);
         let device = [7; 16];
         let salt = station_salt(&device, "ridge").unwrap();
-        let released = RetainedKeys::capture(&wallet, std::slice::from_ref(&salt)).unwrap();
+        let released = ScopedRelease {
+            full: InMemoryProvider::from_seed([19; 32]),
+            salt: salt.clone(),
+        };
         let first = SennetStationIdentity::derive(&released, &device, "ridge").unwrap();
         assert_eq!(
             first,
@@ -161,7 +165,10 @@ mod tests {
         let wallet = InMemoryProvider::from_seed([19; 32]);
         let device = [7; 16];
         let salt = station_salt(&device, "ridge").unwrap();
-        let released = RetainedKeys::capture(&wallet, std::slice::from_ref(&salt)).unwrap();
+        let released = ScopedRelease {
+            full: InMemoryProvider::from_seed([19; 32]),
+            salt: salt.clone(),
+        };
         let material = SennetStationMaterial::derive(&released, &device, "ridge").unwrap();
         let child = wallet.derive_keypair(&salt).unwrap();
         assert_eq!(*material.seed_bytes(), child.to_seed());

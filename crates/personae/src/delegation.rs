@@ -79,10 +79,14 @@ fn sign_scoped<P: IdentityProvider>(
     let signer = provider
         .attest_derived_key(&salt)
         .map_err(|_| DelegationError::Identity)?;
-    let keypair = provider
-        .derive_keypair(&salt)
+    // Signed where the provider keeps the key (persona document D92).
+    let (public_key, signature) = provider
+        .sign_derived(&salt, message)
         .map_err(|_| DelegationError::Identity)?;
-    Ok((signer, keypair.sign(message).to_bytes().to_vec()))
+    if public_key != *signer.derived() {
+        return Err(DelegationError::Identity);
+    }
+    Ok((signer, signature.to_vec()))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]

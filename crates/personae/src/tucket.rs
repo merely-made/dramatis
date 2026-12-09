@@ -77,14 +77,18 @@ impl TucketStationMaterial {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{InMemoryProvider, RetainedKeys};
+    use crate::retained::ScopedRelease;
+    use crate::InMemoryProvider;
 
     #[test]
     fn scoped_release_is_stable_and_cannot_derive_other_scopes_or_protocols() {
         let wallet = InMemoryProvider::from_seed([19; 32]);
         let device = [7; 16];
         let salt = station_salt(&device, "ridge").unwrap();
-        let released = RetainedKeys::capture(&wallet, std::slice::from_ref(&salt)).unwrap();
+        let released = ScopedRelease {
+            full: InMemoryProvider::from_seed([19; 32]),
+            salt: salt.clone(),
+        };
         let first = TucketStationMaterial::derive(&released, &device, "ridge").unwrap();
         let again = TucketStationMaterial::derive(&wallet, &device, "ridge").unwrap();
         assert_eq!(*first.seed_bytes(), *again.seed_bytes());

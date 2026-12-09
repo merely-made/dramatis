@@ -75,13 +75,22 @@ fn release_of(provider: &InMemoryProvider, salts: &[&[u8]]) -> CustodyAnswer {
 #[test]
 fn a_release_answers_its_salts_and_locks_the_rest() {
     let provider = InMemoryProvider::from_seed([0x41; 32]);
-    let keys = expect_released(release_of(&provider, &[b"mesh-author"])).unwrap();
+    let released = expect_released(release_of(&provider, &[b"mesh-author"])).unwrap();
+    assert_eq!(released.keys.len(), 1);
     assert_eq!(
-        keys.derive_keypair(b"mesh-author").unwrap().to_seed(),
+        released.keys[0].1.to_seed(),
         provider.derive_keypair(b"mesh-author").unwrap().to_seed()
     );
+    // As a retained set it signs its salt, locks the rest, and hands out no
+    // keypair (persona document D95).
+    let keys = released.into_retained().unwrap();
+    assert_eq!(
+        keys.sign_derived(b"mesh-author", b"m").unwrap(),
+        provider.sign_derived(b"mesh-author", b"m").unwrap()
+    );
+    assert!(keys.derive_keypair(b"mesh-author").is_err());
     assert!(matches!(
-        keys.derive_keypair(b"anything-else"),
+        keys.sign_derived(b"anything-else", b"m"),
         Err(IdentityError::Locked)
     ));
 }

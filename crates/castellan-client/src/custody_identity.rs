@@ -38,7 +38,7 @@ use insigne::delegation::{
 use personae::delegation::DelegationError;
 use personae::{
     AttestationKeys as _, Ed25519Keypair, Ed25519PublicKey, Ed25519Signature, IdentityError,
-    IdentityProvider, ProfileId, RetainedKeys,
+    IdentityProvider, ProfileId,
 };
 
 use crate::custody::{CustodyAnswer, CustodyCall, KeySource, ResidentStatus};
@@ -103,7 +103,7 @@ pub struct CustodyIdentity {
     job_thread: Mutex<Option<std::thread::JoinHandle<()>>>,
     watch_thread: Mutex<Option<std::thread::JoinHandle<()>>>,
     call_timeout: Option<Duration>,
-    held: Arc<Mutex<HashMap<Vec<u8>, RetainedKeys>>>,
+    held: Arc<Mutex<HashMap<Vec<u8>, (Ed25519Keypair, DerivedKeyAttestation)>>>,
     locked: Arc<AtomicBool>,
     epoch: Arc<AtomicU64>,
     stop: Arc<AtomicBool>,
@@ -373,26 +373,28 @@ impl IdentityProvider for CustodyIdentity {
     /// while pending, and an error naming the refusal for a salt djinn keeps.
     fn derive_keypair(&self, salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {
         self.pending()?;
-        if let Some(keys) = self
+        if let Some((keypair, _)) = self
             .held
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(salt)
         {
-            return keys.derive_keypair(salt);
+            return Ok(keypair.clone());
         }
         let asked = salt.to_vec();
-        let keys = self
+        let released = self
             .ask(move |client| client.release(KeySource::Persona, vec![asked]))
             .map_err(identity_error)?;
-        if keys.master_public_key() != self.master {
+        if released.master != self.master {
             return Err(IdentityError::DerivationFailed(
                 "djinn now speaks as a different persona; reconnect".into(),
             ));
         }
-        let keypair = keys.derive_keypair(salt)?;
+        let (_, keypair, attestation) = (released.keys.into_iter())
+            .find(|(asked, _, _)| asked == salt)
+            .ok_or_else(|| IdentityError::DerivationFailed("djinn released another salt".into()))?;
         let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
-        held.insert(salt.to_vec(), keys);
+        held.insert(salt.to_vec(), (keypair.clone(), attestation));
         if self.is_locked() {
             held.clear();
             return Err(IdentityError::Locked);
@@ -403,13 +405,13 @@ impl IdentityProvider for CustodyIdentity {
     /// The master's attestation for `salt`'s key, signed inside djinn.
     fn attest_derived_key(&self, salt: &[u8]) -> Result<DerivedKeyAttestation, IdentityError> {
         self.pending()?;
-        if let Some(keys) = self
+        if let Some((_, attestation)) = self
             .held
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(salt)
         {
-            return keys.attest_derived_key(salt);
+            return Ok(attestation.clone());
         }
         let asked = salt.to_vec();
         let attestation = self

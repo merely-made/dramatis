@@ -2213,6 +2213,48 @@ existing stores unreadable unless they are re-keyed. Mark: **"A secret release
 
 Links: area custody · contradicts custody D18 · plans P5 · summary A data key is released as 32 secret bytes for a salt declared as a secret, never as a keypair, and keeps today's value.
 
+### persona document D94. An invitation's contact is a device's documents (2026-12-09)
+
+*Read:* Graphshell's invitation `Contact` binds a persona-wide carrier by a derived-key
+attestation under the terms' salt (`graphshell-host/src/invitation.rs:150-178`); co-op, remote
+search and the CLI's projection carriers all ride it, and a guest's hello is signed by its
+carrier key (`:388-405`). Mark: **"Contact v2, v1 refused (Recommended)"**.
+- A version 2 contact carries the persona's and the device's signed documents, and its peer is
+  the device's carrier key under the invitation's label, checked by role.
+- A saved version 1 contact, invitation or card is refused, with a message to invite again.
+- Not taken: version 1 read until its invitations expire; the attested carrier kept as a named
+  exception to D92.
+
+Links: area custody · applies persona document D92 · plans P5 · summary An invitation's contact carries the device's documents and names its carrier key; a version 1 contact is refused.
+
+### persona document D95. The door's kept keys stay inside custody (2026-12-09)
+
+*Read:* the local door keeps two author keys, its grant's delegation signer and its session
+signer, as keypairs through a lock (`mere-resident/src/door/local_session.rs:53-79`,
+`castellan/src/authority/lifecycle.rs:106-127`), as the vault lock's rulings 40 and 46 have it.
+P5 hands out no author keypair. Mark: **"Retained inside custody (Recommended)"**.
+- The retained set answers signatures for its salts and never hands out a keypair. The lock
+  still leaves them signing, so rulings 40 and 46 stand.
+- Not taken: no retention, the door admitting nothing new while locked; the door keeping its
+  keypairs as an exception to P5.
+
+Links: area custody · applies persona document D92 · plans P5 · summary The door's retained keys sign inside custody through a lock and are never handed out.
+
+### persona document D96. A carrier bound by a certificate or ticket is not listed (2026-12-09)
+
+*Read:* some carriers are bound by something other than an attestation: Turnstone's place
+transport by a delegation leaf the persona issues (`place/lanes/holder_dial.rs:25-48`,
+`join_live.rs:28-30`), its Reticulum destinations per container, and Graphshell's resident
+projection, dialled by peer id alone (`mere-resident/src/resident_projection.rs:119-140`).
+Mark: **"Bound as today, unlisted (Recommended)"**.
+- Each becomes a device carrier key under a per-place or per-service label, bound by the same
+  certificate or ticket as today. The persona's documents do not list it; the certificate is
+  what a verifier checks.
+- Not taken: listing each in the documents as well, with Turnstone and the resident publishing
+  entries per place.
+
+Links: area custody · refines persona document D92 · plans P5 · summary A carrier bound by a certificate or ticket is a device carrier key under its own label and is not listed in the documents.
+
 ### Choices of mine, to be judged
 
 Not rulings. Each is what the P2 lane was briefed to build.

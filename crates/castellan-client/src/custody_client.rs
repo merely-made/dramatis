@@ -208,7 +208,7 @@ impl CustodyClient {
         &mut self,
         source: KeySource,
         salts: Vec<Vec<u8>>,
-    ) -> Result<RetainedKeys, CustodyClientError> {
+    ) -> Result<Released, CustodyClientError> {
         expect_released(self.call(CustodyCall::Release { source, salts }).await?)
     }
 
@@ -428,23 +428,45 @@ fn expect_done(answer: CustodyAnswer) -> Result<(), CustodyClientError> {
     }
 }
 
-fn expect_released(answer: CustodyAnswer) -> Result<RetainedKeys, CustodyClientError> {
+/// Keys custody released (D11), each checked against its attestation and
+/// the master. P5 ends this release for every keypair; it carries the
+/// callers not yet moved to signing inside custody.
+pub struct Released {
+    /// The master the keys derive from.
+    pub master: Ed25519PublicKey,
+    /// Each salt with its keypair and the master's attestation.
+    pub keys: Vec<(Vec<u8>, Ed25519Keypair, DerivedKeyAttestation)>,
+}
+
+impl Released {
+    /// As a retained set, which signs and never hands its keys on (persona
+    /// document D95).
+    pub fn into_retained(self) -> Result<RetainedKeys, IdentityError> {
+        RetainedKeys::from_released(self.master, self.keys)
+    }
+}
+
+fn expect_released(answer: CustodyAnswer) -> Result<Released, CustodyClientError> {
     let (master, keys) = match answer {
         CustodyAnswer::Released { master, keys } => (master, keys),
         other => return Err(mismatch("release", &other)),
     };
     let master = Ed25519PublicKey::from_bytes(&master).map_err(CustodyClientError::Release)?;
-    RetainedKeys::from_released(
-        master,
-        keys.iter().map(|key| {
+    let keys: Vec<_> = keys
+        .iter()
+        .map(|key| {
             (
                 key.salt.clone(),
                 Ed25519Keypair::from_seed(key.seed),
                 key.attestation.clone(),
             )
-        }),
-    )
-    .map_err(CustodyClientError::Release)
+        })
+        .collect();
+    // The checks a retained set makes: each attestation checks under its
+    // salt and names this master and the key it came with.
+    RetainedKeys::from_released(master, keys.iter().cloned())
+        .map_err(CustodyClientError::Release)?;
+    Ok(Released { master, keys })
 }
 
 fn expect_attestation(answer: CustodyAnswer) -> Result<DerivedKeyAttestation, CustodyClientError> {

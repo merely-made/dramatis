@@ -3196,6 +3196,37 @@ Not rulings. Each is what the P2 lane was briefed to build.
 - 2026-12-09. P5 assessed against Dramatis `32daf38`, Graphshell, Distillery, Turnstone,
   Murm, Gemot, Mere and Eidetic as of that day (the finding "What P5 reaches"); its three forks
   ruled as cards (D91 to D93).
+- 2026-12-09. P5 built in part, on this laptop, Windows alone; D94 to D96 ruled as cards.
+  Signing where the key is kept: Dramatis `d85aad6` (sign and give secrets without a
+  keypair), `c9efecc` (notochord's hello), `759c50b` (kept keys sign and are never handed
+  out, D95), `b0fcf2e` (a release prints its salts, never its keys); Eidetic `19740b3`
+  (stickleback's `DerivedKey`) and `543b7f5` (an edition log signed elsewhere, byte-identical
+  to one signed in process); Gemot `f6e7ed5`; Murm `4c18232`; Mere `5c04c1d81` (pandect's
+  personal graph writer). Graphshell: `8b5a60d8` (personal sync opens listed only; data keys
+  are released secrets), `845fa3d3` (D95), `add3a6eb` (contact v2 on device carriers, version
+  1 refused, D94), `58e4cff6` (carriage binds a per-graph device carrier, D96), `2525779a`
+  (mere-cli's WebRTC door signs through the shared identity). Turnstone: `edb3cd59` (a place's
+  founding and delegation keys sign through the provider; its sealed store opens with a
+  released secret; co-op on the device carrier) and `f952d85e` (the place transport and a
+  place graph's Reticulum destination are device carriers per place; clip editions sign in
+  custody; the endpoint's subject is a public key; the declaration's clip and endpoint salts
+  are `acts`). Gates: Turnstone's lib tests 1738 passed with `peers`, and 1736 passed and 5
+  failed with `place-reticulum` too: two catalogue lane tests that pass alone, and two
+  Reticulum worker tests that time out with either carrier and had not compiled under that
+  feature before; stickleback's edition tests 9 passed; mere-cli's tests passed.
+  *Not built:* custody refusing every keypair and the secret declaration (D92, D93). They
+  wait on: the mesh author (`mere-resident/src/resident.rs:282`,
+  `resident_distillery.rs:498`, Distillery's `installed.rs:338-371`), whose discovery packet
+  proves its author by attestation (`resident_inference/mesh_discovery.rs:31-92`); the
+  Reticulum contact's Noise key, still attested (`place/worker/reticulum_graph.rs:113-131`);
+  and Knot's share reader key (`share_reader_service.rs:150-170`), which D93 lists as a data
+  key but which is the reader's transport identity and a ticket's recipient. `HeldRelease`,
+  `from_released` and `CustodyIdentity`'s held keypairs stay until those go. *Found:* on a
+  persona's first machine no production call mints a device identity (custody mints one
+  only for a call that names a device label, `djinn-custodian/src/wallet.rs:97-107`; only
+  pairing's answer and Knot's sync setting name one), so co-op invitations, carriage and a
+  place's transport answer `no-device-identity` there. *Not run:* any Linux or Mac machine; an
+  installed custodian; a real djinn.
 
 ## Sources
 

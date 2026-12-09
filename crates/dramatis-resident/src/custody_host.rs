@@ -95,6 +95,13 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     fn wallet_carry(&self) -> Option<String> {
         None
     }
+    /// The name the resident's setting gives this machine; it mints the
+    /// device identity when there is none (persona document D97).
+    fn device_label(&self) -> Option<String> {
+        None
+    }
+    /// Set [`Self::device_label`] from the resident's settings.
+    fn name_device(&self, _label: Option<String>) {}
     /// Public identity for an application opening a custody session.
     fn application_status(
         &self,

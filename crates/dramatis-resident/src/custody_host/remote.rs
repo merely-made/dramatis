@@ -67,6 +67,7 @@ pub struct RemoteHost {
     /// the holders.
     applied: Mutex<Option<(String, u64, bool, String)>>,
     wanted: wanted::Wanted,
+    device_label: Mutex<Option<String>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -125,6 +126,7 @@ impl RemoteHost {
             retained: Mutex::new(Vec::new()),
             applied: Mutex::new(None),
             wanted: wanted::Wanted::new(profile),
+            device_label: Mutex::new(None),
         });
         host.client().map_err(|r| format!("{r:?}"))?;
         host.refresh().map_err(|r| format!("{r:?}"))?;

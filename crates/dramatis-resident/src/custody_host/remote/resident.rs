@@ -18,6 +18,12 @@ fn epoch(status: &Status) -> Result<CustodyEpoch, CustodyRefusal> {
 }
 
 impl ResidentCustody for RemoteHost {
+    fn device_label(&self) -> Option<String> {
+        lock(&self.device_label).clone()
+    }
+    fn name_device(&self, label: Option<String>) {
+        *lock(&self.device_label) = label.filter(|label| !label.trim().is_empty());
+    }
     fn custody_epoch(
         &self,
     ) -> Result<Option<CustodyEpoch>, CustodyRefusal> {

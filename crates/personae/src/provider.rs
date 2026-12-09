@@ -103,6 +103,41 @@ pub trait IdentityProvider: Send + Sync {
     }
 }
 
+/// A shared provider answers as the provider it shares.
+impl<T: IdentityProvider + ?Sized> IdentityProvider for std::sync::Arc<T> {
+    fn master_public_key(&self) -> Ed25519PublicKey {
+        (**self).master_public_key()
+    }
+
+    fn derive_keypair(&self, salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {
+        (**self).derive_keypair(salt)
+    }
+
+    fn derived_keypair(&self, salt: &[u8]) -> Result<DerivedKeypair, IdentityError> {
+        (**self).derived_keypair(salt)
+    }
+
+    fn attest_derived_key(&self, salt: &[u8]) -> Result<DerivedKeyAttestation, IdentityError> {
+        (**self).attest_derived_key(salt)
+    }
+
+    fn derived_public_key(&self, salt: &[u8]) -> Result<Ed25519PublicKey, IdentityError> {
+        (**self).derived_public_key(salt)
+    }
+
+    fn sign_derived(
+        &self,
+        salt: &[u8],
+        message: &[u8],
+    ) -> Result<([u8; 32], [u8; 64]), IdentityError> {
+        (**self).sign_derived(salt, message)
+    }
+
+    fn derive_secret(&self, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>, IdentityError> {
+        (**self).derive_secret(salt)
+    }
+}
+
 /// Certify the key `master` derives from `salt`: the attestation every
 /// provider gives, as a free function so custody's providers (castellan) give
 /// the same one.

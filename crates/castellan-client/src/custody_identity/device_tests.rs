@@ -48,6 +48,11 @@ fn authority(declared: &[&str], granted: &[&str]) -> AppAuthority {
     )
 }
 
+/// The fixture's persona root (`actorless_fixture`).
+fn root() -> personae::InMemoryProvider {
+    personae::InMemoryProvider::from_seed([7; 32])
+}
+
 /// What the resident and custodian would answer for `call`.
 fn respond(
     authority: &AppAuthority,
@@ -90,6 +95,17 @@ fn respond(
             Ok(CustodyAnswer::Signature {
                 public_key: author.public_key().to_bytes(),
                 signature: author.sign(&message).to_bytes().to_vec(),
+            })
+        },
+        // Under the fixture's root, as the custodian would (D92).
+        CustodyCall::Attest { salt, .. } => Ok(CustodyAnswer::Attestation(
+            root().attest_derived_key(&salt).unwrap(),
+        )),
+        CustodyCall::Sign { salt, message, .. } => {
+            let (public_key, signature) = root().sign_derived(&salt, &message).unwrap();
+            Ok(CustodyAnswer::Signature {
+                public_key,
+                signature: signature.to_vec(),
             })
         },
         // Stand-ins for the signed texts: enough to see what was asked.
@@ -313,4 +329,30 @@ fn documents_are_asked_and_entries_published_through_the_same_connection() {
     let locked = provider(authority(&["mesh"], &["mesh"]), device(), true);
     let pending = locked.publish_device_entries(*persona.as_uuid(), None, vec![entry("mesh")]);
     assert!(pending.is_err_and(|error| error.is_pending()));
+}
+
+/// A salt the application acts with is signed inside custody: the key
+/// comes back as its public half alone and the signature verifies (D92).
+#[test]
+fn a_derived_salt_signs_inside_custody_and_releases_nothing() {
+    use ostiary::declaration::{SaltPattern, SaltUse};
+    let acts = vec![SaltUse::persona(SaltPattern::Exact("app.author".into()))];
+    let mut authority = authority(&["mesh"], &["mesh"]);
+    let operations = [CustodyOperation::Sign, CustodyOperation::Attest];
+    let (mut declaration, mut grant) = (
+        authority.declaration().clone(),
+        authority.grant().clone(),
+    );
+    declaration.custody.operations.extend(operations);
+    declaration.custody.acts.clone_from(&acts);
+    grant.custody.operations.extend(operations);
+    grant.custody.acts = acts;
+    authority = AppAuthority::new(declaration, grant);
+    let identity = provider(authority, device(), false);
+    let expected = root().derive_keypair(b"app.author").unwrap().public_key();
+    assert_eq!(identity.derived_public_key(b"app.author").unwrap(), expected);
+    let (public, signature) = identity.sign_derived(b"app.author", b"op").unwrap();
+    assert_eq!(public, expected.to_bytes());
+    assert!(expected.verify(b"op", &personae::Ed25519Signature::from_bytes(&signature)));
+    assert!(identity.held.lock().unwrap().is_empty(), "nothing was released");
 }

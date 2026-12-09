@@ -378,10 +378,36 @@ impl IdentityProvider for RemoteHost {
         salt: &[u8],
     ) -> Result<insigne::DerivedKeyAttestation, IdentityError> {
         self.attest(KeySource::Persona, None, salt)
-            .map_err(|refusal| match refusal {
-                CustodyRefusal::Locked => IdentityError::Locked,
-                other => IdentityError::Backend(format!("{other:?}")),
-            })
+            .map_err(identity_refusal)
+    }
+
+    fn derived_public_key(&self, salt: &[u8]) -> Result<Ed25519PublicKey, IdentityError> {
+        use personae::AttestationKeys as _;
+        self.attest_derived_key(salt)?.derived_public_key()
+    }
+
+    /// Signed by the remote custodian (persona document D92).
+    fn sign_derived(
+        &self,
+        salt: &[u8],
+        message: &[u8],
+    ) -> Result<([u8; 32], [u8; 64]), IdentityError> {
+        let (public, signature) =
+            ResidentCustody::sign(self, KeySource::Persona, None, salt, message)
+                .map_err(identity_refusal)?;
+        let signature: [u8; 64] = signature
+            .try_into()
+            .map_err(|_| IdentityError::Backend("the signature is not 64 bytes".into()))?;
+        verify(&public, &signature, message)
+            .map_err(|_| IdentityError::Backend("the signature does not verify".into()))?;
+        Ok((public, signature))
+    }
+}
+
+fn identity_refusal(refusal: CustodyRefusal) -> IdentityError {
+    match refusal {
+        CustodyRefusal::Locked => IdentityError::Locked,
+        other => IdentityError::Backend(format!("{other:?}")),
     }
 }
 

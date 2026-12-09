@@ -37,7 +37,8 @@ use insigne::delegation::{
 };
 use personae::delegation::DelegationError;
 use personae::{
-    Ed25519Keypair, Ed25519PublicKey, IdentityError, IdentityProvider, ProfileId, RetainedKeys,
+    AttestationKeys as _, Ed25519Keypair, Ed25519PublicKey, Ed25519Signature, IdentityError,
+    IdentityProvider, ProfileId, RetainedKeys,
 };
 
 use crate::custody::{CustodyAnswer, CustodyCall, KeySource, ResidentStatus};
@@ -420,6 +421,31 @@ impl IdentityProvider for CustodyIdentity {
                 "djinn's attestation does not name this persona".into(),
             )),
         }
+    }
+
+    /// `salt`'s public half, from djinn's attestation; nothing is released.
+    fn derived_public_key(&self, salt: &[u8]) -> Result<Ed25519PublicKey, IdentityError> {
+        self.attest_derived_key(salt)?.derived_public_key()
+    }
+
+    /// Signed inside djinn (persona document D92), and checked here.
+    fn sign_derived(
+        &self,
+        salt: &[u8],
+        message: &[u8],
+    ) -> Result<([u8; 32], [u8; 64]), IdentityError> {
+        let (public, signature) = self.sign(salt, message)?;
+        let signature: [u8; 64] = signature.try_into().map_err(|_| {
+            IdentityError::DerivationFailed("djinn's signature is not 64 bytes".into())
+        })?;
+        let verifies = Ed25519PublicKey::from_bytes(&public)?
+            .verify(message, &Ed25519Signature::from_bytes(&signature));
+        if !verifies {
+            return Err(IdentityError::DerivationFailed(
+                "djinn's signature does not verify".into(),
+            ));
+        }
+        Ok((public, signature))
     }
 }
 

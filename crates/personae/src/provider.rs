@@ -9,6 +9,7 @@
 use crate::{DerivedKeypair, Ed25519Keypair, Ed25519PublicKey, IdentityError};
 
 use insigne::DerivedKeyAttestation;
+use zeroize::Zeroizing;
 
 /// Read an attestation's keys as personae's key type.
 ///
@@ -76,6 +77,30 @@ pub trait IdentityProvider: Send + Sync {
 
     /// Certify the key derived from `salt` under this identity's master key.
     fn attest_derived_key(&self, salt: &[u8]) -> Result<DerivedKeyAttestation, IdentityError>;
+
+    /// The public half of `salt`'s key.
+    fn derived_public_key(&self, salt: &[u8]) -> Result<Ed25519PublicKey, IdentityError> {
+        self.derive_keypair(salt).map(|key| key.public_key())
+    }
+
+    /// Sign `message` with `salt`'s key: its public half and the signature.
+    /// Custody signs inside and releases nothing (persona document D92).
+    fn sign_derived(
+        &self,
+        salt: &[u8],
+        message: &[u8],
+    ) -> Result<([u8; 32], [u8; 64]), IdentityError> {
+        let key = self.derive_keypair(salt)?;
+        Ok((key.public_key().to_bytes(), key.sign(message).to_bytes()))
+    }
+
+    /// The 32 secret bytes for a salt declared as a secret: the seed
+    /// [`derive_keypair`](Self::derive_keypair) gives, never the keypair
+    /// (persona document D93).
+    fn derive_secret(&self, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>, IdentityError> {
+        self.derive_keypair(salt)
+            .map(|key| Zeroizing::new(key.to_seed()))
+    }
 }
 
 /// Certify the key `master` derives from `salt`: the attestation every
@@ -151,6 +176,22 @@ impl IdentityProvider for InMemoryProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The public half, signature and secret answer what the keypair would
+    /// (persona document D92, D93).
+    #[test]
+    fn derived_keys_sign_and_give_secrets_as_their_keypair_would() {
+        let provider = InMemoryProvider::from_seed([0x32; 32]);
+        let key = provider.derive_keypair(b"app.author").unwrap();
+        assert_eq!(
+            provider.derived_public_key(b"app.author").unwrap(),
+            key.public_key()
+        );
+        let (public, signature) = provider.sign_derived(b"app.author", b"op").unwrap();
+        assert_eq!(public, key.public_key().to_bytes());
+        assert_eq!(signature, key.sign(b"op").to_bytes());
+        assert_eq!(*provider.derive_secret(b"app.author").unwrap(), key.to_seed());
+    }
 
     #[test]
     fn derived_key_attestation_binds_master_key_and_salt() {

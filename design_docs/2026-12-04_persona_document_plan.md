@@ -39,7 +39,7 @@ follow-ups for D81 and D82 (`e913b4c3d`). Two more forks ruled (D84, D85).
 `20f43b54e`; Graphshell `15fbfd0f`), with Distillery's fifth stage taken up in Graphshell and a bind
 fixed in Distillery (`e6c4e4d`). Then Graphshell's listed half of P4d (`e9e145ea` to
 `4ad74de7`, with dramatis-resident's `4b9b907`), after two more forks ruled (D86, D87), which
-completes P4d in Graphshell. P4e's three forks ruled (D88 to D90). Not built: P4e, P5.
+completes P4d in Graphshell. P4e built in Knot (D88 to D90). Not built: P5.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -2313,6 +2313,33 @@ Not rulings. Each is what the P2 lane was briefed to build.
     the start would.
   - A change in the graph's documents turns the seals' revision, as a change in roots does.
 
+- For P4e in Knot, as built:
+  - Knot asks custody for its device keys through `CustodyIdentity` under its own declaration,
+    which now names the device-key, documents and publishing operations and the device label
+    `knot`. Djinn's epoch release asks for the vault key alone.
+  - A device whose held documents do not yet list its Knot keys publishes its entry (author and
+    carrier, no agreement key, no services) when it opens. If custody's answer still does not
+    list both keys, the persona stays pending with that reason.
+  - A host binds a seed, ungated as before (Commons and fixtures), or a listed device: its
+    carrier, at a gated door. The door accepts only the device's own persona, offers its own
+    documents, and holds them from the start.
+  - The store admits an author by name (its own and the earlier writers) or when the door's
+    directory lists it under `knot` for the persona. The listing is read at admission, so a
+    rotated author's later operations are refused.
+  - Settings gain `paired_carriers`, which a listed host dials, and `listed`, D89's mark. Dial
+    hints are kept for carriers and writers alike.
+  - Pairing takes any number of `--pair-carrier`, `--unpair-carrier`, `--pair-writer` and
+    `--unpair-writer` in one call. `--pairing-facts` prints the carrier, the author and one
+    command that pairs the carrier and every earlier writer, and says so when the device has
+    not yet opened listed.
+  - Evidence readers and sources are the settings' writers and carriers and every carrier the
+    persona lists. The host refreshes them each reconcile pass when the directory has changed.
+  - Knot's publishing host is reached at the carrier key.
+  - A seed (Commons, fixtures) still signs with p2panda's key and is held cleared, as before;
+    only a custody writer goes through stickleback's `Writer`.
+  - Tests use a fixture device made from one seed: an in-process writer, a derived carrier and
+    no documents.
+
 ### Found on the way
 
 - *Reported by both lanes, not reproduced:* a fresh dependency resolve of Dramatis fails,
@@ -2408,6 +2435,22 @@ Not rulings. Each is what the P2 lane was briefed to build.
 - `C:\t\build` holds one full build per workspace path, so every worktree compiles its
   tree again. It reached 674 GB and left 35 GB free on 2026-12-08; 188 GB of builds idle
   a day or more were cleared.
+- Knot's seed path first went through stickleback's `Writer::in_process`, a personae
+  keypair. Knot's residue test then found the seed in freed blocks: the authoring task's
+  frame, and a 616-byte block in the source runs, which sign nothing. A writer made and used
+  alone, in a task or a thread, left nothing; HEAD's p2panda key passed. The seed
+  path signs with p2panda's key again and holds a cleared seed. The likeliest route is a
+  seed copy in dead stack, from the keypair built by value, carried to the heap by a later
+  move. Not traced further.
+- "This device's documents" are now picked three times: Distillery's
+  `this_device_document`, Graphshell's `ListedDevice::documents` and Knot's `listed.rs`.
+- Graphshell's `mere-resident` test `declared_applications.rs` stands in for Knot with
+  the writer context and says Knot's tests hold the real declaration against it. Knot no
+  longer asks for that context. Not changed.
+- Knot's `relation_intake` fails three tests on Windows at P4e and at its parent alike: they
+  read the Mere store's files while the session holds them locked (OS error 33). Not changed.
+- `knot-desktop` did not build after Graphshell `b3fa4ef8` added `source` and `physics` to
+  `MereViewModel`; it now sets neither (none, paused), as it behaved before.
 
 ## 7. Not verified
 
@@ -2999,6 +3042,26 @@ Not rulings. Each is what the P2 lane was briefed to build.
   tried; it now flips a sealed byte. *Not run:* any Linux or Mac machine; a real consent
   prompt; any app carrying a refresh between machines; a device enrolled for two personas; a
   machine enrolled before this change.
+- 2026-12-09. P4e built in Knot (`8801e8d`), on this laptop, Windows alone. knot-sync:
+  authoring takes a seed, signed with p2panda's key as before, or a stickleback `Writer`
+  (`AsSigner`); the store admits listed authors beside named writers (`admit_listed`,
+  `admits`), lists the authors it holds logs for (`authors`), and joins gated (`join_gated`).
+  knot-editor: `listed.rs`
+  (`KnotDevice`, from custody under `knot`, publishing its entry when unlisted);
+  `PersonalVaultKeys` holds the vault key and the device; the declaration; the endpoint,
+  capture and composition retention carry a writer; the sync host binds the carrier, joins at
+  the gated door, adopts earlier writers once, and pairs carriers. Tests: two listed devices of
+  one persona, each naming only its own author and an earlier writer, sync at the gated door;
+  the other device's author is admitted by the documents and never named, and the earlier
+  writer's log is read. A rotated author is refused and its successor admitted. Settings adopt
+  earlier writers once. The supervised child takes its keys from custody under `knot` and
+  serves evidence at its carrier. In the custodian, revoking a third machine rotates the
+  epoch and leaves both remaining machines' `knot` author keys as they were. Gates:
+  knot-editor lib 129; listed tests 2; knot-sync, knot-desktop (466) and every Knot
+  integration test but `relation_intake`, whose three storage-reading tests fail at the parent
+  commit too; `knot_residue` clean; djinn-custodian `refresh_tests` 1; the Knot workspace
+  checked whole and each crate alone. *Not run:* a real djinn; a device upgraded with real
+  earlier logs; any second machine; Linux or Mac.
 
 ## Sources
 

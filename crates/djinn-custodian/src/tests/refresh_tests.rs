@@ -6,9 +6,10 @@
 
 //! Revoking one of two enrolled machines (persona document D47 to D50):
 //! the persona document drops it at once, and the machine that remains
-//! takes a refresh, once, and reads under the new epoch.
+//! takes a refresh, once, and reads under the new epoch. The rotation leaves
+//! each machine's author key where it was (P4e: Knot's writer is that key).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use castellan::custody::wallet::load_local_device_identity;
 use custody_wire::Operation;
@@ -25,6 +26,13 @@ use super::pairing_tests::{
 };
 use super::{Harness, code};
 use crate::core::SessionId;
+use crate::wallet::device_author;
+
+/// This machine's author key under Knot's label.
+fn knot_author(root: &Path, persona: PersonaId) -> [u8; 32] {
+    let author = device_author(root, persona, None, b"knot").unwrap();
+    author.public_key().to_bytes()
+}
 
 /// Enrol the machine at `dir` from `first`: its custodian, and its device id.
 fn enrol(
@@ -81,6 +89,11 @@ fn revoking_one_machine_unlists_it_and_the_other_takes_a_refresh_once() {
     );
     let root = wallet(&second_dir);
     let nothing = Vec::<PathBuf>::new();
+    let persona_id = PersonaId::for_master(&master);
+    let (first_author, second_author) = (
+        knot_author(&wallet(&first_dir), persona_id),
+        knot_author(&root, persona_id),
+    );
 
     // With no rotation there is nothing newer; another machine's refresh
     // does not open here. Each writes nothing.
@@ -146,6 +159,10 @@ fn revoking_one_machine_unlists_it_and_the_other_takes_a_refresh_once() {
     assert_eq!(code(&take(&mut second, b, &ours)), "refresh-not-newer");
     assert_eq!(code(&take(&mut second, b, &early)), "refresh-not-newer");
     assert_eq!(changed(&root, &installed), nothing);
+
+    // The epoch rotated under both machines; their author keys did not.
+    assert_eq!(knot_author(&root, persona_id), second_author);
+    assert_eq!(knot_author(&wallet(&first_dir), persona_id), first_author);
 
     // Locked, neither end answers; and the first machine's next unlock
     // does not list the revoked machine again.

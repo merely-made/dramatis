@@ -39,7 +39,8 @@ follow-ups for D81 and D82 (`e913b4c3d`). Two more forks ruled (D84, D85).
 `20f43b54e`; Graphshell `15fbfd0f`), with Distillery's fifth stage taken up in Graphshell and a bind
 fixed in Distillery (`e6c4e4d`). Then Graphshell's listed half of P4d (`e9e145ea` to
 `4ad74de7`, with dramatis-resident's `4b9b907`), after two more forks ruled (D86, D87), which
-completes P4d in Graphshell. P4e built in Knot (D88 to D90). Not built: P5.
+completes P4d in Graphshell. P4e built in Knot (D88 to D90). P5 assessed and its three forks
+ruled (D91 to D93). Not built: P5.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -414,9 +415,11 @@ tests pass. In five parts (D51 to D55):
   writer and dials by carrier through the directory; a rotation leaves the writer where it is;
   logs under the old writer keys stay readable; the existing sync tests pass.
 
-**P5. The signing rule on the wire.** Done when: `Derive` and `release` refuse every purpose
-other than carrier and key agreement, with a test per refused purpose; no production caller in
-Dramatis, Graphshell, Distillery, Knot, Turnstone, Murm or Gemot obtains an author keypair.
+**P5. The signing rule on the wire.** Done when: `Derive` and `release` refuse every keypair,
+with a test for an author, a carrier and an agreement key (D92), and answer a declared secret
+salt with its bytes alone (D93); every carrier and agreement key comes from a device's keys;
+no production caller in Dramatis, Graphshell, Distillery, Knot, Turnstone, Murm or Gemot
+obtains an author keypair.
 
 ## 6. Decisions
 
@@ -2163,6 +2166,53 @@ releasing. Mark: **"I'll accept the recommendations in this phase"**.
 
 Links: area custody · applies persona document D54 · draws on persona document D37, persona document D84 · plans P4, P5 · summary Knot opens only with custody's device keys and documents, and a refusal leaves it pending with the reason.
 
+### persona document D91. Turnstone is cleared for P5 (2026-12-09)
+
+*Read:* about a dozen of the sites P5 reaches are Turnstone's (the finding "What P5 reaches"),
+and Turnstone was not cleared for this work. Mark: **"Clear it for P5 (Recommended)"**.
+- Turnstone's sites move with the rest under the same rulings, and P5's done-condition names
+  Turnstone as written.
+- Not taken: custody refusing while Turnstone's custody-backed sites fail; Turnstone waiting
+  while custody keeps answering its salts.
+
+Links: area custody · plans P5 · summary Turnstone's release sites move in P5 with every other repository's.
+
+### persona document D92. Every carrier is a device's carrier key (2026-12-09)
+
+*Read:* about 16 sites release a persona-wide key as a transport identity. Custody is handed a
+bare salt and cannot tell a carrier from an author, and a derived-key attestation names no
+purpose (`insigne/src/attestation.rs:26-31`). A persona-wide carrier also puts one address on
+every device of the persona, the clash custody D19 settled for device keys. Mark: **"Device
+keys only (Recommended)"**.
+- Every carrier and agreement key comes from a device's keys under a label (P2's
+  `DeviceCarrierKey` and `DeviceAgreementKey`), listed by role in the persona's documents, as
+  Knot, Distillery and Graphshell's personal graph already do. A verifier checks the role.
+- `Release` and `Derive` refuse every keypair, author, carrier and agreement alike, with a test
+  for each.
+- A consumer finds a persona's carriers through its documents. Persona-wide addresses peers
+  hold (attested pairing, relay pool records, Reticulum destinations) are replaced, not kept.
+- Not taken: Release and Derive naming carrier or agreement, derived under a label of that
+  purpose; a purpose declared per salt, with values unchanged.
+
+Links: area custody · refines custody D18 · applies custody D19 · plans P5 · summary Carrier and agreement keys come only from a device's keys, listed by role in the persona's documents; Release and Derive refuse every keypair.
+
+### persona document D93. A data key is a released secret, never a keypair (2026-12-09)
+
+*Read:* six sites turn a released seed into a data key (a graph's at-rest storage key, the
+inference journal key, the Gemini client key, a place's sealed store, Knot's share reader key).
+These are neither of the kinds custody D18 lets custody release, and any new source leaves
+existing stores unreadable unless they are re-keyed. Mark: **"A secret release
+(Recommended)"**.
+- Custody releases 32 secret bytes for a salt the application declares as a secret, never a
+  keypair. It never attests or signs with a secret salt, and a salt is never both a secret and a
+  signing salt.
+- The bytes equal the seed today's release gives for that salt, so existing stores still open.
+- This adds a third kind custody releases, beside carrier keys and key-agreement secrets.
+- Not taken: Djinn's epoch secrets, which change the values and rotate with the epoch; sealing
+  inside custody through the payload operation.
+
+Links: area custody · contradicts custody D18 · plans P5 · summary A data key is released as 32 secret bytes for a salt declared as a secret, never as a keypair, and keeps today's value.
+
 ### Choices of mine, to be judged
 
 Not rulings. Each is what the P2 lane was briefed to build.
@@ -3102,8 +3152,8 @@ Not rulings. Each is what the P2 lane was briefed to build.
   checked whole and each crate alone. *Not run:* a real djinn; a device upgraded with real
   earlier logs; any second machine; Linux or Mac.
 - 2026-12-09. P5 assessed against Dramatis `32daf38`, Graphshell, Distillery, Turnstone,
-  Murm, Gemot, Mere and Eidetic as of that day (the finding "What P5 reaches"). Its forks were
-  put to Mark.
+  Murm, Gemot, Mere and Eidetic as of that day (the finding "What P5 reaches"); its three forks
+  ruled as cards (D91 to D93).
 
 ## Sources
 

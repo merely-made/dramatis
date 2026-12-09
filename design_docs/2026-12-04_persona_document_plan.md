@@ -32,8 +32,9 @@ and the rule on sync, as a gate in Murm's sync lane and the gated mesh in Distil
 fifth, the run journal by device author with the store's watchers and the redial ceiling
 (Distillery `f1a610b`), which completes P4c. Two of P4d's forks are ruled (D72, D73), then
 three more (D74 to D76). Built: P4d's shared pieces in stickleback (Eidetic `600c58a`) and
-Mere's half (`4b1552734`). Graphshell's half assessed and four forks ruled (D77 to D80). Not
-built: Graphshell's half of P4d, P4e, P5.
+Mere's half (`4b1552734`). Graphshell's half assessed and forks ruled (D77 to D83; D83
+replaces D77's seat). Built: the listed seat in stickleback (Eidetic `9aa9c7d`). Not built:
+Mere's follow-ups for D81 and D82, Graphshell's half of P4d, P4e, P5.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -394,10 +395,11 @@ tests pass. In five parts (D51 to D55):
   documents and Mere's personal sync folds its directory from them (D73); a dropped device's
   operations stay up to the drop (D74); the writer handle and the presenting check are
   stickleback's (D75); a graph's inference journal is signed by the graph's author key (D76);
-  a listed device's seat in a graph's key group is its agreement key under the graph's label
-  (D77); admitting a persona seats each device it lists (D78); the key group's state is sealed
-  under a key made from that agreement secret (D79); two listed devices first meet by pairing
-  again (D80).
+  a listed device's pre-key is signed by the graph's author key, its seat made as today (D77,
+  D83); admitting a persona seats each device it lists (D78); the key group's state is sealed
+  under a key made from the agreement secret for the graph's label (D79); two listed devices
+  first meet by pairing again (D80); the keyless read of key agreement leaves out what D74
+  leaves out (D81); a stored operation that fails its check is left out and named (D82).
   Built in two halves, Mere's first (stickleback in Eidetic `600c58a`, pandect in Mere
   `4b1552734`); Graphshell's half is not built.
 - P4e, Knot (D54). Done when: a device's writer is its author key, signing in custody, and its
@@ -1932,7 +1934,7 @@ label and custody releases its secret (D39), and p2panda-encryption takes those 
 (Recommended)"**.
 - The seat is the device's agreement key under the graph's label (D72), which its device
   document lists. The pre-key carries no attestation; the graph's directory answers its
-  persona.
+  persona. *Replaced by D83:* the premise that the engine takes those bytes was wrong.
 - Stickleback gains this second pre-key form. This clears Eidetic for that change and no
   other.
 - Not taken: a random seat whose pre-key the graph's author key signs in custody; encrypted
@@ -1985,6 +1987,58 @@ so it refuses a listed writer's log. Mark: **"Pair again (Recommended)"**.
   the documents presented in the old log too.
 
 Links: area custody · refines persona document D58 · draws on persona document D73 · plans P4 · summary Listed devices do not carry old pairings across; a new pairing or ticket hands over the carrier key and documents, and the directory answers from then on.
+
+### persona document D81. The keyless read of key agreement leaves out what D74 leaves out (2026-12-08)
+
+*Read:* Mere's pass that reads a graph's key agreement before a device holds any key
+(`pandect/src/personal_sync.rs:1358`) does not apply D74, so a pre-key a dropped device
+published after its drop is still returned. Under D78 a dropped device loses its seat. Mark:
+**"Yes, the same rule (Recommended)"**.
+- The pass leaves out the operations D74 leaves out, so a dropped device's later pre-keys and
+  dispatches never reach the key group. One rule, in Mere, for every app.
+- Not taken: every step returned, each host checking seats against the directory.
+
+Links: area custody · applies persona document D74 · draws on persona document D78 · plans P4 · summary Mere's keyless key-agreement read leaves out a dropped device's later operations, as the projection does.
+
+### persona document D82. A stored operation that fails its check is left out and named (2026-12-08)
+
+*Read:* a device with no key stores a sealed operation unchecked, since refusing it would lose
+it for good. Once the key arrives the projection checks every stored operation and fails whole
+on the first refusal (`pandect/src/personal_sync.rs:1468`), so one roster writer that seals a
+presentation or a key-agreement step stops every keyed device projecting that graph. Mark:
+**"Leave it out and name it (Recommended)"**.
+- The operation folds nothing and is listed in `left_out` with its refusal code, as a dropped
+  writer's operations are (D74). The projection goes on.
+- Applies to sealed presentations and sealed key agreement alike.
+- Not taken: the projection fails, as it does today for sealed key agreement.
+
+Links: area custody · refines persona document D74 · plans P4 · summary A stored operation the projection's check refuses folds nothing and is named in left_out; the projection goes on.
+
+### persona document D83. A listed device's group pre-key is signed by its writer (2026-12-08)
+
+*Read:* building D77, the group engine's constructor for a 32-byte X25519 secret turned out to
+be private (`p2mere-encryption` 0.13.0, `crypto/x25519.rs:28-36`, public only under its test
+feature). Keeping the agreement key as the seat would need either a format workaround, which the
+security rule bars (a first build did it through the engine's decoding of a secret), or a change
+to our crypto fork beyond version ports. Asked which is more understandable,
+standards-compliant and less effort, and whether either clashes with the stack, Mark: **"Random
+seat, writer signs (Recommended)"**.
+- The engine makes the seat as it does today. The pre-key names the persona and the writer
+  key, and the graph's author key (D76) signs it through stickleback's `Writer` (D75), so in
+  custody. The graph's directory says whether the persona lists that author under the graph's
+  label.
+- Public APIs only, and the attested pre-key's shape: a key the persona stands behind signs the
+  seat.
+- D79 stands: custody releases the agreement secret for the graph's label without listing it,
+  so a graph keeps D72's two entries, and the secret only seals the group's state.
+- Not taken: a public constructor in p2mere, released as 0.13.1; keeping the workaround.
+- *Mine, to be judged (as built, Eidetic `9aa9c7d`):* pre-key version 2 with `persona` and
+  `author`, both omitted from version 1, whose bytes are pinned; the writer signs a domain
+  string, the version, group, seat, persona, author and the engine's pre-key;
+  `register_listed_prekey` takes the persona the caller's directory gave; `recipients_for_root`
+  answers every seat of a persona.
+
+Links: area custody · replaces persona document D77 (the seat) · draws on persona document D75, persona document D76, persona document D79 · plans P4 · summary A listed device's group seat is made as before and its pre-key is signed by the graph's author key, in custody, resolved through the graph's directory.
 
 ### Choices of mine, to be judged
 
@@ -2505,6 +2559,18 @@ Not rulings. Each is what the P2 lane was briefed to build.
   `probe/remote-fixture` was edited and not built. The same day the next stage's four forks
   were ruled as cards (D56 to D59). T-PC's Dramatis checkout was brought current (235
   commits; its two dirty files were already upstream in `05183e8`).
+- 2026-12-08. D77's first build replaced (D83) and the listed seat built in stickleback
+  (Eidetic `9aa9c7d`), on this laptop, Windows alone. D81, D82 and D83 ruled as cards; asked
+  whether coming forks were weighty or clear, Mark chose that cards go on wire formats,
+  security and what a user sees, and near-clear forks are built and recorded as mine to be
+  judged. Tests: an attested pre-key keeps its bytes; a listed pre-key names its writer and
+  persona and survives a restart; a writer that cannot sign, or signs wrongly, or names no
+  persona makes no seat; changing the persona, group, author, signature or seat is refused;
+  the two forms do not mix; a listed pre-key registers only under the persona given; two
+  listed devices of one persona and an attested device create, update and read one group.
+  Gates: stickleback lib 116, with `directory` 119. One run of `object_stream`'s
+  `one_deadline_covers_progressive_reads_eof_and_write_shutdown` failed at its timing assertion
+  and passed twice alone.
 - 2026-12-08. P4d, Graphshell's half, assessed against Graphshell `709adf50`, Distillery
   `f1a610b`, Mere `4b1552734`, Eidetic `600c58a`. Four forks put as cards and ruled (D77 to
   D80). *Read:* personal sync takes everything from one `IdentityProvider`: the transport

@@ -107,6 +107,14 @@ fn documents(held: publish::Documents) -> PersonaDocuments {
 }
 
 impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
+    fn device_label(&self) -> Option<String> {
+        PersonaeHost::device_label(self)
+    }
+
+    fn name_device(&self, label: Option<String>) {
+        PersonaeHost::name_device(self, label);
+    }
+
     fn wallet_dir(&self) -> Option<std::path::PathBuf> {
         self.data_root().map(Path::to_path_buf)
     }

@@ -35,6 +35,7 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
             vault_dir: None,
             old_wallets: Vec::new(),
             carry: Mutex::new(None),
+            device_label: Mutex::new(None),
         }
     }
 
@@ -49,6 +50,17 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
     /// old wallets not brought, or a fresh record.
     pub fn carry_status(&self) -> Option<crate::custody::wallet::CarryStatus> {
         self.carry.lock().ok()?.clone()
+    }
+
+    /// The name the resident's settings give this machine (D97).
+    pub fn device_label(&self) -> Option<String> {
+        self.device_label.lock().ok()?.clone()
+    }
+
+    /// Set [`Self::device_label`]; an empty name is none.
+    pub fn name_device(&self, label: Option<String>) {
+        let label = label.filter(|label| !label.trim().is_empty());
+        *self.device_label.lock().unwrap_or_else(|e| e.into_inner()) = label;
     }
 
     /// Name where the vault lives, so a profile switch also remembers the

@@ -128,6 +128,8 @@ pub struct PersonaeHost<S: IdentityStorage> {
     old_wallets: Vec<PathBuf>,
     /// What the last look for a carry found, for status.
     carry: Mutex<Option<crate::custody::wallet::CarryStatus>>,
+    /// The resident's name for this machine (persona document D97).
+    device_label: Mutex<Option<String>>,
 }
 
 /// What stays visible while locked (ruling 11): the profile view, kept when

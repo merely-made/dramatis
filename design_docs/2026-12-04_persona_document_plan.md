@@ -2255,6 +2255,62 @@ Mark: **"Bound as today, unlisted (Recommended)"**.
 
 Links: area custody · refines persona document D92 · plans P5 · summary A carrier bound by a certificate or ticket is a device carrier key under its own label and is not listed in the documents.
 
+### persona document D97. Each app names its machine in a setting, as Knot does (2026-12-09)
+
+*Read:* on a persona's first machine nothing makes a device identity: custody mints one only for
+a call that names a device label (`djinn-custodian/src/wallet.rs:97-107`), and only pairing's
+answer, on the second machine, and Knot's sync setting (`knot-editor/src/settings.rs:68`) name
+one. Graphshell, Turnstone and the resident pass none, so their device keys answer
+`no-device-identity` there. Mark: **"Each app's setting, as Knot"**.
+- Graphshell and Turnstone each gain a device-label setting, as Knot has, passed with every
+  device-key and document call.
+- Until it is set, what needs a device key stays off and says why.
+- The first name custody receives is the machine's; a later one changes nothing.
+- Not taken: custody's own setting defaulting to the host name (recommended); a fixed neutral
+  name.
+
+Links: area custody · refines persona document D3 · plans P5 · summary Graphshell and Turnstone name this machine in a setting, as Knot does; device keys wait for it.
+
+### persona document D98. A discovery packet's author is found among listed devices (2026-12-09)
+
+*Read:* compute discovery packets carry the mesh author's attestation and a signature by the
+released mesh-author keypair (`mere-resident/src/resident_inference/mesh_discovery.rs:31-92`),
+the last author keypair the resident and Distillery obtain. Mark: **"Resolve from listed
+devices (Recommended)"**.
+- The packet carries no attestation. The receiver finds the dialling carrier's device among
+  the personal graph's listed devices and checks the signature under that device's `mesh`
+  author key (D69), signed in custody.
+- Packet version 2; a version 1 packet is refused.
+- Not taken: the documents in each packet; attested discovery kept.
+
+Links: area custody · refines persona document D58, D69 · plans P5 · summary A compute discovery packet is signed by the device's mesh author in custody and checked against the listed devices.
+
+### persona document D99. A Reticulum contact carries its documents (2026-12-09)
+
+*Read:* a place graph's Reticulum contact is a carrier and an attested Noise key
+(Turnstone `place/worker/reticulum_graph.rs:113-131`); admission reads the root that attested
+the Noise key. Only tests make a contact. Mark: **"Contact carries documents (Recommended)"**.
+- The contact carries the persona's and the device's documents; the device lists its
+  key-agreement key under `reticulum`, which is the Noise static key.
+- The carrier stays a per-place device carrier, unlisted (D96).
+- Version 2; version 1 is refused, as D94.
+- Not taken: the agreement key named in a delegation leaf; the attested contact kept.
+
+Links: area custody · refines persona document D94, D96 · plans P5 · summary A Reticulum contact carries documents listing the device's agreement key, as an invitation's contact does.
+
+### persona document D100. Knot's share reader key is a device carrier (2026-12-09)
+
+*Read:* D93 listed Knot's share reader key as a data key, but it is the reader's transport
+identity: the iroh peer, the Noise static key and a private ticket's recipient (Turnstone
+`share_reader_service.rs:150-170`, Knot `publish_client.rs:102-150`). Mark: **"Device
+carrier, reissue (Recommended)"**.
+- The reader key is a device carrier under `knot-reader`, unlisted (D96).
+- It changes once; tickets issued before stop opening and are issued again.
+- Each device shows its own reader key.
+- Not taken: a released secret keeping today's key; the reader listed in the documents.
+
+Links: area custody · refines persona document D93, D96 · plans P5 · summary Knot's share reader key is a device carrier; earlier tickets are issued again.
+
 ### Choices of mine, to be judged
 
 Not rulings. Each is what the P2 lane was briefed to build.

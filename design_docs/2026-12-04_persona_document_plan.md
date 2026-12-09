@@ -32,7 +32,8 @@ and the rule on sync, as a gate in Murm's sync lane and the gated mesh in Distil
 fifth, the run journal by device author with the store's watchers and the redial ceiling
 (Distillery `f1a610b`), which completes P4c. Two of P4d's forks are ruled (D72, D73), then
 three more (D74 to D76). Built: P4d's shared pieces in stickleback (Eidetic `600c58a`) and
-Mere's half (`4b1552734`). Not built: Graphshell's half of P4d, P4e, P5.
+Mere's half (`4b1552734`). Graphshell's half assessed and four forks ruled (D77 to D80). Not
+built: Graphshell's half of P4d, P4e, P5.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -392,7 +393,11 @@ tests pass. In five parts (D51 to D55):
   carrier key sit under a label made from a hash of its id (D72); each device's log carries its
   documents and Mere's personal sync folds its directory from them (D73); a dropped device's
   operations stay up to the drop (D74); the writer handle and the presenting check are
-  stickleback's (D75); a graph's inference journal is signed by the graph's author key (D76).
+  stickleback's (D75); a graph's inference journal is signed by the graph's author key (D76);
+  a listed device's seat in a graph's key group is its agreement key under the graph's label
+  (D77); admitting a persona seats each device it lists (D78); the key group's state is sealed
+  under a key made from that agreement secret (D79); two listed devices first meet by pairing
+  again (D80).
   Built in two halves, Mere's first (stickleback in Eidetic `600c58a`, pandect in Mere
   `4b1552734`); Graphshell's half is not built.
 - P4e, Knot (D54). Done when: a device's writer is its author key, signing in custody, and its
@@ -1916,6 +1921,71 @@ D69 gave the journal outside a graph the mesh author key. Mark: **"The graph's a
 
 Links: area custody · applies persona document D72 · draws on persona document D69, persona document D73 · plans P4 · summary A device signs a graph's inference journal with the same author key it signs the graph's log with.
 
+### persona document D77. A listed device's seat in a graph's key group is its agreement key (2026-12-08)
+
+*Read:* an encrypted graph's key group authenticates each device's pre-key through the master:
+a key derived from it and an attestation (`stickleback/src/group_session.rs:283-300`). A listed
+device with no master can make neither. The group's identity key is X25519 and random per
+device (`group_session/operations.rs:17`); a device document lists an X25519 agreement key per
+label and custody releases its secret (D39), and p2panda-encryption takes those 32 bytes as
+`x25519-dalek` does (`crypto/x25519.rs:34-48`). Mark: **"The label's agreement key
+(Recommended)"**.
+- The seat is the device's agreement key under the graph's label (D72), which its device
+  document lists. The pre-key carries no attestation; the graph's directory answers its
+  persona.
+- Stickleback gains this second pre-key form. This clears Eidetic for that change and no
+  other.
+- Not taken: a random seat whose pre-key the graph's author key signs in custody; encrypted
+  graphs left on the master path, refusing a listed device.
+
+Links: area custody · applies persona document D39 · draws on persona document D72, persona document D73 · plans P4 · summary A listed device sits in a graph's key group as its agreement key under the graph's label, resolved to its persona by the graph's directory.
+
+### persona document D78. Admitting a persona as a reader seats each device it lists (2026-12-08)
+
+*Read:* readers of an encrypted graph are admitted by persona root, and the host finds one seat
+per root, the newest pre-key that root published (`mere-resident/src/sync/graph_keys.rs:323`).
+Two listed devices of one persona have one root and two seats, so the second shadows the
+first. Mark: **"Every listed device (Recommended)"**.
+- Admitting a persona seats each device its documents list under the graph's label, as each
+  pre-key arrives.
+- A device a newer persona document drops loses its seat and the key turns (D50, D74).
+- The owner admits personas, never devices.
+- Not taken: each device admitted by name, the admit record naming a device beside the root.
+
+Links: area custody · refines persona document D77 · draws on persona document D50, persona document D74 · plans P4 · summary A reader persona's every listed device under the graph's label is seated, and a dropped device loses its seat with a turn of the key.
+
+### persona document D79. A listed device seals its key-group state under its agreement secret (2026-12-08)
+
+*Read:* the key group's state on disk, long-term private keys and ratchet state, is sealed
+under a key made from a master-derived keypair (`mere-resident/src/sync/graph_keys.rs:406-417`):
+the same on every device of the persona, and not to be had without a master. Graphshell seals
+retained page text through custody's payload operation (`retained_custody.rs`). Mark: **"From
+the agreement secret (Recommended)"**.
+- The key is blake3 `derive_key` over the released agreement secret for the graph's label,
+  under the storage context in use today. Bound to this device and this graph; no new custody
+  operation.
+- The key is in the process, as the state it protects is while running.
+- Not taken: each save and load through the custodian, which would stop the group saving a
+  step while the vault is locked.
+
+Links: area custody · applies persona document D39 · draws on persona document D77 · plans P4 · summary The key group's state on disk is sealed under a key derived from the device's agreement secret for the graph's label.
+
+### persona document D80. Two listed devices first meet by pairing again (2026-12-08)
+
+*Read:* a paired device is recorded by node id, the per-graph key derived from its master
+(`mere-resident/src/settings.rs:714-722`). A listed device binds its carrier key, another node
+id. Attested peers stay admitted and dialled until P5 (D58), but two upgraded devices each hold
+only the other's old id, and a build from before Mere `4b1552734` cannot decode a presentation,
+so it refuses a listed writer's log. Mark: **"Pair again (Recommended)"**.
+- First contact between two listed devices is a new pairing or a ticket, which hands over the
+  carrier key and both documents. After that the directory answers: documents in the log, at
+  the door, and those custody holds.
+- Old node ids are still dialled for attested peers until P5.
+- Not taken: the old key bound beside the carrier key while a machine still has a master, with
+  the documents presented in the old log too.
+
+Links: area custody · refines persona document D58 · draws on persona document D73 · plans P4 · summary Listed devices do not carry old pairings across; a new pairing or ticket hands over the carrier key and documents, and the directory answers from then on.
+
 ### Choices of mine, to be judged
 
 Not rulings. Each is what the P2 lane was briefed to build.
@@ -2435,6 +2505,18 @@ Not rulings. Each is what the P2 lane was briefed to build.
   `probe/remote-fixture` was edited and not built. The same day the next stage's four forks
   were ruled as cards (D56 to D59). T-PC's Dramatis checkout was brought current (235
   commits; its two dirty files were already upstream in `05183e8`).
+- 2026-12-08. P4d, Graphshell's half, assessed against Graphshell `709adf50`, Distillery
+  `f1a610b`, Mere `4b1552734`, Eidetic `600c58a`. Four forks put as cards and ruled (D77 to
+  D80). *Read:* personal sync takes everything from one `IdentityProvider`: the transport
+  key and the writer (`personal_sync_host.rs:211, 224`), the key group's pre-key and its
+  storage key (`graph_keys.rs:96, 115`), the reader root (`:381`), the pairing offer
+  (`pairing.rs:159-187`) and the graph's journal (`resident_inference/personal.rs:170-175`).
+  The resident's Distillery mesh author is master-derived keys released by the custodian
+  (`resident.rs:63-87`). *Run:* the host lock moved to the new heads and
+  `cargo check -p mere-resident --all-targets` stops at two errors in the library,
+  `resident_distillery.rs:585` (the bind's new argument) and `:1100` (`redial_ceiling`);
+  what lies behind them is not yet seen. Turnstone constructs `PersonalGraphEvent` in two
+  files and was not compiled.
 - 2026-12-08. P4d, Mere's half, built in Eidetic (`600c58a`) and Mere (`4b1552734`), on this
   laptop, Windows alone. D72 to D76 ruled as cards first. *Eidetic:* `stickleback::Writer`
   and `stickleback::presents`, moved from Distillery's mesh. Gates: stickleback 109 and,

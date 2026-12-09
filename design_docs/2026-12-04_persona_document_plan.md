@@ -29,7 +29,8 @@ listed device's keys from custody with the headless host. Eight more forks of P4
 (D56 to D63), then four of its fourth stage (D64 to D67) and four more on the way to its
 fifth (D68 to D71). Built: the fourth stage, the door
 and the rule on sync, as a gate in Murm's sync lane and the gated mesh in Distillery. Not
-built: the rest of P4c (the inference run journal and its space's gate), P4d, P4e, P5.
+built: the rest of P4c (the inference run journal and its space's gate), P4d, P4e, P5. Two of
+P4d's forks are ruled (D72, D73); which key signs a graph's inference journal is still open.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -385,7 +386,10 @@ tests pass. In five parts (D51 to D55):
 - P4d, Graphshell with Mere. Done when: personal sync binds this machine's carrier key and
   writes under its author key, per graph; `paired_nodes` and the device segment are answered by
   the directory; two devices of one persona run at once and exchange operations; operations
-  that carry an attestation stay readable; the existing sync tests pass.
+  that carry an attestation stay readable; the existing sync tests pass; a graph's author and
+  carrier key sit under a label made from a hash of its id (D72); each device's log carries its
+  documents and Mere's personal sync folds its directory from them (D73). Built in two halves,
+  Mere's first.
 - P4e, Knot (D54). Done when: a device's writer is its author key, signing in custody, and its
   carrier is its carrier key; the writer seed is no longer released; `knot_sync_host` admits by
   writer and dials by carrier through the directory; a rotation leaves the writer where it is;
@@ -1765,6 +1769,40 @@ off (Recommended)"**.
     is unchanged. A ceiling under 5 seconds holds the wait at 5.
 
 Links: area custody · refines persona document D64 · plans P4 · summary A dialler refused at a gated door doubles its wait up to a settable ceiling and resets once admitted.
+
+### persona document D72. A personal graph's keys sit under a label made from its id, hidden (2026-12-08)
+
+*Read:* each personal graph has its own key today, derived from the master under the graph's
+salt, that is both its writer and its transport address
+(`mere-resident/src/sync/personal_sync_host.rs:210-219`), and each graph's host binds its own
+endpoint (`:287`). Custody's device keys are per label (D6), and a device document lists each
+label's keys in clear. Armillary grants labels by exact name or by prefix
+(`ostiary/src/declaration.rs`, `NamePattern`). Mark: **"Per graph, id hidden (Recommended)"**.
+- One label per graph, made from a hash of the graph id under its own context. A peer syncing
+  the graph knows the id and finds the entry; anyone else shown the device document can count
+  this device's graphs and cannot name them.
+- Two entries per graph in the device document, an author key and a carrier key. The grant
+  names the label prefix.
+- Not taken: the graph id in clear in the label; one label for all graphs, with the graphs'
+  hosts sharing one endpoint.
+
+Links: area custody · applies persona document D6 · draws on persona document D4 · plans P4 · summary A personal graph's author and carrier key sit under a device label made from a hash of the graph id.
+
+### persona document D73. A personal graph carries its writers' documents in its own log (2026-12-08)
+
+*Read:* a listed writer's operation names its persona (D53) and is checked against that
+persona's documents. Mere's personal sync admits a writer before it can decrypt
+(`pandect/src/personal_sync.rs:549-645`) and notes that LogSync does not offer an operation
+twice, so a refusal loses it. Distillery's board carries a device's documents as a presenting
+operation. Mark: **"In the graph's own log (Recommended)"**.
+- Each device's log opens with a record carrying its two signed documents in clear, written
+  again when they change. Pandect folds its directory from the log.
+- History relayed by a third device, and a device never met, both verify.
+- A format addition to Mere's personal graph.
+- Not taken: a lookup the host answers from documents presented at the sync door and from
+  custody, with an unmet device's operations stored unattributed.
+
+Links: area custody · applies persona document D53 · draws on persona document D66 · plans P4 · summary A personal graph's log carries each writer's signed documents, and Mere's personal sync folds its directory from them.
 
 ### Choices of mine, to be judged
 

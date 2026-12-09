@@ -2526,6 +2526,45 @@ Not rulings. Each is what the P2 lane was briefed to build.
   personas' grants seen together link them. D13 and D17
   avoid this in the documents; the grants are unchanged.
 
+- 2026-12-09. **What P5 reaches.** By a search of production code (tests, examples and
+  fixtures left out) in Graphshell, Distillery, Turnstone, Murm, Gemot, Mere and Eidetic, a
+  sample checked by hand in Graphshell, Murm and Gemot: every key these derive goes through
+  `IdentityProvider`, and
+  `CustodyIdentity::derive_keypair` answers with a release (`custody_identity.rs:385`), as does
+  the resident's `RetainedKeys::capture`. Sites generic over the provider release from custody
+  only when their caller hands them custody; Turnstone hands its custody identity to Gemot,
+  Mere and Eidetic. Nothing outside Dramatis sends `Operation::Derive` or `CustodyCall::Release`
+  itself. About 45 sites, by what the key does:
+  - *Signs (an author):* about 25. Gemot 8 (`mere.commons.writer.v1/`,
+    `mere.commons.chat.writer.v1/`, `mere.gemot.membership.v1/`, `mere.gemot.objects.v1/`,
+    `mere.gemot.standing.writer.v1/`,
+    `gemot/catalogue-advertisement/v1/`, the relay's `record_salt`, a pool's device
+    attestation); Graphshell 6 (the invitation hello, the WebRTC door's invites and challenges,
+    personal inference's writer, `mesh-author` twice); Turnstone 5 (a place's founding key three
+    times, its delegation key, the projection endpoint); Murm 2 (a conversation's and a cabal's
+    key, with the shared secret as salt); Eidetic 2 (`stickleback/group-key-writer/v1/`, the
+    group pre-key identity); Mere 1 (pandect's personal graph writer); Distillery 1
+    (`mesh-author` on its derived path).
+  - *Carries (a transport identity):* about 16. Graphshell 8 (coop, `mere-cli` twice, remote
+    search, the resident projection, the personal graph's attested pairing and host, carriage);
+    Turnstone 4 (a place's transport twice, Reticulum destinations, the share reader's endpoint);
+    Gemot 2 (a relay device's service key, the outbound key); Distillery 1 (`mesh-author`, the
+    same key as its author).
+  - *Becomes a data key:* 6. Graphshell 3 (a graph's at-rest storage key, the inference
+    journal key twice); Turnstone 3 (the Gemini client certificate's key, a place's sealed
+    store, Knot's share reader key). One more, Turnstone's protected catalogue id, uses only the
+    public half.
+  - *Agrees a key:* Turnstone's Noise static key (`turnstone.commons.noise.v1/`).
+  - What this unsettles: D18's rule names two releasable kinds, and the data keys are neither.
+    A derived-key attestation names no purpose (`insigne/src/attestation.rs:26-31`), so a
+    verifier cannot tell a released carrier from an author; only a device document binds a role.
+    The persona-wide carriers put one address on every device of a persona, as D19 found, and
+    peers keep some of them (attested pairing, relay pool records, Reticulum destinations).
+    Turnstone holds about a dozen of the sites and is not cleared.
+  - Turnstone's declaration does not name four salts its code derives under
+    (`turnstone/projection-endpoint/`, `turnstone.commons.reticulum.v1/`,
+    `turnstone.commons.noise.v1/`, `mere.gemot.standing.writer.v1/`). Not changed.
+
 ## Progress
 
 - 2026-12-04. Plan written from custody D17 to D19.
@@ -3062,6 +3101,9 @@ Not rulings. Each is what the P2 lane was briefed to build.
   commit too; `knot_residue` clean; djinn-custodian `refresh_tests` 1; the Knot workspace
   checked whole and each crate alone. *Not run:* a real djinn; a device upgraded with real
   earlier logs; any second machine; Linux or Mac.
+- 2026-12-09. P5 assessed against Dramatis `32daf38`, Graphshell, Distillery, Turnstone,
+  Murm, Gemot, Mere and Eidetic as of that day (the finding "What P5 reaches"). Its forks were
+  put to Mark.
 
 ## Sources
 

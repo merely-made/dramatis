@@ -438,6 +438,16 @@ pub struct Released {
     pub keys: Vec<(Vec<u8>, Ed25519Keypair, DerivedKeyAttestation)>,
 }
 
+/// Names the salts; never prints a key.
+impl std::fmt::Debug for Released {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let salts: Vec<_> = self.keys.iter().map(|(salt, _, _)| salt).collect();
+        f.debug_struct("Released")
+            .field("salts", &salts)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Released {
     /// As a retained set, which signs and never hands its keys on (persona
     /// document D95).

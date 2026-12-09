@@ -28,9 +28,11 @@ the first three stages of P4c in Distillery: the mesh crate, dialling by carrier
 listed device's keys from custody with the headless host. Eight more forks of P4c are ruled
 (D56 to D63), then four of its fourth stage (D64 to D67) and four more on the way to its
 fifth (D68 to D71). Built: the fourth stage, the door
-and the rule on sync, as a gate in Murm's sync lane and the gated mesh in Distillery. Not
-built: the rest of P4c (the inference run journal and its space's gate), P4d, P4e, P5. Two of
-P4d's forks are ruled (D72, D73), then three more (D74 to D76).
+and the rule on sync, as a gate in Murm's sync lane and the gated mesh in Distillery; the
+fifth, the run journal by device author with the store's watchers and the redial ceiling
+(Distillery `f1a610b`), which completes P4c. Two of P4d's forks are ruled (D72, D73), then
+three more (D74 to D76). Built: P4d's shared pieces in stickleback (Eidetic `600c58a`) and
+Mere's half (`4b1552734`). Not built: Graphshell's half of P4d, P4e, P5.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -381,8 +383,8 @@ tests pass. In five parts (D51 to D55):
   (D62). Built in stages: the mesh crate (`3afe2ed`); dialling and admitting at carrier keys
   (`547b76e`); a listed device's keys from custody, with the headless host (`415dbe5`); the door
   and the rule on sync (Murm `6520c4c`, Distillery `d9a1076`); the inference run
-  journal, which every device of a persona signs today with the one persona-wide key
-  (`inference/durable.rs:135, 294`).
+  journal, signed by each device's mesh author key and admitted through the board's
+  directory, with the store's watchers and the redial ceiling (`f1a610b`).
 - P4d, Graphshell with Mere. Done when: personal sync binds this machine's carrier key and
   writes under its author key, per graph; `paired_nodes` and the device segment are answered by
   the directory; two devices of one persona run at once and exchange operations; operations
@@ -391,7 +393,8 @@ tests pass. In five parts (D51 to D55):
   documents and Mere's personal sync folds its directory from them (D73); a dropped device's
   operations stay up to the drop (D74); the writer handle and the presenting check are
   stickleback's (D75); a graph's inference journal is signed by the graph's author key (D76).
-  Built in two halves, Mere's first.
+  Built in two halves, Mere's first (stickleback in Eidetic `600c58a`, pandect in Mere
+  `4b1552734`); Graphshell's half is not built.
 - P4e, Knot (D54). Done when: a device's writer is its author key, signing in custody, and its
   carrier is its carrier key; the writer seed is no longer released; `knot_sync_host` admits by
   writer and dials by carrier through the directory; a rotation leaves the writer where it is;
@@ -1700,7 +1703,7 @@ handle. Mark: **"Closed when the document arrives (Recommended)"**.
     device authors, before it is published. A newer one judges the sessions again inside
     that call.
   - *Not covered:* a presenting operation that arrives by record ingress or a drop import
-    reaches the gate only at the next restart. Ruled in D70; not yet built.
+    reaches the gate only at the next restart. Ruled in D70 and built (`f1a610b`).
   - A host that never saw the newer persona document admits a dropped device on its old
     documents. Nothing at the door can know otherwise.
 
@@ -1722,6 +1725,17 @@ operations only from that device. A board fold costs about 64 ms in a debug buil
 - The mesh crate keeps a current directory in hand for the lookup.
 - Not taken: the journal's gate keeping its own directory, fed at its door.
 
+- *Mine, to be judged (as built, Distillery `f1a610b`):*
+  - The directory in hand is `mesh::Writers`, owned by `SyncedMesh` for both kinds of join.
+    It is folded again, inside the store's accept, when an accepted operation can change
+    it: an attestation, a presentation, an author naming a persona it had not named, a
+    retention checkpoint or a prune.
+  - An author nobody resolves is refused as `writer-unlisted`; the journal reopens its sync
+    when the directory changes, so the operation is offered again. An author another
+    persona lists, or a header naming another persona, is `wrong-persona` and is not
+    retried.
+  - The journal inside a graph's key group takes no directory; its group admits as before.
+
 Links: area custody · draws on persona document D4, persona document D53, persona document D58 · plans P4 · summary A run journal admits a writer the mesh board's directory resolves to its persona, listed or attested.
 
 ### persona document D69. The run journal is signed by the mesh author key (2026-12-08)
@@ -1733,6 +1747,16 @@ key (Recommended)"**.
 - One author key per device signs the mesh and its journal. No second label, grant or
   document entry.
 - Not taken: the journal's own key under a label `inference`.
+
+- *Mine, to be judged (as built, Distillery `f1a610b`):*
+  - The journal takes the `MeshAuthor` itself and its header names the author's persona
+    when it has one (`RunExt.persona`, omitted when absent; a header naming none keeps its
+    bytes, pinned by hash).
+  - Evidence blobs are saved before signing, so a refused signature leaves those
+    content-addressed blobs and no log operation.
+  - The journal's lane joins behind the mesh's own gate, always, and judges its sessions
+    when the mesh does (`SyncedMesh::follow`). A newer document arriving at the journal's
+    door does not judge the mesh's lane.
 
 Links: area custody · applies persona document D4 · draws on persona document D6, persona document D52 · plans P4 · summary A device signs its run journal with the same author key it signs the mesh with.
 
@@ -1746,6 +1770,12 @@ store tells the gate (Recommended)"**.
   gated mesh feeds its gate and judges its sessions again at once.
 - Not taken: feeding the gate from the board on each maintenance pass; leaving it to the
   restart.
+
+- *Mine, to be judged (as built, Distillery `f1a610b`):*
+  - The store keeps watchers by mesh id (`mesh::watch`), shared by its clones, told after
+    each insert and outside the store's locks; what a watcher hands back is awaited before
+    the accept returns. `join_gated` registers one and `leave` drops it.
+  - The drain and `author_event` no longer feed the gate themselves.
 
 Links: area custody · refines persona document D67 · plans P4 · summary Every presenting operation a mesh store accepts reaches the mesh's gate at once, by any path.
 
@@ -1769,6 +1799,9 @@ off (Recommended)"**.
     seconds on, not 5.
   - A dial that fails before the door keeps whatever wait the dialler had. An ungated lane
     is unchanged. A ceiling under 5 seconds holds the wait at 5.
+  - In Distillery (`f1a610b`) the ceiling is `ResidentSettings.redial_ceiling`, and the
+    headless host's `[discovery] redial_ceiling_secs`. It governs this host's own wait
+    after another host's door refuses it. Zero is taken as given.
 
 Links: area custody · refines persona document D64 · plans P4 · summary A dialler refused at a gated door doubles its wait up to a settable ceiling and resets once admitted.
 
@@ -1788,6 +1821,11 @@ label's keys in clear. Armillary grants labels by exact name or by prefix
 - Not taken: the graph id in clear in the label; one label for all graphs, with the graphs'
   hosts sharing one endpoint.
 
+- *Mine, to be judged (as built, Mere `4b1552734`):* the label is `graph-` and the lowercase
+  hex of `blake3::derive_key("mere.personal-graph.device-label.v1", graph)`, 70 characters;
+  the grant's prefix is `graph-`. Admission requires the author to be listed under this
+  graph's label and no other.
+
 Links: area custody · applies persona document D6 · draws on persona document D4 · plans P4 · summary A personal graph's author and carrier key sit under a device label made from a hash of the graph id.
 
 ### persona document D73. A personal graph carries its writers' documents in its own log (2026-12-08)
@@ -1804,6 +1842,19 @@ operation. Mark: **"In the graph's own log (Recommended)"**.
 - Not taken: a lookup the host answers from documents presented at the sync door and from
   custody, with an unmet device's operations stored unattributed.
 
+- *Mine, to be judged (as built, Mere `4b1552734`):*
+  - The record is the event `PresentDevice`, alone in its operation, never sealed, each
+    text at most 256 KiB. A log whose operations name a persona must open with one, and
+    admission of every later operation reads that opening, one read. The opening is
+    judged alone, so no directory need exist first.
+  - A listed writer's stable subject is its persona's master key, so it asserts under the
+    same name as an attested device of that persona.
+  - `GraphWriters` is the folded directory; it follows the documents as they now stand,
+    so a dropped author answers nothing there.
+  - *Not covered:* a later presentation that a writer sealed is admitted by a device with
+    no key and fails the projection once the key arrives, as a sealed key-agreement
+    operation does today.
+
 Links: area custody · applies persona document D53 · draws on persona document D66 · plans P4 · summary A personal graph's log carries each writer's signed documents, and Mere's personal sync folds its directory from them.
 
 ### persona document D74. A dropped device's operations stay in a personal graph up to the drop (2026-12-08)
@@ -1819,6 +1870,18 @@ holds persona roots. Mark: **"Kept up to the drop (Recommended)"**.
 - Every device folds the same answer from the same log.
 - Not taken: everything a once-listed device wrote is kept; its history leaves the graph.
 
+- *Mine, to be judged (as built, Mere `4b1552734`):*
+  - An author stands under the persona document of its newest own presentation at or
+    before an operation. A presentation by anyone drops it when its persona document is
+    the same persona's, newer, and no longer lists the device with the same document key.
+    The first drops are those with no other drop among their causal ancestors.
+  - Listed again: the author's own presentation of a still newer document that lists it
+    starts it anew; what it wrote between the drop and that presentation stays out.
+  - A left-out operation folds nothing, key agreement included, and is named in
+    `SyncProjection.left_out`. Only presentations whose causal history is complete count.
+  - *Not covered:* the keyless `key_agreement` pass does not apply this; a dropped
+    device's later pre-key is still returned there.
+
 Links: area custody · refines persona document D73 · draws on persona document D50, persona document D67 · plans P4 · summary A personal graph keeps a dropped device's operations that the dropping presentation had seen and leaves the rest out.
 
 ### persona document D75. The writer handle and the presenting check live in stickleback (2026-12-08)
@@ -1832,6 +1895,11 @@ the lookup already (D55). Mark: **"In stickleback, once (Recommended)"**.
   Knot in P4e, and Distillery's mesh switches to them after P4c's fifth stage lands.
 - This clears Eidetic for this change.
 - Not taken: each consumer keeping its own.
+
+- *Mine, to be judged (as built, Eidetic `600c58a`):* the handle is `stickleback::Writer`
+  (`in_process`, `elsewhere`, `header`), and the check is `stickleback::presents` with
+  `PresentationFault`, behind the `directory` feature, both moved from Distillery's mesh
+  with their refusal codes. Distillery's mesh still holds its own copies.
 
 Links: area custody · refines persona document D55 · plans P4 · summary The writer handle and the check of presented documents are stickleback's, shared by Distillery, Mere and Knot.
 
@@ -2015,6 +2083,30 @@ Not rulings. Each is what the P2 lane was briefed to build.
 - A device its persona dropped dials again every 5 seconds and is refused and counted each
   time, so a host's `DoorActivity` receipt repeats on every maintenance pass for as long as
   that device keeps trying. Ruled in D71 and built (Murm `44d6a5c`).
+
+- A retention checkpoint forgets the mesh's devices: the snapshot carries jobs alone
+  (`mesh/src/retention.rs:67`) and the board's directory starts empty after one
+  (`mesh/src/board.rs:194`), so a device attested or presented only before a checkpoint
+  stops resolving. Older than this plan; the door's feed from the board and the run
+  journal's admission now lean on that directory. Not changed; a fork for Mark.
+- Another session's rename commit in Distillery (`b28429a`) ran `git add -A` and swept in
+  the fifth stage's first three parts, then took them out again (`9baf1a5`) while this
+  session's commit hook was running. The hook had set the unstaged edits aside and, when
+  that commit was stopped, did not put them back; they were restored from the hook's patch
+  and compared, byte for byte, with what `b28429a` held. The same session's rename commit
+  in Dramatis (`06cfb98`) carried this plan's D71 note.
+- `custody_host`'s `a_host_custody_does_not_answer_binds_nothing_and_binds_cleanly_later`
+  failed three times in full runs on a busy machine and passed every time alone. It takes
+  a free port, lets it go, and binds it three times beside four sibling tests that bind
+  ports of their own. Not changed.
+- `resident_lifecycle_ticks_maintains_persists_and_closes` failed once for the lane under
+  load, at its 3-second window, and passed 10 of 10 alone. The new fold on a retention
+  checkpoint is in its path. Not measured further.
+- `pandect/src/personal_sync.rs` carries a refusal string with a run of spaces in its
+  middle, left by an earlier flattened line continuation. Not changed.
+- `C:\t\build` holds one full build per workspace path, so every worktree compiles its
+  tree again. It reached 674 GB and left 35 GB free on 2026-12-08; 188 GB of builds idle
+  a day or more were cleared.
 
 ## 7. Not verified
 
@@ -2343,6 +2435,46 @@ Not rulings. Each is what the P2 lane was briefed to build.
   `probe/remote-fixture` was edited and not built. The same day the next stage's four forks
   were ruled as cards (D56 to D59). T-PC's Dramatis checkout was brought current (235
   commits; its two dirty files were already upstream in `05183e8`).
+- 2026-12-08. P4d, Mere's half, built in Eidetic (`600c58a`) and Mere (`4b1552734`), on this
+  laptop, Windows alone. D72 to D76 ruled as cards first. *Eidetic:* `stickleback::Writer`
+  and `stickleback::presents`, moved from Distillery's mesh. Gates: stickleback 109 and,
+  with `directory`, its 8 writer tests. *Mere:* by one lane in the main checkout, read
+  there before its commit. `personal_sync/listed.rs`, `writers.rs`, `drops.rs`,
+  `authoring.rs`; `PersonalGraphExt.persona`, `PresentDevice`,
+  `personal_graph_device_label`, `GraphWriters` and `graph_writers`, `left_out`,
+  `for_writer` and `present`, several local device names. Tests: attested and legacy
+  headers keep their hashes; two listed devices of one persona fold one graph; an
+  attested and a listed device assert as one persona; each refusal by its code (a log
+  that opens without a presentation, another graph's label, the `mesh` label, a persona
+  outside the roster, another author's device document, a sealed presentation, a persona
+  beside an attestation); a sealed operation by a listed writer waits for the key; a
+  dropped device's operations stay up to the drop and a replica fed in another order
+  folds the same graph and the same `left_out`; a device listed again is kept from its
+  own presentation; the directory answers without a key; a refused signature writes
+  nothing; presenting is idempotent until a text changes. Gates: pandect with
+  `personal-sync` lib 138 and its integration tests, and with default features 122, 284
+  in all, none failed. *Not run:* the wasm check (stickleback does not build for wasm32
+  and pandect compiles personal sync off it); a real custodian; any Linux or Mac machine.
+  *Now broken until Graphshell's half:* any exhaustive match or struct literal over the
+  new variants and fields in Graphshell and Turnstone.
+- 2026-12-08. P4c, fifth stage, built in Distillery (`f1a610b`), by one lane in the main
+  checkout, read there before its commit, on this laptop, Windows alone. D68 to D71
+  ruled as cards first; D71's dialler landed in Murm (`44d6a5c`). `mesh/src/watch.rs`,
+  `writers.rs`, `sync/follow.rs`; `inference/durable/admission.rs`, `signing.rs`,
+  `lane.rs`; the journal's constructor takes the mesh author, the persona and the
+  writers, and its `join` takes the gate; `ResidentSettings.redial_ceiling`. Tests: a
+  presentation the store takes directly closes a dropped session; the handle equals the
+  board's directory and a dropped device stops answering; a header naming no persona
+  keeps its bytes; a refused signature writes nothing; two devices of one persona read
+  each other's runs; an attested and a listed writer read each other; a writer of
+  another persona gets no session and is refused; an unlisted writer is refused, then
+  admitted once its documents arrive, with no restart; a dropped device loses its journal
+  session with its mesh session; the redial ceiling reaches the gate, default and set.
+  Gates: mesh with `admitted-ingress` 144 and 3; distillery with default features, 324
+  with the mesh's; with `remote,inference-stages` 21 binaries, 151, none failed. *Not
+  run:* a real custodian; any Linux or Mac machine; `probe/remote-fixture`. *Still broken
+  until P4d's Graphshell half:* Graphshell's resident, now also on the journal's
+  constructor, its `join` and `ResidentSettings`' new field.
 - 2026-12-08. P4c, fourth stage, built in Murm (`6520c4c`) and Distillery (`d9a1076`), by
   one lane in each main checkout, each read, corrected and extended there before its commit,
   on this laptop, Windows alone. D64 to D67 ruled as cards first; the custodian's two lines

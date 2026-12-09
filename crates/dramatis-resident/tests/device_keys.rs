@@ -452,3 +452,27 @@ async fn a_locked_custodian_is_still_handed_a_document_and_answers_by_what_it_ho
         "{refused:?}"
     );
 }
+
+/// The same keys as personae's provider, which an application beside Djinn
+/// asks: each answer checked against its public half, the author's
+/// signatures made in custody, one key per label and role (D3, D39).
+#[test]
+fn the_resident_device_keys_answer_as_personae_asks() {
+    use dramatis_resident::custody_host::ResidentDeviceKeys;
+    use personae::{DeviceKeyProvider, IdentityError};
+    let (root, persona) = (tempfile::tempdir().unwrap(), owner_persona());
+    let (keeper, served) = custodian(root.path(), persona, true, true);
+    let keys = ResidentDeviceKeys::new(keeper.host().clone(), served.wallet.clone(), Some("this device".into()));
+    let carrier = keys.device_carrier(persona, b"mesh").unwrap().public_key().to_bytes();
+    assert_eq!(keys.carrier_keypair(persona, b"mesh").unwrap().public_key().to_bytes(), carrier);
+    assert_ne!(keys.carrier_keypair(persona, b"other").unwrap().public_key().to_bytes(), carrier);
+    let author = keys.author_public_key(persona, b"mesh").unwrap();
+    assert!(author.verify(b"op", &keys.author_sign(persona, b"mesh", b"op").unwrap()));
+    let agree = keys.agreement_key(persona, b"mesh").unwrap().public_key();
+    assert!(author.to_bytes() != carrier && agree != carrier && agree != author.to_bytes());
+
+    let (locked, _served) = custodian(&root.path().join("locked"), persona, true, false);
+    let keys = ResidentDeviceKeys::new(locked.host().clone(), served.wallet.clone(), None);
+    assert!(matches!(keys.carrier_keypair(persona, b"mesh"), Err(IdentityError::Locked)));
+    assert!(matches!(keys.author_sign(persona, b"mesh", b"op"), Err(IdentityError::Locked)));
+}

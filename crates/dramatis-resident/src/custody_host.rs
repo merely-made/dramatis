@@ -37,9 +37,12 @@ use personae::{IdentityError, IdentityProvider, PersonaId, ProfileId, RetainedKe
 
 use crate::identity_ui::NativeIdentityUi;
 
+mod device_keys;
 #[cfg(feature = "in-process-custody")]
 pub mod in_process;
 pub mod remote;
+
+pub use device_keys::ResidentDeviceKeys;
 
 /// Something in Djinn that keeps keys derived from the vault. It forgets
 /// them when the custodian reports a lock (or is lost) and re-derives them

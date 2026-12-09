@@ -30,7 +30,7 @@ listed device's keys from custody with the headless host. Eight more forks of P4
 fifth (D68 to D71). Built: the fourth stage, the door
 and the rule on sync, as a gate in Murm's sync lane and the gated mesh in Distillery. Not
 built: the rest of P4c (the inference run journal and its space's gate), P4d, P4e, P5. Two of
-P4d's forks are ruled (D72, D73); which key signs a graph's inference journal is still open.
+P4d's forks are ruled (D72, D73), then three more (D74 to D76).
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -388,8 +388,10 @@ tests pass. In five parts (D51 to D55):
   the directory; two devices of one persona run at once and exchange operations; operations
   that carry an attestation stay readable; the existing sync tests pass; a graph's author and
   carrier key sit under a label made from a hash of its id (D72); each device's log carries its
-  documents and Mere's personal sync folds its directory from them (D73). Built in two halves,
-  Mere's first.
+  documents and Mere's personal sync folds its directory from them (D73); a dropped device's
+  operations stay up to the drop (D74); the writer handle and the presenting check are
+  stickleback's (D75); a graph's inference journal is signed by the graph's author key (D76).
+  Built in two halves, Mere's first.
 - P4e, Knot (D54). Done when: a device's writer is its author key, signing in custody, and its
   carrier is its carrier key; the writer seed is no longer released; `knot_sync_host` admits by
   writer and dials by carrier through the directory; a rotation leaves the writer where it is;
@@ -1803,6 +1805,48 @@ operation. Mark: **"In the graph's own log (Recommended)"**.
   custody, with an unmet device's operations stored unattributed.
 
 Links: area custody · applies persona document D53 · draws on persona document D66 · plans P4 · summary A personal graph's log carries each writer's signed documents, and Mere's personal sync folds its directory from them.
+
+### persona document D74. A dropped device's operations stay in a personal graph up to the drop (2026-12-08)
+
+*Read:* with documents in the graph's log (D73), a newer persona document can drop a device.
+insigne's directory then stops listing its author key (`insigne/src/document/directory.rs:78-105`),
+and Mere's projection fails whole when a stored operation's writer does not resolve
+(`pandect/src/personal_sync.rs:1376`). No device-level drop exists there today: the roster
+holds persona roots. Mark: **"Kept up to the drop (Recommended)"**.
+- Operations the dropping document's presenting operation had already seen, its causal
+  ancestors, stay in the graph.
+- Anything the dropped device wrote that the drop had not seen is stored and left out.
+- Every device folds the same answer from the same log.
+- Not taken: everything a once-listed device wrote is kept; its history leaves the graph.
+
+Links: area custody · refines persona document D73 · draws on persona document D50, persona document D67 · plans P4 · summary A personal graph keeps a dropped device's operations that the dropping presentation had seen and leaves the rest out.
+
+### persona document D75. The writer handle and the presenting check live in stickleback (2026-12-08)
+
+*Read:* Mere's personal sync needs two things Distillery's mesh crate has: a writer handle
+(public key, persona, a signing function that may reach custody; `mesh/src/author.rs`, 132
+lines) and the check that an operation's presented documents verify and list its author
+(`mesh/src/directory.rs:303-324`). Knot needs both in P4e. Stickleback holds the signer and
+the lookup already (D55). Mark: **"In stickleback, once (Recommended)"**.
+- One writer handle and one presenting check in Eidetic's stickleback. Pandect uses them now,
+  Knot in P4e, and Distillery's mesh switches to them after P4c's fifth stage lands.
+- This clears Eidetic for this change.
+- Not taken: each consumer keeping its own.
+
+Links: area custody · refines persona document D55 · plans P4 · summary The writer handle and the check of presented documents are stickleback's, shared by Distillery, Mere and Knot.
+
+### persona document D76. A graph's inference journal is signed by the graph's author key (2026-12-08)
+
+*Read:* a graph's inference journal is signed today by a per-graph key derived from the master
+under its own salt, with a 129-byte attestation in each header
+(`mere-resident/src/resident_inference/personal.rs:182`), and the graph's key group admits it.
+D69 gave the journal outside a graph the mesh author key. Mark: **"The graph's author key
+(Recommended)"**.
+- The key under the graph's label (D72) signs the graph's journal as well as its log. The
+  graph's log carries the documents that list it (D73).
+- Not taken: the mesh author key for every journal; a label of the journal's own per graph.
+
+Links: area custody · applies persona document D72 · draws on persona document D69, persona document D73 · plans P4 · summary A device signs a graph's inference journal with the same author key it signs the graph's log with.
 
 ### Choices of mine, to be judged
 

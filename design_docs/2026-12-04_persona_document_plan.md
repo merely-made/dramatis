@@ -39,7 +39,7 @@ follow-ups for D81 and D82 (`e913b4c3d`). Two more forks ruled (D84, D85).
 `20f43b54e`; Graphshell `15fbfd0f`), with Distillery's fifth stage taken up in Graphshell and a bind
 fixed in Distillery (`e6c4e4d`). Then Graphshell's listed half of P4d (`e9e145ea` to
 `4ad74de7`, with dramatis-resident's `4b9b907`), after two more forks ruled (D86, D87), which
-completes P4d in Graphshell. Not built: P4e, P5.
+completes P4d in Graphshell. P4e's three forks ruled (D88 to D90). Not built: P4e, P5.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -2109,6 +2109,59 @@ listed. Mark: **"Run on, sync off, say why (Recommended)"**.
 - Not taken: exit with the reason, as any start failure does.
 
 Links: area custody · refines persona document D84 · plans P4 · summary A listed graph's custody refusal leaves the resident running without that sync, with the reason and the graph's keys in its status.
+
+### persona document D88. Knot's keys sit under `knot`, and its devices meet at a gated door (2026-12-09)
+
+*Read:* Knot keeps one space per persona, named from its UUID
+(`knot-editor/src/startup.rs:188`). Its lane is joined ungated, and the store admits the writers
+its settings list (`resident/operations.rs:163-228`, `knot-sync/src/generic/policy.rs:45`).
+Distillery's personal mesh, also one per persona, lists its keys under the fixed label `mesh`
+and presents documents at a gated door (D57, D64). Graphshell lists a label per graph (D72) and
+presents documents in each graph's log (D73). Mark, for P4e: **"I'll accept the recommendations
+in this phase"**.
+- Knot's author and carrier keys sit under the label `knot`.
+- Documents are offered at murm's gated door, which admits carriers Knot's own persona lists;
+  the store admits authors that persona lists under `knot`.
+- A gated lane and an ungated one never meet, so an upgraded device syncs only with upgraded
+  ones.
+- Not taken: a label made from the space id, as D72, which hides nothing a persona's one space
+  does not already show; documents in Knot's log, as D73, a new event in a log whose bodies are
+  sealed.
+
+Links: area custody · applies persona document D54 · draws on persona document D57, persona document D64, persona document D72, persona document D73 · plans P4 · summary Knot lists its keys under the label knot and its devices meet at murm's gated door, admitted by Knot's own persona's documents.
+
+### persona document D89. Knot's earlier writers stay admitted, and pairing carries them (2026-12-09)
+
+*Read:* Knot's earlier writer keys come from the epoch, so any device holding the epoch can
+compute them (D54), and that device holds the vault key too. Stored operations are read
+without an admission check (`knot-sync/src/knot/checkpoint_repair.rs:36-160`); a writer is
+checked as its operations arrive (`policy.rs:45`). A device listed after the upgrade has no
+earlier writer in its settings, so it would never take the earlier logs. Mark: **"I'll accept
+the recommendations in this phase"**.
+- At its first listed open, a device adds every author with a log in its store, other than its
+  own listed author, to its paired writers: its earlier writers. They stay admitted, with no
+  bound, and are no longer dialled.
+- Pairing facts name this device's carrier key and its earlier writers. Pairing a device takes
+  both, so it admits the earlier logs as they arrive.
+- Not taken: a record in each device's log bounding each earlier writer to its log head, as D74
+  bounds a dropped device: a change to Knot's log, against keys whose holders hold the vault key
+  already.
+
+Links: area custody · applies persona document D54 · draws on persona document D74, persona document D80 · plans P4 · summary Knot's earlier writers stay admitted without a bound, and pairing a device carries them with its carrier key.
+
+### persona document D90. Knot never falls back to its epoch writer (2026-12-09)
+
+*Read:* custody signs both documents at unlock where it holds the master (D37) and takes a
+carried persona document on an enrolled machine (P3c). Graphshell keeps a graph attested until
+custody holds its persona (D84), but Knot's only other writer is the epoch seed D54 stops
+releasing. Mark: **"I'll accept the recommendations in this phase"**.
+- Knot asks custody for its author key, carrier key and documents under `knot`. A refusal
+  leaves the persona pending with the reason, as a locked custody does (D12), and opens
+  nothing.
+- Knot's declaration no longer asks for the writer seed.
+- Not taken: the epoch writer until custody holds the persona, as D84.
+
+Links: area custody · applies persona document D54 · draws on persona document D37, persona document D84 · plans P4, P5 · summary Knot opens only with custody's device keys and documents, and a refusal leaves it pending with the reason.
 
 ### Choices of mine, to be judged
 

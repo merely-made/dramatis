@@ -22,6 +22,20 @@ pub struct CustodyDeviceKeys<'a> {
 }
 
 impl CustodyIdentity {
+    /// Name this machine from the app's setting: the name mints its device
+    /// identity when it has none, and custody keeps the first it receives
+    /// (persona document D97).
+    #[must_use]
+    pub fn with_device_label(mut self, label: Option<String>) -> Self {
+        self.device_label = label.filter(|label| !label.trim().is_empty());
+        self
+    }
+
+    /// The name this app gives the machine, if its setting holds one.
+    pub fn device_label(&self) -> Option<String> {
+        self.device_label.clone()
+    }
+
     /// This device's keys, asked of djinn.
     pub fn device_keys(&self, device_label: Option<String>) -> CustodyDeviceKeys<'_> {
         CustodyDeviceKeys {

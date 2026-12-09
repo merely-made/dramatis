@@ -107,6 +107,8 @@ pub struct CustodyIdentity {
     locked: Arc<AtomicBool>,
     epoch: Arc<AtomicU64>,
     stop: Arc<AtomicBool>,
+    /// This machine's name, minting its device identity (D97).
+    device_label: Option<String>,
 }
 
 impl CustodyIdentity {
@@ -464,60 +466,6 @@ fn done(answer: CustodyAnswer) -> Result<(), CustodyClientError> {
 fn closed() -> CustodyClientError {
     CustodyClientError::Transport(AppClientError::Closed)
 }
-
-impl eidetic::PayloadSealer for CustodyIdentity {
-    fn seal(
-        &self,
-        hash: &eidetic::Hash,
-        cleartext: &[u8],
-    ) -> eidetic::Result<(Vec<u8>, eidetic::SealedBlobRef)> {
-        use super::custody_payload::{PayloadBytes, PayloadOperation, PayloadResult};
-        if cleartext.len() > super::custody_payload::MAX_PAYLOAD_BYTES {
-            return Err(eidetic::Error::new(
-                "retained payload exceeds custody budget",
-            ));
-        }
-        match self.retained_payload(
-            hash,
-            PayloadOperation::Seal {
-                bytes: PayloadBytes(cleartext.to_vec()),
-            },
-        )? {
-            PayloadResult::Sealed { bytes, marker } => Ok((bytes.0, marker)),
-            _ => Err(eidetic::Error::new(
-                "custody returned a different retained-payload operation",
-            )),
-        }
-    }
-
-    fn unseal(
-        &self,
-        hash: &eidetic::Hash,
-        marker: &eidetic::SealedBlobRef,
-        sealed: &[u8],
-    ) -> eidetic::Result<Vec<u8>> {
-        use super::custody_payload::{PayloadBytes, PayloadOperation, PayloadResult};
-        if sealed.len() > super::custody_payload::MAX_PAYLOAD_BYTES + 40 {
-            return Err(eidetic::Error::new(
-                "retained payload exceeds custody budget",
-            ));
-        }
-        match self.retained_payload(
-            hash,
-            PayloadOperation::Unseal {
-                bytes: PayloadBytes(sealed.to_vec()),
-                marker: marker.clone(),
-            },
-        )? {
-            PayloadResult::Clear { bytes } if eidetic::Hash::of(&bytes.0) == *hash => Ok(bytes.0),
-            _ => Err(eidetic::Error::new(
-                "custody returned invalid retained-payload bytes",
-            )),
-        }
-    }
-}
-
-impl CustodyIdentity {}
 
 /// Isolate synchronous one-shot Tokio runtimes from any caller runtime.
 /// The one-shot transport has its own deadline and is never retried.

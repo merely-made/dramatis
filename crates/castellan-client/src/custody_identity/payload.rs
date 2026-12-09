@@ -95,3 +95,55 @@ impl CustodyIdentity {
         result.map_err(|e| eidetic::Error::new(e.to_string()))
     }
 }
+
+impl eidetic::PayloadSealer for CustodyIdentity {
+    fn seal(
+        &self,
+        hash: &eidetic::Hash,
+        cleartext: &[u8],
+    ) -> eidetic::Result<(Vec<u8>, eidetic::SealedBlobRef)> {
+        use crate::custody_payload::{PayloadBytes, PayloadOperation, PayloadResult};
+        if cleartext.len() > crate::custody_payload::MAX_PAYLOAD_BYTES {
+            return Err(eidetic::Error::new(
+                "retained payload exceeds custody budget",
+            ));
+        }
+        match self.retained_payload(
+            hash,
+            PayloadOperation::Seal {
+                bytes: PayloadBytes(cleartext.to_vec()),
+            },
+        )? {
+            PayloadResult::Sealed { bytes, marker } => Ok((bytes.0, marker)),
+            _ => Err(eidetic::Error::new(
+                "custody returned a different retained-payload operation",
+            )),
+        }
+    }
+
+    fn unseal(
+        &self,
+        hash: &eidetic::Hash,
+        marker: &eidetic::SealedBlobRef,
+        sealed: &[u8],
+    ) -> eidetic::Result<Vec<u8>> {
+        use crate::custody_payload::{PayloadBytes, PayloadOperation, PayloadResult};
+        if sealed.len() > crate::custody_payload::MAX_PAYLOAD_BYTES + 40 {
+            return Err(eidetic::Error::new(
+                "retained payload exceeds custody budget",
+            ));
+        }
+        match self.retained_payload(
+            hash,
+            PayloadOperation::Unseal {
+                bytes: PayloadBytes(sealed.to_vec()),
+                marker: marker.clone(),
+            },
+        )? {
+            PayloadResult::Clear { bytes } if eidetic::Hash::of(&bytes.0) == *hash => Ok(bytes.0),
+            _ => Err(eidetic::Error::new(
+                "custody returned invalid retained-payload bytes",
+            )),
+        }
+    }
+}

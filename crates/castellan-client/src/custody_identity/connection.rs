@@ -209,6 +209,7 @@ impl CustodyIdentity {
             locked: Arc::new(AtomicBool::new(false)),
             epoch: Arc::new(AtomicU64::new(1)),
             stop,
+            device_label: None,
         };
         this.watch(endpoint.to_string(), app, declaration);
         Ok(this)

@@ -332,6 +332,9 @@ pub(crate) fn refusal(code: &str) -> CustodyRefusal {
         "no-wallet" => CustodyRefusal::NoWallet,
         "no-persona" => CustodyRefusal::NoPersona,
         "operation-or-scope" | "operation-denied" => CustodyRefusal::NotReleasable,
+        "no-device-identity" => CustodyRefusal::Refused {
+            reason: "this machine has no device name yet: set the app's device label".into(),
+        },
         other => CustodyRefusal::Refused {
             reason: format!("the custodian refused: {other}"),
         },

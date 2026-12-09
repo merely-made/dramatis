@@ -36,6 +36,7 @@ pub(super) fn actorless_fixture() -> (CustodyIdentity, mpsc::Receiver<Job>) {
         locked: Arc::new(AtomicBool::new(false)),
         epoch: Arc::new(AtomicU64::new(1)),
         stop: Arc::new(AtomicBool::new(false)),
+        device_label: None,
     };
     (identity, receiver)
 }

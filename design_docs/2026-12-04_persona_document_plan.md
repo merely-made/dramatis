@@ -37,7 +37,9 @@ replaces D77's seat). Built: the listed seat in stickleback (Eidetic `9aa9c7d`),
 follow-ups for D81 and D82 (`e913b4c3d`). Two more forks ruled (D84, D85).
 2026-12-09: built, the personal graph's door for attested devices (Mere `1f690374b`,
 `20f43b54e`; Graphshell `15fbfd0f`), with Distillery's fifth stage taken up in Graphshell and a bind
-fixed in Distillery (`e6c4e4d`). Not built: Graphshell's listed half of P4d (D72 to D85), P4e, P5.
+fixed in Distillery (`e6c4e4d`). Then Graphshell's listed half of P4d (`e9e145ea` to
+`4ad74de7`, with dramatis-resident's `4b9b907`), after two more forks ruled (D86, D87), which
+completes P4d in Graphshell. Not built: P4e, P5.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -2077,6 +2079,37 @@ new member (D83) and receives keys only from when it is added. Mark: **"Retire o
 
 Links: area custody · refines persona document D78 · draws on persona document D50, persona document D83, persona document D84 · plans P4, P5 · summary An upgrading device seats its listed key from its own old seat, then removes the old seat with a key turn and keeps the old state read-only for history.
 
+### persona document D86. A listed writer's journal operations carry one version byte (2026-12-09)
+
+*Read:* each operation of a graph's inference journal carries a 129-byte authority, version 1:
+master, derived key and signature (`mere-resident/src/resident_inference/personal.rs:61-85`),
+from which the journal's protection finds the writer's root. A listed writer signs with the
+graph's author key (D76) and has no attestation; the graph's log carries the documents that list
+that key (D73), and the host reads them for seats (D78). Mark: **"One version byte
+(Recommended)"**.
+- A listed writer's authority is the single byte 2. The journal's protection takes its root to
+  be the persona the graph's presented documents list its key under; a persona the header names
+  must be that one.
+- Not taken: version 2 naming the persona and the author key, 65 bytes that could disagree with
+  the documents; the documents presented again in the journal's own log, with no authority.
+
+Links: area custody · applies persona document D76 · draws on persona document D73, persona document D78 · plans P4 · summary A listed writer's journal operations carry one version byte, and peers find its persona in the graph's presented documents.
+
+### persona document D87. A custody refusal stops only that graph's sync, and the status says why (2026-12-09)
+
+*Read:* any failure starting personal sync makes Djinn exit
+(`mere-resident/src/bin/djinn.rs`, the `device_sync::start` call) and the embedded reservoir fail
+to attach (`mere-resident/src/embedded_reservoir/domain_transport.rs:54`). D84 has a listed
+graph's custody refusal stop that graph's sync with the reason, and the status say attested or
+listed. Mark: **"Run on, sync off, say why (Recommended)"**.
+- Djinn and the embedded reservoir run on without that graph's sync. Djinn's status gains
+  `sync_stopped` with the reason, and `sync.keys` says `attested` or `listed`, read as attested
+  when absent, from a resident built before it said.
+- Any other start failure stops the resident as before.
+- Not taken: exit with the reason, as any start failure does.
+
+Links: area custody · refines persona document D84 · plans P4 · summary A listed graph's custody refusal leaves the resident running without that sync, with the reason and the graph's keys in its status.
+
 ### Choices of mine, to be judged
 
 Not rulings. Each is what the P2 lane was briefed to build.
@@ -2201,6 +2234,31 @@ Not rulings. Each is what the P2 lane was briefed to build.
     named in the Distillery lane's `accept_personas`.
   - The Distillery lane's settings gain `accept_personas` (`did:key` strings, none by default)
     and `redial_ceiling_secs` (Murm's ceiling, 600, by default).
+- For P4d's listed half in Graphshell, as built:
+  - The device keys come through dramatis-resident's `ResidentDeviceKeys`, the
+    `DeviceKeyProvider` over a custody host, asked with no device name: custody uses the
+    device identity it holds.
+  - The persona is the profile master's (`PersonaId::for_master`). A wallet that holds another
+    persona and not that one leaves the graph attested.
+  - D84's mark is a file beside the graph's store (`<store>.listed`, the master's hex). Before a
+    graph has ever opened listed, custody holding the persona's document but refusing this
+    graph's entries opens it attested, with a warning.
+  - The agreement key is not listed in the device document; D79 needs only its secret. The
+    listed seat's state sits beside the store as `<store>.listed-keys`, apart from the attested
+    `<store>.keys`.
+  - The documents go into the graph's store before its lane is joined, so sync carries them
+    before anything the writer authors; presenting again adds nothing while they are the same.
+  - A root holds one attested seat, its latest pre-key's, and one per listed writer. A listed
+    pre-key stands for its persona only while the graph's documents list its writer under it;
+    until then it counts as ineligible and is read again on the next pass.
+  - D85's retirement is read from the lane, with no event of its own: an attested seat stops
+    standing once a listed seat of its root is a member, and reconciliation on any keyed
+    device removes it with a key turn. The old seat seats only its own device's listed seat.
+    The old state is opened only until the listed seat holds the key and never again, since
+    the welcome already carried every epoch it held.
+  - Pairing facts for a listed graph make the listed seat beside the store if it is new, as
+    the start would.
+  - A change in the graph's documents turns the seals' revision, as a change in roots does.
 
 ### Found on the way
 
@@ -2311,6 +2369,14 @@ Not rulings. Each is what the P2 lane was briefed to build.
 
 ## Findings
 
+- 2026-12-09. An attested device's root and its persona are one key, the profile master, so
+  an upgrading device's listed seat and its old attested seat stand for the same root. That
+  is what lets D85's retirement be read from the lane: once a root's listed seat is a member,
+  its attested seat stands for nothing.
+- 2026-12-09. The embedded reservoir resolves its persona from the wallet's index
+  (`mere-resident/src/embedded_reservoir.rs:214`), which may name a persona other than the
+  profile master's. A listed graph takes the master's; where the wallet holds only another,
+  the graph stays attested.
 - 2026-12-04. Section 2, from a read-only trace of the seven repositories, spot-checked at
   `knot-editor/src/startup.rs:40-129`, `djinn-custodian/src/wallet.rs:44-94`,
   `distillery/crates/mesh/src/remote.rs:196-235` and `mere-resident/src/personal_sync.rs:180-247`.
@@ -2625,6 +2691,28 @@ Not rulings. Each is what the P2 lane was briefed to build.
   `probe/remote-fixture` was edited and not built. The same day the next stage's four forks
   were ruled as cards (D56 to D59). T-PC's Dramatis checkout was brought current (235
   commits; its two dirty files were already upstream in `05183e8`).
+- 2026-12-09. Graphshell's listed half of P4d built (`e9e145ea`, `b6210f6a`, `42dcd046`,
+  `8e238b98`, `3300a717`, `4ad74de7`), over dramatis-resident's `ResidentDeviceKeys`
+  (Dramatis `4b9b907`), on this laptop, Windows alone. *Pieces:* `sync/listed_device.rs`,
+  this device as a graph's listed writer and D84's mark; `sync/graph_seats.rs`, which root a
+  seat stands for (D78, D83, D85); `GraphKeyGroup::open_listed` (D79) and `open_existing`;
+  `PersonalSyncHost::open_listed` and `open_listed_with_blob_custody`, binding the carrier
+  key, writing as the listed writer, presenting the documents (D73) and offering them at the
+  door; the old seat seating the listed one and retiring (D85); `ListedCustody` through
+  `personal_sync::start`, Djinn and the embedded reservoir (D84, D87); pairing facts by
+  carrier key and listed pre-key (D80); the journal signed by the graph's author key with a
+  one-byte authority (D76, D86). The two forks were put as cards and ruled (D86, D87). Tests:
+  a graph opens attested until custody holds its persona, then listed and marked, and a
+  locked custody refuses it rather than falling back; each graph has its own label and keys;
+  an attested owner seats a listed device off the lane alone; an attested owner and a listed
+  sibling get past each other's door, admit each other's nodes, key the sibling and read
+  each other's sealed nodes; a sole device upgraded keeps reading what it sealed attested,
+  with its old seat removed and its old state kept; listed pairing facts name the carrier
+  key and the listed seat; a listed journal writer stands for the persona its documents
+  name. Gates: mere-resident with all features, lib `sync::` and `resident_inference::` 98,
+  `pairing::` 8, `test resident_status` 7, `test all inference_automatic` 1; default and all
+  features check with tests and bins. *Not run:* a real custodian; Linux or Mac; wasm;
+  Turnstone; two real machines.
 - 2026-12-09. P4d, the personal graph's door for attested devices, built in Mere
   (`1f690374b`, `20f43b54e`) and Graphshell (`15fbfd0f`), with a fix in Distillery
   (`e6c4e4d`), on this laptop, Windows alone. *Mere:* `personal_graph_proof` and

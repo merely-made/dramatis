@@ -33,8 +33,11 @@ fifth, the run journal by device author with the store's watchers and the redial
 (Distillery `f1a610b`), which completes P4c. Two of P4d's forks are ruled (D72, D73), then
 three more (D74 to D76). Built: P4d's shared pieces in stickleback (Eidetic `600c58a`) and
 Mere's half (`4b1552734`). Graphshell's half assessed and forks ruled (D77 to D83; D83
-replaces D77's seat). Built: the listed seat in stickleback (Eidetic `9aa9c7d`). Not built:
-Mere's follow-ups for D81 and D82, Graphshell's half of P4d, P4e, P5.
+replaces D77's seat). Built: the listed seat in stickleback (Eidetic `9aa9c7d`), and Mere's
+follow-ups for D81 and D82 (`e913b4c3d`). Two more forks ruled (D84, D85).
+2026-12-09: built, the personal graph's door for attested devices (Mere `1f690374b`,
+`20f43b54e`; Graphshell `15fbfd0f`), with Distillery's fifth stage taken up in Graphshell and a bind
+fixed in Distillery (`e6c4e4d`). Not built: Graphshell's listed half of P4d (D72 to D85), P4e, P5.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -399,7 +402,9 @@ tests pass. In five parts (D51 to D55):
   D83); admitting a persona seats each device it lists (D78); the key group's state is sealed
   under a key made from the agreement secret for the graph's label (D79); two listed devices
   first meet by pairing again (D80); the keyless read of key agreement leaves out what D74
-  leaves out (D81); a stored operation that fails its check is left out and named (D82).
+  leaves out (D81); a stored operation that fails its check is left out and named (D82); a
+  graph goes listed once custody holds its persona, and stays (D84); an upgrading device's old
+  seat is retired once its listed seat holds the key (D85).
   Built in two halves, Mere's first (stickleback in Eidetic `600c58a`, pandect in Mere
   `4b1552734`); Graphshell's half is not built.
 - P4e, Knot (D54). Done when: a device's writer is its author key, signing in custody, and its
@@ -2040,6 +2045,38 @@ seat, writer signs (Recommended)"**.
 
 Links: area custody · replaces persona document D77 (the seat) · draws on persona document D75, persona document D76, persona document D79 · plans P4 · summary A listed device's group seat is made as before and its pre-key is signed by the graph's author key, in custody, resolved through the graph's directory.
 
+### persona document D84. A device's personal graphs go listed when custody holds its persona, and stay listed (2026-12-08)
+
+*Read:* Djinn opens personal sync through its custody host, in process or the custodian
+(`mere-resident/src/embedded_reservoir/domain_transport.rs:54`), which releases device keys and
+documents for a persona its wallet holds (`dramatis-resident/src/custody_host.rs:174`).
+Switching a graph to listed keys changes the device's node id and writer, so its peers pair
+again (D80). Mark: **"When custody holds it, then stays (Recommended)"**.
+- A graph opens listed whenever custody's wallet holds this persona's documents; otherwise
+  attested, as today, and the resident's status says which.
+- Once a graph has opened listed on a device it never opens attested there again; a later
+  custody refusal stops that graph's sync with the reason.
+- Not taken: an owner setting per profile, attested by default; listed only, with sync refused
+  until custody holds the persona.
+
+Links: area custody · refines persona document D58, persona document D80 · draws on persona document D72 · plans P4 · summary A device's personal graph opens with listed keys once custody holds its persona's documents, and never falls back to attested keys on that device after.
+
+### persona document D85. An upgrading device's old seat is retired once its listed seat holds the key (2026-12-08)
+
+*Read:* a device's seat in a graph's key group and its sealed state are made from
+master-derived keys today (`mere-resident/src/sync/graph_keys.rs:96, 406-417`), and that state
+holds every epoch key the device has, which is how it reads sealed history. A listed seat is a
+new member (D83) and receives keys only from when it is added. Mark: **"Retire once replaced
+(Recommended)"**.
+- The device opens its old state as before, publishes its listed seat, and its own old seat
+  seats it, its persona being admitted (D78).
+- Once the listed seat holds the key, the old seat is removed and the key turns. The old state
+  stays, read-only, for history; a sole device keeps its sealed history.
+- Not taken: both seats kept live until P5; a fresh state only, with sealed history readable only
+  on devices that still hold those epochs.
+
+Links: area custody · refines persona document D78 · draws on persona document D50, persona document D83, persona document D84 · plans P4, P5 · summary An upgrading device seats its listed key from its own old seat, then removes the old seat with a key turn and keeps the old state read-only for history.
+
 ### Choices of mine, to be judged
 
 Not rulings. Each is what the P2 lane was briefed to build.
@@ -2150,6 +2187,20 @@ Not rulings. Each is what the P2 lane was briefed to build.
   - Making a refresh for a revoked device answers `device-revoked`.
   - The resident's `Revoked` answer does not pass `persona_document` on. Its in-process host
     makes and takes no refresh.
+- For P4d, the personal graph's door as built:
+  - The proof check sits in pandect (`personal_sync/door.rs`), beside the writer-attestation
+    check it reuses, so Graphshell and Knot judge by one rule. The proof is the attestation of
+    the device's transport key under the graph's writer salt, CBOR, at most 4096 bytes.
+  - The gate is composed in Graphshell (`sync/personal_door.rs`). Its rule is the graph's live
+    roster, handed over under the replica's lock; a change judges again the graph's lane and
+    each sibling lane that follows it (the run journal does).
+  - A peer's carrier key is matched under any label of an admitted persona (Murm's
+    `carrier_of`), not the graph's label alone.
+  - The graph's gate takes Murm's default redial ceiling; there is no setting for it.
+  - A graph's compute-space mesh admits the graph's roster, as it changes, and the personas
+    named in the Distillery lane's `accept_personas`.
+  - The Distillery lane's settings gain `accept_personas` (`did:key` strings, none by default)
+    and `redial_ceiling_secs` (Murm's ceiling, 600, by default).
 
 ### Found on the way
 
@@ -2228,6 +2279,21 @@ Not rulings. Each is what the P2 lane was briefed to build.
   checkpoint is in its path. Not measured further.
 - `pandect/src/personal_sync.rs` carries a refusal string with a run of spaces in its
   middle, left by an earlier flattened line continuation. Not changed.
+- Until the compute-space mesh took the graph's roster, its door admitted the device's own
+  persona and the named ones alone, so three devices of three personas never reconciled
+  (Graphshell `inference_automatic`, "attested mesh endpoints did not reconcile"). Found by
+  the integration harness once Distillery's fifth stage was taken up.
+- Gating the personal graph's lane changes its lane key, so Turnstone's ungated
+  `h7_sync_peer` no longer meets Graphshell's host. Turnstone is not cleared for this work and
+  was not touched.
+- D85's *Read* says a listed seat receives keys only from when it is added. A welcome
+  carries every epoch the adder still retains (stickleback `group_session/tests.rs:263`,
+  `installed_epochs` equal to the adder's `epoch_count`), so the old seat seating the listed
+  seat hands it the device's sealed history too, short of epochs already forgotten. D85
+  stands as ruled; the old state kept read-only is a second copy of that history.
+- `inference_automatic`'s departure run failed once at its resume assertion
+  (`inference_automatic.rs:577`) while four other tests ran beside it, and passed alone: the
+  worker is stopped on a token count the run can pass before the stop lands.
 - `C:\t\build` holds one full build per workspace path, so every worktree compiles its
   tree again. It reached 674 GB and left 35 GB free on 2026-12-08; 188 GB of builds idle
   a day or more were cleared.
@@ -2559,6 +2625,40 @@ Not rulings. Each is what the P2 lane was briefed to build.
   `probe/remote-fixture` was edited and not built. The same day the next stage's four forks
   were ruled as cards (D56 to D59). T-PC's Dramatis checkout was brought current (235
   commits; its two dirty files were already upstream in `05183e8`).
+- 2026-12-09. P4d, the personal graph's door for attested devices, built in Mere
+  (`1f690374b`, `20f43b54e`) and Graphshell (`15fbfd0f`), with a fix in Distillery
+  (`e6c4e4d`), on this laptop, Windows alone. *Mere:* `personal_graph_proof` and
+  `personal_graph_proof_admits` (pandect `personal_sync/door.rs`); `SyncRoster::subjects`.
+  *Graphshell:* `sync/personal_door.rs`; the graph's lane joins gated and the run journal
+  joins behind the same gate; `set_roster` hands the door the roster under the replica's lock
+  and judges the graph's lane and each following lane again; a graph's compute-space mesh
+  takes the graph's roster at its door, as it changes, beside the lane's new
+  `accept_personas`; `redial_ceiling_secs`; Distillery's fifth stage taken up
+  (`bind_resident`'s accepted personas, `PersonaRunJournal::new`'s mesh author, persona and
+  writers, `RunExt.persona`). The shared test fixtures' trainer half moved to its own file,
+  unchanged, to stay under the line ceiling. Rebased onto another session's `3c6289b2` and
+  `532dfb65`, which had taken up Distillery `d9a1076`'s door with an empty accepted set.
+  *Distillery:* an attested resident's bind no longer goes through the blocking helper,
+  which tokio refuses inside a `LocalSet`, where Graphshell's resident tests bind. Tests: a
+  rostered device's attestation admits its key, and another persona, peer, graph, bytes
+  that are not one and an oversize proof are refused; a persona the roster does not admit is
+  refused at the door and nothing it wrote arrives, then gets in once admitted while the
+  host runs; a following lane is told once and the same roster tells nobody; an attested
+  resident binds inside a `LocalSet`, failing with the old call. Gates: mere-resident with
+  all features, lib 375 and the integration harness 77 (14 ignored), after the rebase;
+  distillery lib and `transport_residue`. *Not run:* a real custodian; Linux or Mac; wasm;
+  Turnstone.
+- 2026-12-08. D81 and D82 built in Mere (`e913b4c3d`), on this laptop, Windows alone.
+  `personal_sync/drops.rs`: `keyless`, the key-agreement read a device runs before it holds
+  a key, leaves out what the projection leaves out a dropped writer, judging over every
+  stored operation's header links; `refused`, an operation the projection's check refuses
+  is left out and named under the refusal's code, and the projection goes on. Tests: a
+  dropped device's pre-key from after its drop is not read and one from before is; a sealed
+  presentation stored without a key is left out under `sealed-presentation` once the key
+  arrives, and the operation after it folds. Gates: pandect with `personal-sync` lib 140
+  and its integration tests, and with default features, 288 in all, none failed. The same
+  day two forks were put as cards and ruled: when a graph goes listed (D84) and an
+  upgrading device's old seat (D85).
 - 2026-12-08. D77's first build replaced (D83) and the listed seat built in stickleback
   (Eidetic `9aa9c7d`), on this laptop, Windows alone. D81, D82 and D83 ruled as cards; asked
   whether coming forks were weighty or clear, Mark chose that cards go on wire formats,

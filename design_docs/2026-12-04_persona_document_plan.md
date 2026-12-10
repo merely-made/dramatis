@@ -42,7 +42,7 @@ fixed in Distillery (`e6c4e4d`). Then Graphshell's listed half of P4d (`e9e145ea
 completes P4d in Graphshell. P4e built in Knot (D88 to D90). P5 assessed and its three forks
 ruled (D91 to D93); P5 built (D94 to D107): custody refuses every keypair and releases secret
 bytes alone, and each consumer signs in custody, binds a device carrier or reads a secret. Not
-built: Gemot's relay pool still takes keypairs (a question in the last progress entry).
+built: Gemot's relay pool on device carriers (D108, ruled).
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -2411,6 +2411,28 @@ kept nothing through its own lock. Mark: **"Custodian keeps and signs (Recommend
   released as secret bytes.
 
 Links: area custody · refines persona document D95 · plans P5 · summary The custodian keeps the open persona's two door keys through its lock and signs with them for djinn.
+
+### persona document D108. The relay pool's keys are device carriers, bound by a signature in custody (2026-12-09)
+
+*Read:* Gemot's relay worker hands its service key and outbound key to murm-relay's Noise
+handshake (`gemot/src/moot/relay/host/worker.rs:151-161`, Murm `relay/src/i2p.rs:201-238`), and
+its control key is the Iroh control endpoint's (`gemot/examples/relay-pool/run.rs`). All three
+are derived from the master and bound by its attestation: a pool contribution's
+`device_attestation` (`gemot/src/moot/relay.rs:153-184`) and a control peer's `attestation`
+(`gemot/src/moot/relay/control.rs:16-24`). Custody refuses all three, so the relay-pool example
+cannot start. Mark: **"Device carriers, signed binding (Recommended)"**.
+- The service, control and outbound keys are device carriers under labels naming the pool, one
+  set per pool, not listed in the documents (D96).
+- A pool contribution and a control peer carry a signature by a persona key that signs in
+  custody, over the pool, the device and the carrier key; both go to version 2, and a version 1
+  record is refused.
+- A relay target admits the outbound leg with notochord's `BoundChannelApplicationProof` in
+  place of `MatchCarrierWhenPresent`.
+- The group sealing key is a released secret (D93).
+- Not taken: the relay salts released as secrets with today's values and still attested, an
+  exception to D105's split; leaving the relay pool unported.
+
+Links: area custody · refines persona document D92, D96 · applies persona document D93 · plans P5 · summary Gemot's relay pool binds device carriers under per-pool labels with a signature made in custody; contributions and control peers go to version 2.
 
 ### Choices of mine, to be judged
 

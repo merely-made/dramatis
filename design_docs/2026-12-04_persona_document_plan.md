@@ -40,8 +40,10 @@ follow-ups for D81 and D82 (`e913b4c3d`). Two more forks ruled (D84, D85).
 fixed in Distillery (`e6c4e4d`). Then Graphshell's listed half of P4d (`e9e145ea` to
 `4ad74de7`, with dramatis-resident's `4b9b907`), after two more forks ruled (D86, D87), which
 completes P4d in Graphshell. P4e built in Knot (D88 to D90). P5 assessed and its three forks
-ruled (D91 to D93); P5 built but for step 7 (D94 to D104). Not built: custody refusing every
-keypair.
+ruled (D91 to D93); P5 built (D94 to D107): custody refuses every keypair and releases secret
+bytes alone, and each consumer signs in custody, binds a device carrier or reads a secret. Not
+built: Gemot's relay pool and Distillery's attested way still take keypairs (questions in the
+last progress entry).
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -2599,6 +2601,24 @@ Not rulings. Each is what the P2 lane was briefed to build.
     refused outside development mode, so it could not stand.
   - Djinn's door holds the attestations alone and signs through the custodian; a door key is
     refused to any release, whatever a grant names (`door-key-never-released`).
+- In P5's consumers (D92, D93, D104 to D106):
+  - Graphshell's identity from custody attests each session salt and signs through the custody
+    identity, so its session keys stay in custody.
+  - Isocosm's table binds the device carrier under the label `isocosm-table`. A replica's
+    family card goes to version 2 and names the record key by the owner's attestation, the
+    key signing in custody; a version 1 card is refused with the invite-again answer, as a
+    version 1 contact is (D94).
+  - Hocket's grant names `hocket/handoff/v3/` under `acts`: the handoff has used v3 since its
+    format moved, and the grant still said v2.
+  - Personae's Reticulum, Tucket and Sennet material is read through `derive_secret`, the same
+    bytes, so it works over any provider that releases secrets. Sennet's node number is the
+    released seed's public half, computed where the seed arrives. Tucket and Sennet seeds are
+    released as D106's other station secrets are.
+  - Retinue's releases return a `StationKeys` provider: the secrets one release returned, and
+    djinn asked to attest and sign for the control and readings keys. A station route's
+    `ReadingSigner::sign` can now refuse (`SealError::Refused`), and each reading signed is a
+    custody call of its own, on a thread with a fresh connection, as every other station call
+    is. The readings key is attested when the route mounts, so an ungranted key refuses there.
 
 ### Found on the way
 
@@ -3421,6 +3441,36 @@ Not rulings. Each is what the P2 lane was briefed to build.
   custody refusing every keypair (D92, D93), with the moves in Hocket, Woodshed, Isocosm and
   the station keys' repos (D104). *Not run:* any Linux or Mac machine; an installed
   custodian; a real djinn; a mesh store holding a checkpoint from an older build.
+
+- 2026-12-09, night. P5's step 7 built, on this laptop, Windows alone; D105 to D107 ruled as
+  cards. Custody: Dramatis `45c1047` (a release answers secret bytes alone with the root's
+  public key, wire version 3; release and signing exclusive per salt; the custodian keeps the
+  door keys and signs for djinn, D107; djinn's dead grants pruned), `cc18493` (`secrets` read
+  where `salts` was, D105), `8194106` (station material from `derive_secret`, D106), Armillary
+  `0590614d` (D105). Consumers: Graphshell `141ceff3`, Turnstone `4c26b75f` (its declaration
+  gains sign, which its custody signatures already needed), Isocosm `69abdc2c`, Woodshed
+  `ea17f9b5` (Woodshed's seal key a secret, Hocket's handoff signed in custody), Retinue
+  `89ebbc03527` (D106). Gates: the Dramatis workspace and dramatis-resident with every feature;
+  ostiary; graphshell-door, mere-resident's lib and integration tests and mere-cli; Turnstone's
+  identity tests (76); Isocosm's workspace, isocosm-genet's 67 among them; woodshed-core,
+  woodshed-genet, hocket-project and hocket-genet (97); station-custody, station-route and
+  signalman-desktop but one test, below. *Found:* Isocosm did not build against Graphshell since
+  D94 (`InvitationTerms.salt` was gone). Retinue's station-custody test wallet still issued
+  grants from a seed, behind Dramatis `d7843b3`; it now issues through providers. A fresh
+  resolve put murm at two revisions in Isocosm and eidetic at two in Woodshed and Signalman;
+  each was brought to one. Signalman's
+  `keyboard_reaches_and_activates_all_six_sections_without_losing_devices` fails before and
+  after: Retinue `0b4f8173adb` put the Mere button ahead of Appearance in the title bar and the
+  test still expects Appearance first. *Questions:* Gemot's relay pool (an example binary)
+  captures its control carrier, worker service key and outbound key as keypairs from custody and
+  derives its group sealing key as one, all of which custody now refuses; moving them to device
+  carriers changes the pool's control-peer and contribution bindings, a wire format.
+  Distillery's attested way binds its transport to the mesh author key itself, so a seed-file
+  mesh host, the receipt host and the tests hold that keypair in process; djinn takes the
+  custody way. Mien's `persona_keypair` and Commons' seed writers remain public with no
+  production caller. *Not run:* any Linux or Mac machine (a Linux check from this laptop stops
+  at `ring`'s C build, so Graphshell's unix-only `custodian_client` tests are uncompiled); an
+  installed custodian; a real djinn; a commissioned station.
 
 ## Sources
 

@@ -2311,6 +2311,57 @@ carrier, reissue (Recommended)"**.
 
 Links: area custody · refines persona document D93, D96 · plans P5 · summary Knot's share reader key is a device carrier; earlier tickets are issued again.
 
+### persona document D101. A Reticulum contact's Noise key is a listed carrier (2026-12-09)
+
+*Read:* D99 had the device list its X25519 agreement key under `reticulum` as the Noise static
+key. Murm's Noise proves an Ed25519 key by signing each session's handshake hash and derives its
+X25519 static from that key (`murm/crates/transport/src/noise/keys.rs`), so the Noise identity is
+a signing key. Mark: **"Listed carrier, reticulum (Recommended)"**.
+- The device lists a carrier under `reticulum` in its document; that key signs the Noise
+  handshake. The contact carries the persona's and the device's documents, as D99 ruled.
+- One key per device across its places, so two contacts from one device can be linked.
+- Not taken: the per-place carrier with a persona-signed binding; Noise on the agreement key.
+
+Links: area custody · contradicts persona document D99 · refines persona document D94 · plans P5 · summary A Reticulum contact's Noise key is the device's carrier listed under reticulum.
+
+### persona document D102. A mesh keeps its retired checkpoint authorities for past checkpoints (2026-12-09)
+
+*Read:* moving the resident's Distillery lane to custody (D98) changes the mesh's checkpoint
+authority from the key derived under `mesh-author` to the device's `mesh` author. A store replays
+each stored checkpoint against its policy's one authority at open
+(`distillery/crates/mesh/src/store.rs:490`), so one holding a checkpoint by the old key would not
+open. Mark: **"Old authority for past ones (Recommended)"**.
+- The retention policy names retired authorities with their revisions; they validate
+  checkpoints already stored and never a new one.
+- Not taken: a fresh store under the new key; checkpoints by the persona.
+
+Links: area custody · refines persona document D98 · plans P5 · summary A mesh's retired checkpoint authorities validate its stored checkpoints and no new ones.
+
+### persona document D103. A retention checkpoint keeps the mesh's device directory (2026-12-09)
+
+*Read:* a checkpoint's snapshot holds jobs alone (`distillery/crates/mesh/src/retention.rs:67`)
+and the board rebuilds its device directory from an empty one (`board.rs:194`), so a device
+presented only before a checkpoint stops resolving; the door's feed and the run journal's
+admission read that directory. Mark: **"Snapshot keeps the directory (Recommended)"**.
+- The snapshot carries each author's device entry and documents.
+- Checkpoint version 2; a version 1 checkpoint is still read.
+- Not taken: devices presenting again after a checkpoint; leaving the gap.
+
+Links: area custody · plans P5 · summary A retention checkpoint carries the device directory, version 2.
+
+### persona document D104. Hocket, Woodshed, Isocosm and the station keys are cleared for P5 (2026-12-09)
+
+*Read:* djinn's built-in policy releases to Hocket (`hocket/handoff/v2/`), Woodshed (the
+practice-session seal) and Isocosm (`isocosm/table/v1`, its records), and releases wallet keys
+named `reticulum`, `tucket-station` and `sennet-station`
+(`djinn-custodian/src/policy/djinn.rs:24-60`). None of those repositories was cleared. Mark:
+**"Clear them for P5 (Recommended)"**.
+- Each moves to device keys or released secret bytes, as D92 and D93 say; then custody refuses
+  every keypair.
+- Not taken: refusing for the cleared apps only; holding the refusal.
+
+Links: area custody · refines persona document D91, D92 · plans P5 · summary P5 reaches Hocket, Woodshed, Isocosm and the station keys' repositories.
+
 ### Choices of mine, to be judged
 
 Not rulings. Each is what the P2 lane was briefed to build.

@@ -42,8 +42,7 @@ fixed in Distillery (`e6c4e4d`). Then Graphshell's listed half of P4d (`e9e145ea
 completes P4d in Graphshell. P4e built in Knot (D88 to D90). P5 assessed and its three forks
 ruled (D91 to D93); P5 built (D94 to D107): custody refuses every keypair and releases secret
 bytes alone, and each consumer signs in custody, binds a device carrier or reads a secret. Not
-built: Gemot's relay pool and Distillery's attested way still take keypairs (questions in the
-last progress entry).
+built: Gemot's relay pool still takes keypairs (a question in the last progress entry).
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -3461,16 +3460,16 @@ Not rulings. Each is what the P2 lane was briefed to build.
   each was brought to one. Signalman's
   `keyboard_reaches_and_activates_all_six_sections_without_losing_devices` fails before and
   after: Retinue `0b4f8173adb` put the Mere button ahead of Appearance in the title bar and the
-  test still expects Appearance first. *Questions:* Gemot's relay pool (an example binary)
+  test still expects Appearance first. *Question:* Gemot's relay pool (an example binary)
   captures its control carrier, worker service key and outbound key as keypairs from custody and
   derives its group sealing key as one, all of which custody now refuses; moving them to device
   carriers changes the pool's control-peer and contribution bindings, a wire format.
-  Distillery's attested way binds its transport to the mesh author key itself, so a seed-file
-  mesh host, the receipt host and the tests hold that keypair in process; djinn takes the
-  custody way. Mien's `persona_keypair` and Commons' seed writers remain public with no
-  production caller. *Not run:* any Linux or Mac machine (a Linux check from this laptop stops
-  at `ring`'s C build, so Graphshell's unix-only `custodian_client` tests are uncompiled); an
-  installed custodian; a real djinn; a commissioned station.
+  Distillery's attested way, the mesh author keypair in process, is reached only by the receipt
+  host, tests and the `seed-identity` feature, off by default, as D52 left it; djinn takes the
+  custody way, so it is not a question. Mien's `persona_keypair` and Commons' seed writers
+  remain public with no production caller. *Not run:* any Linux or Mac machine (a Linux check
+  from this laptop stops at `ring`'s C build, so Graphshell's unix-only `custodian_client` tests
+  are uncompiled); an installed custodian; a real djinn; a commissioned station.
 
 ## Sources
 

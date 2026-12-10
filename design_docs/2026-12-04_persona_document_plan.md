@@ -2641,6 +2641,27 @@ Not rulings. Each is what the P2 lane was briefed to build.
     custody call of its own, on a thread with a fresh connection, as every other station call
     is. The readings key is attested when the route mounts, so an ungranted key refuses there.
 
+- For D108, in Gemot's relay pool:
+  - The carriers' labels are `gemot-relay-<pool hex>-service`, `-control` and `-outbound`,
+    the pool ID whole in lowercase hex, so a grant can name one pool by the prefix
+    `gemot-relay-<pool hex>-`. Precedents: `isocosm-table`, `knot-reader`.
+  - The bindings sign under new salts, `gemot/relay/contribution-binding/v2/` and
+    `gemot/relay/control-binding/v2/`, each followed by the pool and the enrollment, both
+    `acts`; the version 1 salts, whose keys were once released, are not reused. The signed
+    message is `gemot/relay/carrier-binding/v2/<role>/` followed by the pool, the enrollment
+    and the carrier key.
+  - A version 2 contribution or control peer carries `version: 2`, the carrier key and a
+    `CarrierBinding`: the signing key's attestation and its 64-byte signature; unknown fields
+    are refused. A contribution's binding must name its record's author. A version 1 record
+    does not decode, so a pool store already holding one does not project its view and the
+    pool is provisioned again, as every carrier key changes anyway.
+  - The worker takes its two carriers as `WorkerCarriers`. Its outgoing hello still signs in
+    custody under Notochord's session signer, an `acts` salt; `outbound_key_salt` is gone
+    from the worker's admission and from the example's configuration, which goes to version 2.
+  - The example's configuration gains an optional `device_label`, D97's machine name. Its
+    group salt may not begin `gemot/relay/` or equal the session signer. A sample declaration
+    ships as `examples/relay-pool/declaration.json`, checked by ostiary's `validate`.
+
 ### Found on the way
 
 - *Reported by both lanes, not reproduced:* a fresh dependency resolve of Dramatis fails,
@@ -3489,9 +3510,12 @@ Not rulings. Each is what the P2 lane was briefed to build.
   Distillery's attested way, the mesh author keypair in process, is reached only by the receipt
   host, tests and the `seed-identity` feature, off by default, as D52 left it; djinn takes the
   custody way, so it is not a question. Mien's `persona_keypair` and Commons' seed writers
-  remain public with no production caller. *Not run:* any Linux or Mac machine (a Linux check
-  from this laptop stops at `ring`'s C build, so Graphshell's unix-only `custodian_client` tests
-  are uncompiled); an installed custodian; a real djinn; a commissioned station.
+  remain public with no production caller. *Not run:* any Linux or Mac machine (Graphshell's
+  unix-only `custodian_client` tests aside, below); an installed custodian; a real djinn; a
+  commissioned station. *Looked back, 2026-12-10:* on T-PC (Fedora) Graphshell's unix-only
+  `custodian_client` tests compile at `141ceff3`, and all 9 fail at setup:
+  `tests/custodian_fixture/mod.rs:88` still grants `credentials`, which Dramatis `d881518`
+  refuses by name, so they have not run since 2026-12-06.
 
 ## Sources
 

@@ -69,8 +69,10 @@ pub fn djinn_grants(consent: &str, sign_consent: &str) -> Value {
       {"operation": "attest", "profile": "any", "consent": consent, "salts": [
         {"delegation": "mere.denizen"}, {"delegation": "mere.graphshell"}
       ]},
+      // The old mesh author is attested, never released, to name a mesh
+      // store's retired checkpoint authority (persona document D102).
       {"operation": "attest", "profile": "current", "consent": consent,
-       "salts": [{"prefix": "mere/domain-writer/v1/"}]},
+       "salts": [{"prefix": "mere/domain-writer/v1/"}, {"exact": "mesh-author"}]},
       {"operation": "sign", "profile": "current", "consent": consent,
        "purpose": {"purpose": "derived", "salts": [
          {"prefix": "mere/domain-writer/v1/"}, {"exact": "mere.graphshell/carriage-lease-key/v1"}]}},

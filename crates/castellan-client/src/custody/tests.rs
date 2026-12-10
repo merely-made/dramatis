@@ -117,12 +117,17 @@ fn a_declared_app_is_refused_what_it_did_not_declare_or_was_not_granted() {
     ));
     let mut salted = AppDeclaration::default();
     salted.custody.operations = [CustodyOperation::Release, CustodyOperation::Sign].into();
-    salted.custody.salts = vec![ostiary::declaration::SaltUse::persona(
-        ostiary::declaration::SaltPattern::Prefix("app.place.".into()),
-    )];
+    let prefix = |text: &str| {
+        ostiary::declaration::SaltUse::persona(ostiary::declaration::SaltPattern::Prefix(
+            text.into(),
+        ))
+    };
+    salted.custody.secrets = vec![prefix("app.place.")];
+    salted.custody.acts = vec![prefix("app.act.")];
     let mut salt_grant = AppGrant::new(AppId::new("app"));
     salt_grant.custody.operations = salted.custody.operations.clone();
-    salt_grant.custody.salts = salted.custody.salts.clone();
+    salt_grant.custody.secrets = salted.custody.secrets.clone();
+    salt_grant.custody.acts = salted.custody.acts.clone();
     let salted = AppAuthority::new(salted, salt_grant);
     let release = |salt: &[u8]| CustodyCall::Release {
         source: KeySource::Persona,
@@ -136,28 +141,23 @@ fn a_declared_app_is_refused_what_it_did_not_declare_or_was_not_granted() {
         ),
         "every salt in a release is checked"
     );
-    assert!(
-        admit(
-            &salted,
-            &CustodyCall::Sign {
-                source: KeySource::Persona,
-                salt: b"app.place.a".to_vec(),
-                message: vec![]
-            }
-        )
-        .is_ok()
-    );
-    assert!(matches!(
-        admit(
-            &salted,
-            &CustodyCall::Sign {
-                source: KeySource::Wallet,
-                salt: b"app.place.a".to_vec(),
-                message: vec![]
-            }
-        ),
-        Err(CustodyRefusal::Undeclared { .. })
-    ));
+    let sign = |source, salt: &[u8]| CustodyCall::Sign {
+        source,
+        salt: salt.to_vec(),
+        message: vec![],
+    };
+    assert!(admit(&salted, &sign(KeySource::Persona, b"app.act.a")).is_ok());
+    // A secret is never signed with, nor a salt released that is (D93).
+    for refused in [
+        sign(KeySource::Persona, b"app.place.a"),
+        sign(KeySource::Wallet, b"app.act.a"),
+        release(b"app.act.a"),
+    ] {
+        assert!(matches!(
+            admit(&salted, &refused),
+            Err(CustodyRefusal::Undeclared { .. })
+        ));
+    }
     let refusal = admit(&authority, &CustodyCall::Roster).unwrap_err();
     assert_eq!(
         refusal,

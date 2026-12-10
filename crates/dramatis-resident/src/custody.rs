@@ -429,7 +429,7 @@ fn station_floor(authority: &AppAuthority, salt: &[u8]) -> bool {
         return true;
     }
     let custody = &authority.grant().custody;
-    custody.salts.iter().chain(&custody.acts).any(|used| {
+    custody.secrets.iter().chain(&custody.acts).any(|used| {
         matches!(&used.name, SaltPattern::Prefix(prefix)
             if STATION_NAMESPACES.contains(&prefix.as_str()) && salt.starts_with(prefix.as_bytes()))
     })
@@ -444,13 +444,13 @@ mod tests {
         let used = SaltUse::wallet(SaltPattern::Prefix(prefix.into()));
         let declaration = AppDeclaration {
             custody: CustodyUse {
-                salts: vec![used.clone()],
+                secrets: vec![used.clone()],
                 ..CustodyUse::default()
             },
             ..AppDeclaration::default()
         };
         let mut grant = AppGrant::new(AppId::new("signalman"));
-        grant.custody.salts.push(used);
+        grant.custody.secrets.push(used);
         AppAuthority::new(declaration, grant)
     }
 

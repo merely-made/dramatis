@@ -180,16 +180,13 @@ fn derive_reticulum_secret(
     domain: &[u8],
     scope: &[u8],
 ) -> Result<[u8; 64], IdentityError> {
+    // Released as secrets, the same bytes a keypair's seed was (D106).
     let [exchange_salt, signing_salt] = scope_salts(domain, scope);
-    let exchange_key = provider.derive_keypair(&exchange_salt)?;
-    let signing_key = provider.derive_keypair(&signing_salt)?;
-    let mut exchange_seed = exchange_key.to_seed();
-    let mut signing_seed = signing_key.to_seed();
+    let exchange_seed = provider.derive_secret(&exchange_salt)?;
+    let signing_seed = provider.derive_secret(&signing_salt)?;
     let mut secret = [0_u8; 64];
-    secret[..32].copy_from_slice(&exchange_seed);
-    secret[32..].copy_from_slice(&signing_seed);
-    exchange_seed.zeroize();
-    signing_seed.zeroize();
+    secret[..32].copy_from_slice(&*exchange_seed);
+    secret[32..].copy_from_slice(&*signing_seed);
     Ok(secret)
 }
 

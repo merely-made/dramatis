@@ -61,10 +61,9 @@ impl TucketStationMaterial {
         device: &[u8; 16],
         realm: &str,
     ) -> Result<Self, IdentityError> {
-        let key = provider.derive_keypair(&station_salt(device, realm)?)?;
-        Ok(Self {
-            seed: key.to_seed(),
-        })
+        // A released secret, the bytes the keypair's seed was (D106).
+        let seed = provider.derive_secret(&station_salt(device, realm)?)?;
+        Ok(Self { seed: *seed })
     }
 
     /// Copy for immediate typed protocol construction. Never persist or log

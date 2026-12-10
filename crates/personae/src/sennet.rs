@@ -53,8 +53,9 @@ impl SennetStationIdentity {
         device: &[u8; 16],
         realm: &str,
     ) -> Result<Self, IdentityError> {
-        let child = provider.derive_keypair(&station_salt(device, realm)?)?;
-        let public = child.public_key().to_bytes();
+        // The node number is the released seed's public half, as before (D106).
+        let seed = provider.derive_secret(&station_salt(device, realm)?)?;
+        let public = crate::Ed25519Keypair::from_seed(*seed).public_key().to_bytes();
         let node_number = u32::from_le_bytes(public[..4].try_into().unwrap());
         if matches!(node_number, 0 | u32::MAX) {
             return Err(IdentityError::DerivationFailed(
@@ -88,10 +89,8 @@ impl SennetStationMaterial {
         device: &[u8; 16],
         realm: &str,
     ) -> Result<Self, IdentityError> {
-        let child = provider.derive_keypair(&station_salt(device, realm)?)?;
-        Ok(Self {
-            seed: child.to_seed(),
-        })
+        let seed = provider.derive_secret(&station_salt(device, realm)?)?;
+        Ok(Self { seed: *seed })
     }
     /// Copy only for immediate typed protocol construction. The copy zeroizes
     /// when dropped, and this material zeroizes independently on drop.

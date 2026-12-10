@@ -16,17 +16,17 @@
 //! unsealed, and it may still read already-public state.
 //! [`CustodyClientError::is_pending`] is the one test for that.
 //!
-//! **Releases (D11).** [`CustodyClient::release`] returns a
-//! [`RetainedKeys`] that answers exactly the salts asked for, every other salt
-//! being Locked, with each attestation checked against the released master.
-//! An app holding one watches [`CustodyClient::watch_lock`] and drops it
-//! when the vault locks.
+//! **Secrets (persona document D93).** [`CustodyClient::release`] returns
+//! the bytes of the declared secrets asked for, never a keypair; keys custody
+//! keeps sign and attest there. An app holding a secret watches
+//! [`CustodyClient::watch_lock`] and drops it when the vault locks.
 
 use dramatis::roster::Roster;
 use dramatis::view::VaultLockView;
 use insigne::DerivedKeyAttestation;
 use personae::carry::{DeviceGrantSet, DeviceId, RemoteAuthRevocationOutcome};
-use personae::{Ed25519Keypair, Ed25519PublicKey, IdentityError, ProfileId, RetainedKeys};
+use personae::{Ed25519PublicKey, IdentityError, ProfileId};
+use zeroize::Zeroizing;
 
 use crate::custody::{
     CUSTODY_ROUTE, CustodyAnswer, CustodyCall, CustodyRefusal, EpochKeyRequest, KeySource,
@@ -203,13 +203,13 @@ impl CustodyClient {
         )
     }
 
-    /// The derived keys for `salts`, released under djinn's policy (D11).
+    /// The bytes of the declared secrets `salts` (persona document D93).
     pub async fn release(
         &mut self,
         source: KeySource,
         salts: Vec<Vec<u8>>,
-    ) -> Result<Released, CustodyClientError> {
-        expect_released(self.call(CustodyCall::Release { source, salts }).await?)
+    ) -> Result<Secrets, CustodyClientError> {
+        expect_secrets(self.call(CustodyCall::Release { source, salts }).await?)
     }
 
     /// The master's attestation for the key `salt` derives.
@@ -382,7 +382,7 @@ fn answer_name(answer: &CustodyAnswer) -> &'static str {
         CustodyAnswer::Status(_) => "a status",
         CustodyAnswer::Roster(_) => "a roster",
         CustodyAnswer::Done => "done",
-        CustodyAnswer::Released { .. } => "a release",
+        CustodyAnswer::Secrets { .. } => "secrets",
         CustodyAnswer::Attestation(_) => "an attestation",
         CustodyAnswer::Signature { .. } => "a signature",
         CustodyAnswer::StationGrant(_) => "a station grant",
@@ -428,55 +428,43 @@ fn expect_done(answer: CustodyAnswer) -> Result<(), CustodyClientError> {
     }
 }
 
-/// Keys custody released (D11), each checked against its attestation and
-/// the master. P5 ends this release for every keypair; it carries the
-/// callers not yet moved to signing inside custody.
-pub struct Released {
-    /// The master the keys derive from.
+/// Secrets custody released (persona document D93), in request order, with
+/// the persona they come from. Prints its salts, never a secret.
+pub struct Secrets {
+    /// The persona's master public key.
     pub master: Ed25519PublicKey,
-    /// Each salt with its keypair and the master's attestation.
-    pub keys: Vec<(Vec<u8>, Ed25519Keypair, DerivedKeyAttestation)>,
+    /// Each salt with its 32 bytes.
+    pub secrets: Vec<(Vec<u8>, Zeroizing<[u8; 32]>)>,
 }
 
-/// Names the salts; never prints a key.
-impl std::fmt::Debug for Released {
+impl std::fmt::Debug for Secrets {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let salts: Vec<_> = self.keys.iter().map(|(salt, _, _)| salt).collect();
-        f.debug_struct("Released")
+        let salts: Vec<_> = self.secrets.iter().map(|(salt, _)| salt).collect();
+        f.debug_struct("Secrets")
             .field("salts", &salts)
             .finish_non_exhaustive()
     }
 }
 
-impl Released {
-    /// As a retained set, which signs and never hands its keys on (persona
-    /// document D95).
-    pub fn into_retained(self) -> Result<RetainedKeys, IdentityError> {
-        RetainedKeys::from_released(self.master, self.keys)
+impl Secrets {
+    /// The bytes for `salt`, taken out.
+    pub fn take(&mut self, salt: &[u8]) -> Option<Zeroizing<[u8; 32]>> {
+        let at = self.secrets.iter().position(|(asked, _)| asked == salt)?;
+        Some(self.secrets.swap_remove(at).1)
     }
 }
 
-fn expect_released(answer: CustodyAnswer) -> Result<Released, CustodyClientError> {
-    let (master, keys) = match answer {
-        CustodyAnswer::Released { master, keys } => (master, keys),
+fn expect_secrets(answer: CustodyAnswer) -> Result<Secrets, CustodyClientError> {
+    let (master, released) = match answer {
+        CustodyAnswer::Secrets { master, secrets } => (master, secrets),
         other => return Err(mismatch("release", &other)),
     };
     let master = Ed25519PublicKey::from_bytes(&master).map_err(CustodyClientError::Release)?;
-    let keys: Vec<_> = keys
+    let secrets = released
         .iter()
-        .map(|key| {
-            (
-                key.salt.clone(),
-                Ed25519Keypair::from_seed(key.seed),
-                key.attestation.clone(),
-            )
-        })
+        .map(|secret| (secret.salt.clone(), Zeroizing::new(secret.secret)))
         .collect();
-    // The checks a retained set makes: each attestation checks under its
-    // salt and names this master and the key it came with.
-    RetainedKeys::from_released(master, keys.iter().cloned())
-        .map_err(CustodyClientError::Release)?;
-    Ok(Released { master, keys })
+    Ok(Secrets { master, secrets })
 }
 
 fn expect_attestation(answer: CustodyAnswer) -> Result<DerivedKeyAttestation, CustodyClientError> {

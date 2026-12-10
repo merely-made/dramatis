@@ -38,15 +38,12 @@ fn a_call_and_its_answer_round_trip_as_json() {
 }
 
 #[test]
-fn a_released_seed_never_prints() {
-    let provider = personae::InMemoryProvider::from_seed([9; 32]);
-    let key = ReleasedKey {
-        salt: b"mesh-author".to_vec(),
-        seed: [0x5a; 32],
-        attestation: personae::IdentityProvider::attest_derived_key(&provider, b"mesh-author")
-            .unwrap(),
+fn a_released_secret_never_prints() {
+    let secret = ReleasedSecret {
+        salt: b"seal".to_vec(),
+        secret: [0x5a; 32],
     };
-    assert!(!format!("{key:?}").contains("90"));
+    assert!(!format!("{secret:?}").contains("90"));
 }
 
 #[test]

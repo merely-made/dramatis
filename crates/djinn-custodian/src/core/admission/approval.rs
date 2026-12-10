@@ -52,6 +52,54 @@ impl Core {
                 _ => None,
             })
         };
+        let signable = |source: Source, profile: &str, salt: &[u8]| {
+            grants().find_map(|(index, grant)| match grant {
+                Grant::Sign {
+                    profile: scope,
+                    purpose:
+                        PurposeRule::Derived {
+                            source: from,
+                            salts: rules,
+                        },
+                    consent,
+                } if from.matches(source)
+                    && scope.covers(profile, &current)
+                    && rules
+                        .iter()
+                        .any(|r| r.allows_under(salt, master_for(source, profile))) =>
+                {
+                    Some((index, *consent))
+                },
+                _ => None,
+            })
+        };
+        // A key custody signs with may be attested too.
+        let attestable = |source: Source, profile: &str, salt: &[u8]| {
+            grants()
+                .find_map(|(index, grant)| match grant {
+                    Grant::Attest {
+                        profile: scope,
+                        salts: rules,
+                        consent,
+                        source: from,
+                    } if from.matches(source)
+                        && scope.covers(profile, &current)
+                        && rules
+                            .iter()
+                            .any(|r| r.allows_under(salt, master_for(source, profile))) =>
+                    {
+                        Some((index, *consent))
+                    },
+                    _ => None,
+                })
+                .or_else(|| signable(source, profile, salt))
+        };
+        // A secret is released and never signed or attested with; a key
+        // signed or attested with is never released (persona document D93).
+        let secret = |source: Source, profile: &str, salt: &[u8]| {
+            releasable(source, profile, salt)
+                .filter(|_| attestable(source, profile, salt).is_none())
+        };
         let refused = || Refusal("operation-or-scope");
         match operation {
             Operation::Sign {
@@ -110,7 +158,7 @@ impl Core {
                 profile: Some(profile),
                 salts,
             } => self
-                .release_grant(Source::Persona, profile, salts, &releasable)
+                .release_grant(Source::Persona, profile, salts, &secret)
                 .map(|(i, c)| {
                     (
                         i,
@@ -133,7 +181,7 @@ impl Core {
                     Source::Persona => "derived-keys",
                     Source::Wallet => "wallet-keys",
                 };
-                self.release_grant(*source, &profile, salts, &releasable)
+                self.release_grant(*source, &profile, salts, &secret)
                     .map(|(i, c)| {
                         (
                             i,
@@ -148,25 +196,10 @@ impl Core {
                 salt,
             } => {
                 let profile = profile.clone().unwrap_or_else(|| current.clone());
-                let attestable = grants().find_map(|(index, grant)| match grant {
-                    Grant::Attest {
-                        profile: scope,
-                        salts: rules,
-                        consent,
-                        source: from,
-                    } if from.matches(*source)
-                        && scope.covers(&profile, &current)
-                        && rules
-                            .iter()
-                            .any(|r| r.allows_under(&salt.0, master_for(*source, &profile))) =>
-                    {
-                        Some((index, *consent))
-                    },
-                    _ => None,
-                });
-                let (index, consent) = attestable
-                    .or_else(|| releasable(*source, &profile, &salt.0))
-                    .ok_or_else(refused)?;
+                if releasable(*source, &profile, &salt.0).is_some() {
+                    return Err(refused());
+                }
+                let (index, consent) = attestable(*source, &profile, &salt.0).ok_or_else(refused)?;
                 Ok((
                     index,
                     consent,
@@ -183,28 +216,10 @@ impl Core {
                     return Err(Refusal("message-too-large"));
                 }
                 let profile = profile.clone().unwrap_or_else(|| current.clone());
-                let signable = grants().find_map(|(index, grant)| match grant {
-                    Grant::Sign {
-                        profile: scope,
-                        purpose:
-                            PurposeRule::Derived {
-                                source: from,
-                                salts: rules,
-                            },
-                        consent,
-                    } if from.matches(*source)
-                        && scope.covers(&profile, &current)
-                        && rules
-                            .iter()
-                            .any(|r| r.allows_under(&salt.0, master_for(*source, &profile))) =>
-                    {
-                        Some((index, *consent))
-                    },
-                    _ => None,
-                });
-                let (index, consent) = signable
-                    .or_else(|| releasable(*source, &profile, &salt.0))
-                    .ok_or_else(refused)?;
+                if releasable(*source, &profile, &salt.0).is_some() {
+                    return Err(refused());
+                }
+                let (index, consent) = signable(*source, &profile, &salt.0).ok_or_else(refused)?;
                 Ok((
                     index,
                     consent,
@@ -231,7 +246,6 @@ impl Core {
                         }
                         ("unassociated-sign", digest(&public_key.0), &message.0)
                     },
-                    UnassociatedAction::Release { public_key } => ("unassociated-release", digest(&public_key.0), &[]),
                 };
                 self.coarse(
                     principal,

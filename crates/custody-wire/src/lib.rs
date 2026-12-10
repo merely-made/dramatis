@@ -35,14 +35,15 @@ pub use face::FaceView;
 pub use contract::{
     Answer, AttestationParts, ClientMessage, DeviceEntry, DeviceService, EpochKeyRequest, Fact,
     FactCause, Limits, LockReport, Operation, Outcome, PayloadOperation, Petition, Purpose,
-    ReleasedEpochKey, ReleasedKey, ServerMessage, Session, Source, Status,
+    ReleasedEpochKey, ReleasedSecret, ServerMessage, Session, Source, Status,
 };
 pub use pairing::PairingStep;
 pub use peer::{Peer, ServerExpectation, SignedIdentity};
 pub use secret::{Bytes, Secret};
 
-/// The contract version a hello names. A server refuses any other.
-pub const VERSION: u32 = 2;
+/// The contract version a hello names. A server refuses any other. Version
+/// 3 releases secrets alone (persona document D93).
+pub const VERSION: u32 = 3;
 
 /// The proposed fixture limits of §5.6. Measure before choosing production
 /// settings; an operation is refused rather than truncated to fit them.

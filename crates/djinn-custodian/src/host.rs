@@ -11,7 +11,9 @@
 //! locked; the host is built at the first unlock and thereafter locks and
 //! unlocks in place, its holders following. Nothing here ever mints a
 //! profile or a replacement root, and no master seed leaves: Djinn receives
-//! public views, results, and the derived keys a grant names.
+//! public views, results, and the secrets a grant names. The open persona's
+//! two door keys stay here through every lock and sign for Djinn (persona
+//! document D107).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -40,11 +42,10 @@ pub use crate::wallet::publish::Documents;
 
 type Host = PersonaeHost<Box<dyn IdentityStorage>>;
 
-/// One released derived key, seed in a clearing buffer.
+/// One released secret in a clearing buffer: never a keypair (D93).
 pub struct Released {
     pub salt: Vec<u8>,
-    pub seed: Zeroizing<[u8; 32]>,
-    pub attestation: AttestationParts,
+    pub secret: Zeroizing<[u8; 32]>,
 }
 
 /// A signature made inside custody.
@@ -175,8 +176,31 @@ impl HostCustody {
     /// to date (persona document D37). Any refusal leaves everything locked.
     pub fn unlock(&mut self, passphrase: &[u8]) -> Result<(), Refusal> {
         self.open(passphrase)?;
+        self.keep_door_keys();
         self.publish_at_unlock();
         Ok(())
+    }
+
+    /// The open persona's door keys, `djinn-door`.
+    fn door_salts(&self) -> Option<[Vec<u8>; 2]> {
+        self.known_master.as_ref().map(crate::policy::door_salts)
+    }
+
+    /// Keep the open persona's door keys through every lock (D107). One not
+    /// kept leaves a door signature while locked refused as locked.
+    fn keep_door_keys(&self) {
+        if let (Some(host), Some(salts)) = (&self.host, self.door_salts()) {
+            let _ = host.retained_keys(&salts);
+        }
+    }
+
+    /// Whether `salt` is one of the open persona's door keys, which sign
+    /// here locked or not.
+    pub fn keeps(&self, source: Source, profile: Option<&str>, salt: &[u8]) -> bool {
+        source == Source::Persona
+            && self.host.is_some()
+            && profile.is_none_or(|p| Some(p) == self.profile())
+            && self.door_salts().is_some_and(|salts| salts.iter().any(|s| s == salt))
     }
 
     /// Build the host at the first unlock, unlock it in place afterwards.
@@ -298,6 +322,14 @@ impl HostCustody {
     /// Sign with the key `salt` derives, or with the persona master for an
     /// empty salt. The key never leaves this call.
     pub fn sign(&self, source: Source, profile: Option<&str>, salt: &[u8], message: &[u8]) -> Result<Signed, Refusal> {
+        if self.keeps(source, profile, salt) {
+            let salts = self.door_salts().ok_or(Refusal("locked"))?;
+            let host = self.host.as_ref().ok_or(Refusal("locked"))?;
+            let kept = host.retained_keys(&salts).map_err(identity)?;
+            let (public_key, signature) = kept.sign_derived(salt, message).map_err(identity)?;
+            let attestation = kept.attest_derived_key(salt).map_err(identity)?;
+            return Ok(Signed { public_key, signature, attestation: Some(parts(&attestation)) });
+        }
         if salt.is_empty() {
             if source != Source::Persona || profile.is_some_and(|p| Some(p) != self.profile()) {
                 return Err(Refusal("root-signature-is-the-open-persona"));
@@ -319,23 +351,24 @@ impl HostCustody {
         })
     }
 
-    /// The derived keys for `salts`, each with its attestation. Never a root.
+    /// The secret bytes of `salts` (persona document D93): never a keypair,
+    /// an attestation, a root or a door key.
     pub fn release(&self, source: Source, profile: Option<&str>, salts: &[Vec<u8>]) -> Result<([u8; 32], Vec<Released>), Refusal> {
         let provider = self.provider(source, profile)?;
-        let mut released = Vec::with_capacity(salts.len());
-        for salt in salts {
-            if salt.is_empty() {
-                return Err(Refusal("master-never-released"));
-            }
-            let key = provider.derive_keypair(salt).map_err(identity)?;
-            let attestation = provider.attest_derived_key(salt).map_err(identity)?;
-            released.push(Released {
-                salt: salt.clone(),
-                seed: Zeroizing::new(key.to_seed()),
-                attestation: parts(&attestation),
-            });
-        }
-        Ok((provider.master_public_key().to_bytes(), released))
+        let secrets = salts
+            .iter()
+            .map(|salt| {
+                if salt.is_empty() {
+                    return Err(Refusal("master-never-released"));
+                }
+                if self.keeps(source, profile, salt) {
+                    return Err(Refusal("door-key-never-released"));
+                }
+                let secret = provider.derive_secret(salt).map_err(identity)?;
+                Ok(Released { salt: salt.clone(), secret })
+            })
+            .collect::<Result<_, _>>()?;
+        Ok((provider.master_public_key().to_bytes(), secrets))
     }
 
     pub fn attest(&self, source: Source, profile: Option<&str>, salt: &[u8]) -> Result<AttestationParts, Refusal> {
@@ -365,6 +398,7 @@ impl HostCustody {
         }
         self.known_profile = profile;
         self.known_master = master;
+        self.keep_door_keys();
         Ok(())
     }
 

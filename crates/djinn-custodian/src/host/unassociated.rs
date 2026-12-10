@@ -72,9 +72,4 @@ impl HostCustody {
         Ok(Signed { public_key: key.public_key().to_bytes(), signature: key.sign(message).to_bytes(), attestation: None })
     }
 
-    /// The seed of a stored key, for a transport to bind in its own process.
-    pub fn unassociated_release(&self, public_key: &[u8]) -> Result<([u8; 32], Zeroizing<[u8; 32]>), Refusal> {
-        let key = self.unassociated_load(public_key)?;
-        Ok((key.public_key().to_bytes(), Zeroizing::new(key.to_seed())))
-    }
 }

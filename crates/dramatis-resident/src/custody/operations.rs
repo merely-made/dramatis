@@ -42,8 +42,8 @@ pub fn epoch_keys(
         .collect()
 }
 
-/// Release `salts`' keys from `source`, each with its attestation (D11).
-/// The declaration and grant admitted the salts; the floors hold here.
+/// The secret bytes of `salts` from `source` (persona document D93). The
+/// declaration and grant admitted them as secrets; the floors hold here.
 pub(super) async fn release(
     keeper: &Keeper,
     app: &AppId,
@@ -60,12 +60,12 @@ pub(super) async fn release(
         return Err(CustodyRefusal::NotReleasable);
     }
     let host = Arc::clone(keeper.host());
-    let (master, keys) =
+    let (master, secrets) =
         tokio::task::spawn_blocking(move || host.release(source, profile.as_ref(), &salts))
             .await
             .map_err(failed)??;
-    tracing::info!(app = %app, keys = keys.len(), ?source, "released derived keys");
-    Ok(CustodyAnswer::Released { master, keys })
+    tracing::info!(app = %app, secrets = secrets.len(), ?source, "released secrets");
+    Ok(CustodyAnswer::Secrets { master, secrets })
 }
 
 /// The root's attestation of `salt`'s key; no key crosses.

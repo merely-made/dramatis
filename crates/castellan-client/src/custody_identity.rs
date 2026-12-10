@@ -8,13 +8,13 @@
 //! application whose code derives keys through a provider (dramatis repo
 //! plan, DR-C; D11, D12).
 //!
-//! [`CustodyIdentity`] answers `derive_keypair` with a release djinn makes
-//! under its policy, one salt at a time, and holds what it was given until
-//! the vault locks: a watcher on the lock broadcast drops every held key the
-//! moment djinn reports Locked or goes away. Attestations and signatures for
-//! salts djinn will not release (root-level acts, D11) are made inside djinn
-//! through [`CustodyIdentity::attest_derived_key`],
-//! [`CustodyIdentity::sign`] and [`CustodyIdentity::issue_certificate`].
+//! [`CustodyIdentity`] hands out no keypair (persona document D92): it signs
+//! and attests inside djinn through [`CustodyIdentity::sign_derived`],
+//! [`CustodyIdentity::attest_derived_key`], [`CustodyIdentity::sign`] and
+//! [`CustodyIdentity::issue_certificate`], and answers
+//! [`IdentityProvider::derive_secret`] with a declared secret's bytes (D93).
+//! It holds attestations until the vault locks: a watcher on the lock
+//! broadcast drops them the moment djinn reports Locked or goes away.
 //!
 //! Calls run on the provider's own thread, so the provider can be used from
 //! inside or outside a tokio runtime. With djinn absent or Locked,
@@ -27,6 +27,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
+
+use zeroize::Zeroizing;
 
 use dramatis::roster::Roster;
 use dramatis::view::VaultLockView;
@@ -103,7 +105,7 @@ pub struct CustodyIdentity {
     job_thread: Mutex<Option<std::thread::JoinHandle<()>>>,
     watch_thread: Mutex<Option<std::thread::JoinHandle<()>>>,
     call_timeout: Option<Duration>,
-    held: Arc<Mutex<HashMap<Vec<u8>, (Ed25519Keypair, DerivedKeyAttestation)>>>,
+    held: Arc<Mutex<HashMap<Vec<u8>, DerivedKeyAttestation>>>,
     locked: Arc<AtomicBool>,
     epoch: Arc<AtomicU64>,
     stop: Arc<AtomicBool>,
@@ -371,20 +373,20 @@ impl IdentityProvider for CustodyIdentity {
         self.master
     }
 
-    /// The key djinn releases for `salt` (D11); [`IdentityError::Locked`]
-    /// while pending, and an error naming the refusal for a salt djinn keeps.
-    fn derive_keypair(&self, salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {
+    /// Custody hands out no keypair (persona document D92): sign with
+    /// [`Self::sign_derived`], or ask for a declared secret's bytes.
+    fn derive_keypair(&self, _salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {
+        Err(IdentityError::DerivationFailed(
+            "custody hands out no keypair; sign in custody or declare a secret".into(),
+        ))
+    }
+
+    /// The bytes of the declared secret `salt`, released by djinn (D93);
+    /// [`IdentityError::Locked`] while pending.
+    fn derive_secret(&self, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>, IdentityError> {
         self.pending()?;
-        if let Some((keypair, _)) = self
-            .held
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(salt)
-        {
-            return Ok(keypair.clone());
-        }
         let asked = salt.to_vec();
-        let released = self
+        let mut released = self
             .ask(move |client| client.release(KeySource::Persona, vec![asked]))
             .map_err(identity_error)?;
         if released.master != self.master {
@@ -392,22 +394,19 @@ impl IdentityProvider for CustodyIdentity {
                 "djinn now speaks as a different persona; reconnect".into(),
             ));
         }
-        let (_, keypair, attestation) = (released.keys.into_iter())
-            .find(|(asked, _, _)| asked == salt)
+        let secret = released
+            .take(salt)
             .ok_or_else(|| IdentityError::DerivationFailed("djinn released another salt".into()))?;
-        let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
-        held.insert(salt.to_vec(), (keypair.clone(), attestation));
         if self.is_locked() {
-            held.clear();
             return Err(IdentityError::Locked);
         }
-        Ok(keypair)
+        Ok(secret)
     }
 
     /// The master's attestation for `salt`'s key, signed inside djinn.
     fn attest_derived_key(&self, salt: &[u8]) -> Result<DerivedKeyAttestation, IdentityError> {
         self.pending()?;
-        if let Some((_, attestation)) = self
+        if let Some(attestation) = self
             .held
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -420,7 +419,14 @@ impl IdentityProvider for CustodyIdentity {
             .ask(move |client| client.attest(KeySource::Persona, asked))
             .map_err(identity_error)?;
         match attestation.check(salt) {
-            Ok(checked) if checked.master() == &self.master.to_bytes() => Ok(attestation),
+            Ok(checked) if checked.master() == &self.master.to_bytes() => {
+                let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
+                held.insert(salt.to_vec(), attestation.clone());
+                if self.is_locked() {
+                    held.clear();
+                }
+                Ok(attestation)
+            },
             _ => Err(IdentityError::DerivationFailed(
                 "djinn's attestation does not name this persona".into(),
             )),

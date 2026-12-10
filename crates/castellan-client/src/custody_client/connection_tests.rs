@@ -37,17 +37,12 @@ async fn connection(client: tokio::io::DuplexStream) -> AppConnection {
 }
 
 fn released_answer() -> crate::custody::CustodyAnswer {
-    use crate::custody::{CustodyAnswer, ReleasedKey};
-    use personae::IdentityProvider;
-    let salt = b"test-release-key".to_vec();
-    let provider = personae::InMemoryProvider::from_seed([9; 32]);
-    let attestation = provider.attest_derived_key(&salt).unwrap();
-    CustodyAnswer::Released {
+    use crate::custody::{CustodyAnswer, ReleasedSecret};
+    CustodyAnswer::Secrets {
         master: [0x5a; 32],
-        keys: vec![ReleasedKey {
-            salt,
-            seed: [0x6b; 32],
-            attestation,
+        secrets: vec![ReleasedSecret {
+            salt: b"test-release-key".to_vec(),
+            secret: [0x6b; 32],
         }],
     }
 }

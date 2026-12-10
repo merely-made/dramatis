@@ -371,27 +371,27 @@ impl CustodyEpoch {
     }
 }
 
-/// One released key: its salt, the derived seed and the master's attestation.
+/// One released secret: its salt and 32 bytes, never a keypair (persona
+/// document D93).
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ReleasedKey {
+pub struct ReleasedSecret {
     #[serde(with = "b64")]
     pub salt: Vec<u8>,
     #[serde(with = "b64_32")]
-    pub seed: [u8; 32],
-    pub attestation: DerivedKeyAttestation,
+    pub secret: [u8; 32],
 }
 
-impl std::fmt::Debug for ReleasedKey {
+impl std::fmt::Debug for ReleasedSecret {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ReleasedKey")
+        f.debug_struct("ReleasedSecret")
             .field("salt_len", &self.salt.len())
             .finish_non_exhaustive()
     }
 }
 
-impl Drop for ReleasedKey {
+impl Drop for ReleasedSecret {
     fn drop(&mut self) {
-        zeroize::Zeroize::zeroize(&mut self.seed);
+        zeroize::Zeroize::zeroize(&mut self.secret);
     }
 }
 
@@ -420,10 +420,11 @@ pub enum CustodyAnswer {
     Roster(Roster),
     /// The call changed state and has nothing to report.
     Done,
-    Released {
+    /// The secrets asked for, and the persona they come from.
+    Secrets {
         #[serde(with = "b64_32")]
         master: [u8; 32],
-        keys: Vec<ReleasedKey>,
+        secrets: Vec<ReleasedSecret>,
     },
     Attestation(DerivedKeyAttestation),
     Signature {

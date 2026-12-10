@@ -73,15 +73,14 @@ impl Core {
                 attestation: signed.attestation,
             })
         };
-        let released = |(master, keys): ([u8; 32], Vec<crate::host::Released>)| {
-            success(Answer::Released {
+        let released = |(master, secrets): ([u8; 32], Vec<crate::host::Released>)| {
+            success(Answer::Secrets {
                 master_public_key: master,
-                keys: keys
+                secrets: secrets
                     .into_iter()
-                    .map(|r| ReleasedKey {
+                    .map(|r| ReleasedSecret {
                         salt: Bytes(r.salt),
-                        seed: Secret::copy_from(&*r.seed),
-                        attestation: r.attestation,
+                        secret: Secret::copy_from(&*r.secret),
                     })
                     .collect(),
             })
@@ -144,12 +143,6 @@ impl Core {
                     .vault
                     .unassociated_sign(&public_key.0, &message.0)
                     .map_or_else(refuse, signature),
-                UnassociatedAction::Release { public_key } => self
-                    .vault
-                    .unassociated_release(&public_key.0)
-                    .map_or_else(refuse, |(public_key, seed)| {
-                        success(Answer::Seed { public_key, seed: Secret::copy_from(&*seed) })
-                    }),
             },
             Operation::MintSshCertificate { profile, public_key, principals, valid_for_secs } => self
                 .vault

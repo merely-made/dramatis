@@ -154,14 +154,14 @@ pub fn station_storage_salt(record_scope: &[u8]) -> Vec<u8> {
     salt
 }
 
-/// Whether `salt` belongs to a Reticulum station, controller, station
-/// control or station storage derivation, for a releasing authority's
-/// namespace check.
+/// Whether `salt` is a station's or a controller's Reticulum identity or a
+/// station's storage key: the station keys custody releases as secrets
+/// (dramatis persona document D106). A station's control key signs in
+/// custody and is not one.
 pub fn is_reticulum_salt(salt: &[u8]) -> bool {
     [
         RETICULUM_STATION_DOMAIN,
         RETICULUM_CONTROLLER_DOMAIN,
-        STATION_CONTROL_DOMAIN,
         STATION_STORAGE_DOMAIN,
     ]
     .iter()

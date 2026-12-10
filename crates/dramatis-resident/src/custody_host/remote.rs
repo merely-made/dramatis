@@ -19,8 +19,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use castellan_client::custody::{
-    CustodyRefusal, EpochKeyRequest, KeySource, ReleasedDeviceKey, ReleasedEpochKey, ReleasedKey,
-    StationGrantRequest,
+    CustodyRefusal, EpochKeyRequest, KeySource, ReleasedDeviceKey, ReleasedEpochKey,
+    ReleasedSecret, StationGrantRequest,
 };
 use castellan_client::custody_payload::{
     PayloadBytes, PayloadOperation as AppPayload, PayloadRequest, PayloadResult,
@@ -37,8 +37,9 @@ use dramatis::intents::{
 use dramatis::view::{IdentitySurfaceSnapshot, VaultLockView};
 use personae::{
     Ed25519Keypair, Ed25519PublicKey, IdentityError, IdentityProvider, PersonaId, ProfileId,
-    RetainedKeys,
+    RetainedKeys, RetainedSigner,
 };
+use zeroize::Zeroizing;
 
 use super::{
     LockHolder, ResidentCustody, VaultOutput, WalletPublic, refusal,
@@ -57,6 +58,8 @@ struct State {
 
 /// Custody held by the custodian.
 pub struct RemoteHost {
+    /// This host, for the door's kept keys to sign through (D107).
+    me: std::sync::Weak<RemoteHost>,
     installed: InstalledCustodian,
     client: Mutex<Option<Arc<Client>>>,
     state: Mutex<State>,
@@ -113,7 +116,8 @@ impl RemoteHost {
     /// the custodian unlocks holding another, identity stays pending and the
     /// vault view carries the mismatch.
     pub fn connect_wanting(installed: InstalledCustodian, profile: Option<ProfileId>) -> Result<Arc<Self>, String> {
-        let host = Arc::new(Self {
+        let host = Arc::new_cyclic(|me| Self {
+            me: me.clone(),
             installed,
             client: Mutex::new(None),
             state: Mutex::new(State {
@@ -308,55 +312,45 @@ impl RemoteHost {
         self.lock.send_replace(VaultLockView::Unlocked);
     }
 
-    fn released(
+    /// The secret bytes of `salts`, in order (persona document D93).
+    fn secrets(
         &self,
         source: Source,
         profile: Option<&ProfileId>,
         salts: &[Vec<u8>],
-    ) -> Result<
-        (
-            [u8; 32],
-            Vec<(Vec<u8>, Ed25519Keypair, insigne::DerivedKeyAttestation)>,
-        ),
-        CustodyRefusal,
-    > {
+    ) -> Result<([u8; 32], Vec<(Vec<u8>, Zeroizing<[u8; 32]>)>), CustodyRefusal> {
         let operation = Operation::Derive {
             source,
             profile: profile.map(|p| p.0.clone()),
             salts: salts.iter().map(|s| Bytes(s.clone())).collect(),
         };
-        let Answer::Released {
+        let Answer::Secrets {
             master_public_key,
-            keys,
+            secrets,
         } = self.call(operation, PROMPTED)?
         else {
             return Err(unexpected());
         };
-        if keys.len() != salts.len() || keys.iter().zip(salts).any(|(k, s)| &k.salt.0 != s) {
+        if secrets.len() != salts.len() || secrets.iter().zip(salts).any(|(k, s)| &k.salt.0 != s) {
             return Err(unexpected());
         }
-        let master = Ed25519PublicKey::from_bytes(&master_public_key).map_err(|_| unexpected())?;
-        let mut out = Vec::with_capacity(keys.len());
-        for key in keys {
-            let seed = zeroize::Zeroizing::new(
-                <[u8; 32]>::try_from(key.seed.expose()).map_err(|_| unexpected())?,
-            );
-            let attestation = insigne::DerivedKeyAttestation::from_parts(
-                key.attestation.master,
-                key.attestation.derived,
-                key.attestation.signature.0,
-            );
-            out.push((key.salt.0, Ed25519Keypair::from_seed(*seed), attestation));
+        let mut out = Vec::with_capacity(secrets.len());
+        for secret in secrets {
+            let bytes = <[u8; 32]>::try_from(secret.secret.expose()).map_err(|_| unexpected())?;
+            out.push((secret.salt.0, Zeroizing::new(bytes)));
         }
-        // The same checks a retained release makes: every attestation checks
-        // under its salt, names this master and names the key it came with.
-        RetainedKeys::from_released(
-            master,
-            out.iter()
-                .map(|(s, k, a)| (s.clone(), Ed25519Keypair::from_seed(k.to_seed()), a.clone())),
-        )
-        .map_err(|_| unexpected())?;
         Ok((master_public_key, out))
+    }
+}
+
+/// The door's kept keys: the custodian signs with them through its lock
+/// (persona document D107).
+struct KeptByCustodian(std::sync::Weak<RemoteHost>);
+
+impl RetainedSigner for KeptByCustodian {
+    fn sign_retained(&self, salt: &[u8], message: &[u8]) -> Result<[u8; 64], IdentityError> {
+        let host = self.0.upgrade().ok_or(IdentityError::Locked)?;
+        host.sign_derived(salt, message).map(|(_, signature)| signature)
     }
 }
 
@@ -367,12 +361,19 @@ impl IdentityProvider for RemoteHost {
             .expect("composed only after the custodian opened the vault")
     }
 
-    fn derive_keypair(&self, salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {
-        match self.released(Source::Persona, None, &[salt.to_vec()]) {
-            Ok((_, mut keys)) => Ok(keys.remove(0).1),
-            Err(CustodyRefusal::Locked) => Err(IdentityError::Locked),
-            Err(other) => Err(IdentityError::Backend(format!("{other:?}"))),
-        }
+    /// The custodian hands out no keypair (persona document D92).
+    fn derive_keypair(&self, _salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {
+        Err(IdentityError::DerivationFailed(
+            "custody hands out no keypair; sign in custody or declare a secret".into(),
+        ))
+    }
+
+    /// A declared secret's bytes (D93).
+    fn derive_secret(&self, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>, IdentityError> {
+        let (_, mut secrets) = self
+            .secrets(Source::Persona, None, &[salt.to_vec()])
+            .map_err(identity_refusal)?;
+        Ok(secrets.remove(0).1)
     }
 
     fn attest_derived_key(

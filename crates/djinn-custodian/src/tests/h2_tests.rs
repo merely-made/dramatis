@@ -119,7 +119,8 @@ fn derived_keys_of_either_root_are_answered_where_the_key_is() {
     let dir = vault();
     let grants = base(json!([
         {"operation": "release", "profile": "any", "salts": [{"prefix": "app/"}], "consent": "none"},
-        {"operation": "release", "profile": "current", "source": "wallet", "salts": [{"prefix": "app/"}], "consent": "none"}
+        {"operation": "release", "profile": "current", "source": "wallet", "salts": [{"prefix": "app/"}], "consent": "none"},
+        {"operation": "sign", "profile": "current", "purpose": {"purpose": "derived", "salts": [{"prefix": "act/"}]}, "consent": "none"}
     ]));
     let mut h = Harness::new(config(&dir, "deny", grants));
     let session = h.open(djinn());
@@ -130,23 +131,28 @@ fn derived_keys_of_either_root_are_answered_where_the_key_is() {
         salts: vec![Bytes(salt.as_bytes().to_vec())],
     };
     for (profile, id) in [(None, "work"), (Some("home"), "home")] {
-        let Answer::Released { master_public_key, keys } = answer(h.outcome(session, derive(Source::Persona, profile, "app/a"))) else { panic!() };
+        let Answer::Secrets { master_public_key, secrets } = answer(h.outcome(session, derive(Source::Persona, profile, "app/a"))) else { panic!() };
         let vault = direct(dir.path(), id);
         assert_eq!(master_public_key, vault.master_public_key().to_bytes());
-        assert_eq!(keys[0].seed.expose(), vault.derive_keypair(b"app/a").unwrap().to_seed());
+        assert_eq!(secrets[0].secret.expose(), vault.derive_keypair(b"app/a").unwrap().to_seed());
     }
-    for refused in ["other", ""] {
+    for refused in ["other", "", "act/a"] {
         assert_eq!(code(&h.outcome(session, derive(Source::Persona, None, refused))), "operation-or-scope");
     }
+    // A secret is never attested or signed with (persona document D93).
+    let secret_attest = Operation::Attest { source: Source::Persona, profile: None, salt: Bytes(b"app/a".to_vec()) };
+    assert_eq!(code(&h.outcome(session, secret_attest)), "operation-or-scope");
+    let secret_sign = Operation::SignDerived { source: Source::Persona, profile: None, salt: Bytes(b"app/a".to_vec()), message: Bytes(b"act".to_vec()) };
+    assert_eq!(code(&h.outcome(session, secret_sign)), "operation-or-scope");
 
-    let attest = Operation::Attest { source: Source::Persona, profile: None, salt: Bytes(b"app/a".to_vec()) };
+    let attest = Operation::Attest { source: Source::Persona, profile: None, salt: Bytes(b"act/a".to_vec()) };
     let Answer::Attestation { attestation } = answer(h.outcome(session, attest)) else { panic!() };
     let work = direct(dir.path(), "work");
-    let derived = work.derive_keypair(b"app/a").unwrap().public_key().to_bytes();
+    let derived = work.derive_keypair(b"act/a").unwrap().public_key().to_bytes();
     let parts = insigne::DerivedKeyAttestation::from_parts(attestation.master, attestation.derived, attestation.signature.0);
-    assert_eq!(parts.check(b"app/a").unwrap().derived(), &derived);
+    assert_eq!(parts.check(b"act/a").unwrap().derived(), &derived);
 
-    let sign = Operation::SignDerived { source: Source::Persona, profile: None, salt: Bytes(b"app/a".to_vec()), message: Bytes(b"act".to_vec()) };
+    let sign = Operation::SignDerived { source: Source::Persona, profile: None, salt: Bytes(b"act/a".to_vec()), message: Bytes(b"act".to_vec()) };
     let Answer::Signature { public_key, signature, .. } = answer(h.outcome(session, sign)) else { panic!() };
     assert_eq!(public_key, derived);
     assert!(personae::Ed25519PublicKey::from_bytes(&public_key).unwrap().verify(b"act", &personae::Ed25519Signature::from_bytes(&signature)));
@@ -157,10 +163,10 @@ fn derived_keys_of_either_root_are_answered_where_the_key_is() {
     // and the wallet root answers from there.
     let work_root = personae::carry::PersonaChainRoot(work.master_public_key().to_bytes());
     let seed = castellan::custody::wallet::ensure_wallet_state(&wallet(&dir), work_root, "fixture").unwrap();
-    let Answer::Released { master_public_key, keys } = answer(h.outcome(session, derive(Source::Wallet, None, "app/w"))) else { panic!() };
+    let Answer::Secrets { master_public_key, secrets } = answer(h.outcome(session, derive(Source::Wallet, None, "app/w"))) else { panic!() };
     let wallet = personae::InMemoryProvider::from_seed(seed);
     assert_eq!(master_public_key, wallet.master_public_key().to_bytes());
-    assert_eq!(keys[0].seed.expose(), wallet.derive_keypair(b"app/w").unwrap().to_seed());
+    assert_eq!(secrets[0].secret.expose(), wallet.derive_keypair(b"app/w").unwrap().to_seed());
 }
 
 #[test]
@@ -245,22 +251,45 @@ fn passphrase_change_needs_the_manage_grant() {
 }
 
 #[test]
-fn the_door_rule_releases_exactly_the_open_profiles_door_keys() {
+fn the_door_keys_sign_here_through_a_lock_and_are_never_released() {
     let dir = vault();
-    let grants = base(json!([{"operation": "release", "profile": "any", "salts": [{"named": "djinn-door"}], "consent": "none"}]));
+    let work = direct(dir.path(), "work");
+    let door = crate::policy::door_salts(&work.master_public_key().to_bytes());
+    // Even a grant naming them releases no door key.
+    let releasing = base(json!([{"operation": "release", "profile": "any", "salts": [{"named": "djinn-door"}], "consent": "none"}]));
+    let mut r = Harness::new(config(&dir, "deny", releasing));
+    let session = r.open(djinn());
+    r.unlock(session);
+    let derive = Operation::Derive { source: Source::Persona, profile: None, salts: door.iter().cloned().map(Bytes).collect() };
+    assert_eq!(code(&r.outcome(session, derive)), "door-key-never-released");
+    drop(r);
+
+    // Per-generation, with no consent mechanism: the unlock's consent alone.
+    let grants = base(json!([
+        {"operation": "sign", "profile": "current", "purpose": {"purpose": "derived", "salts": [{"named": "djinn-door"}]}, "consent": "per-generation"}
+    ]));
     let mut h = Harness::new(config(&dir, "deny", grants));
     let session = h.open(djinn());
     h.unlock(session);
-    let derive = |profile: Option<&str>, salts: Vec<Vec<u8>>| Operation::Derive {
+    let sign = |profile: Option<&str>, salt: &[u8], message: &[u8]| Operation::SignDerived {
         source: Source::Persona,
         profile: profile.map(str::to_string),
-        salts: salts.into_iter().map(Bytes).collect(),
+        salt: Bytes(salt.to_vec()),
+        message: Bytes(message.to_vec()),
     };
-    let work = direct(dir.path(), "work");
-    let door = crate::policy::door_salts(&work.master_public_key().to_bytes());
-    let Answer::Released { keys, .. } = answer(h.outcome(session, derive(None, door.to_vec()))) else { panic!() };
-    for (key, salt) in keys.iter().zip(&door) {
-        assert_eq!(key.seed.expose(), work.derive_keypair(salt).unwrap().to_seed());
+    let signed_by = |h: &mut Harness, salt: &[u8]| {
+        let Answer::Signature { public_key, signature, .. } = answer(h.outcome(session, sign(None, salt, b"hello"))) else { panic!() };
+        (public_key, signature)
+    };
+    for salt in &door {
+        let key = work.derive_keypair(salt).unwrap();
+        assert_eq!(signed_by(&mut h, salt), (key.public_key().to_bytes(), key.sign(b"hello").to_bytes()));
+    }
+    // Locked, the custodian still signs with them and nothing else (D107).
+    assert!(matches!(answer(h.outcome(session, Operation::Lock {})), Answer::Lock { .. }));
+    for salt in &door {
+        let key = work.derive_keypair(salt).unwrap();
+        assert_eq!(signed_by(&mut h, salt), (key.public_key().to_bytes(), key.sign(b"hello").to_bytes()), "locked");
     }
     let guest = insigne::delegation::delegation_signing_salt(&insigne::delegation::CapabilityScope {
         domain: "mere.graphshell".into(),
@@ -268,9 +297,11 @@ fn the_door_rule_releases_exactly_the_open_profiles_door_keys() {
         path_prefix: "/".into(),
         actions: Default::default(),
     });
-    assert_eq!(code(&h.outcome(session, derive(None, vec![guest]))), "operation-or-scope", "a guest scope key stays sign-only");
+    assert_eq!(code(&h.outcome(session, sign(None, &guest, b"hello"))), "locked");
+    h.unlock(session);
+    assert_eq!(code(&h.outcome(session, sign(None, &guest, b"hello"))), "operation-or-scope", "a guest scope key is not a door key");
     let home = crate::policy::door_salts(&direct(dir.path(), "home").master_public_key().to_bytes());
-    assert_eq!(code(&h.outcome(session, derive(Some("home"), home.to_vec()))), "operation-or-scope", "only the open profile's doors");
+    assert_eq!(code(&h.outcome(session, sign(Some("home"), &home[0], b"hello"))), "operation-or-scope", "only the open profile's doors");
 }
 
 #[test]
@@ -290,16 +321,33 @@ fn the_installed_grants_parse_on_every_platform_and_cover_djinns_own_keys() {
         writer.extend_from_slice(&graph);
         let mut prekey = b"stickleback/group-prekey-identity/v1".to_vec();
         prekey.extend_from_slice(&graph);
-        let batches: Vec<Vec<Vec<u8>>> = vec![
-            crate::policy::door_salts(&master).to_vec(),
-            vec![b"mesh-author".to_vec(), b"distillery-personal-mesh".to_vec()],
-            vec![writer],
-            vec![prekey],
-            vec![b"graphshell/endpoint-session/coop/v1".to_vec()],
+        let mut group = b"graphshell.personal-graph.group-session/v1/".to_vec();
+        group.extend_from_slice(&graph);
+        // Data keys are released as secrets (persona document D93).
+        let secrets: Vec<Vec<u8>> = vec![
+            b"mere.djinn/inference/data/v1".to_vec(),
+            group,
+            b"woodshed.practice-session.seal.v1".to_vec(),
+            b"turnstone.place.secrets.v1/moot".to_vec(),
+            b"personae/gemini-client-identity/v1/capsule".to_vec(),
         ];
-        for salts in batches {
-            let derive = Operation::Derive { source: Source::Persona, profile: None, salts: salts.into_iter().map(Bytes).collect() };
-            assert!(matches!(h.outcome(session, derive), Outcome::Success { .. }));
+        let derive = Operation::Derive { source: Source::Persona, profile: None, salts: secrets.into_iter().map(Bytes).collect() };
+        assert!(matches!(answer(h.outcome(session, derive)), Answer::Secrets { secrets, .. } if secrets.len() == 5));
+        // Authors, carriers and agreement keys are never released (D92):
+        // the writers sign here, and the old persona-wide carriers and the
+        // Noise agreement key are not granted at all.
+        let door = crate::policy::door_salts(&master).to_vec();
+        let never: Vec<Vec<u8>> = [door, vec![writer.clone(), prekey.clone(),
+            b"mere.gemot.objects.v1/place".to_vec(), b"mesh-author".to_vec(),
+            b"isocosm/table/v1".to_vec(), b"graphshell/endpoint-session/coop/v1".to_vec(),
+            b"turnstone.commons.noise.v1/place".to_vec()]].concat();
+        for salt in never {
+            let derive = Operation::Derive { source: Source::Persona, profile: None, salts: vec![Bytes(salt.clone())] };
+            assert_eq!(code(&h.outcome(session, derive)), "operation-or-scope", "{}", String::from_utf8_lossy(&salt));
+        }
+        for salt in [writer, prekey, b"mere.gemot.objects.v1/place".to_vec()] {
+            let sign = Operation::SignDerived { source: Source::Persona, profile: None, salt: Bytes(salt), message: Bytes(b"m".to_vec()) };
+            assert!(matches!(answer(h.outcome(session, sign)), Answer::Signature { .. }));
         }
         let domain_salt = [b"mere/domain-writer/v1/".as_slice(), &[42; 64]].concat();
         let for_domain = |salt: &[u8]| Operation::Derive {

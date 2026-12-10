@@ -354,5 +354,5 @@ fn a_derived_salt_signs_inside_custody_and_releases_nothing() {
     let (public, signature) = identity.sign_derived(b"app.author", b"op").unwrap();
     assert_eq!(public, expected.to_bytes());
     assert!(expected.verify(b"op", &personae::Ed25519Signature::from_bytes(&signature)));
-    assert!(identity.held.lock().unwrap().is_empty(), "nothing was released");
+    assert!(identity.derive_keypair(b"app.author").is_err(), "no keypair leaves custody");
 }

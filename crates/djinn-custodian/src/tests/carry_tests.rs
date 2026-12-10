@@ -55,8 +55,8 @@ fn config(dir: &tempfile::TempDir, profile: &str) -> Config {
 
 fn wallet_derived(h: &mut Harness, session: crate::core::SessionId) -> [u8; 32] {
     let derive = Operation::Derive { source: Source::Wallet, profile: None, salts: vec![Bytes(b"app/w".to_vec())] };
-    let Answer::Released { keys, .. } = answer(h.outcome(session, derive)) else { panic!() };
-    keys[0].seed.expose().try_into().unwrap()
+    let Answer::Secrets { secrets, .. } = answer(h.outcome(session, derive)) else { panic!() };
+    secrets[0].secret.expose().try_into().unwrap()
 }
 
 #[test]

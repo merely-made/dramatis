@@ -235,8 +235,8 @@ impl BlockingCustodyClient {
         &mut self,
         source: KeySource,
         salts: Vec<Vec<u8>>,
-    ) -> Result<Released, CustodyClientError> {
-        expect_released(self.call(CustodyCall::Release { source, salts })?)
+    ) -> Result<Secrets, CustodyClientError> {
+        expect_secrets(self.call(CustodyCall::Release { source, salts })?)
     }
 
     /// See [`CustodyClient::attest`].

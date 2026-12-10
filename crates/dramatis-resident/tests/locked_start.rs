@@ -179,7 +179,7 @@ fn a_late_unlock_holding_another_profile_keeps_identity_pending_and_names_both()
     assert_eq!(status.profile_mismatch.as_ref(), Some(&mismatch), "the status carries it for the surface");
 
     // Key calls refuse and name both profiles, though the custodian is unlocked.
-    let refused = format!("{:?}", custody.host.derive_keypair(b"salt").err().expect("derive refuses"));
+    let refused = format!("{:?}", custody.host.derive_secret(b"salt").err().expect("a release refuses"));
     assert!(refused.contains("identity is pending") && refused.contains("owner") && refused.contains("other"), "{refused}");
     let signed = custody.host.sign(KeySource::Persona, None, b"salt", b"message");
     assert!(format!("{signed:?}").contains("identity is pending"), "{signed:?}");
@@ -210,10 +210,10 @@ fn an_owners_own_switch_moves_the_wanted_profile() {
         assert!(Instant::now() < deadline, "the host never saw the unlock");
         std::thread::sleep(Duration::from_millis(50));
     }
-    assert!(custody.host.derive_keypair(b"mesh-author").is_ok(), "the wanted profile is held");
+    assert!(custody.host.attest_derived_key(b"mesh-author").is_ok(), "the wanted profile is held");
 
     custody.host.switch_profile(SwitchProfileIntentV1 { profile: "other".into() }).expect("the owner's switch");
     assert_eq!(custody.host.current_profile_id().0, "other");
     assert_eq!(custody.host.snapshot().unwrap().vault.profile_mismatch, None, "no false mismatch");
-    assert!(custody.host.derive_keypair(b"mesh-author").is_ok(), "identity follows the switch");
+    assert!(custody.host.attest_derived_key(b"mesh-author").is_ok(), "identity follows the switch");
 }

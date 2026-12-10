@@ -2587,6 +2587,18 @@ Not rulings. Each is what the P2 lane was briefed to build.
     only a custody writer goes through stickleback's `Writer`.
   - Tests use a fixture device made from one seed: an in-process writer, a derived carrier and
     no documents.
+- In P5's custody as built (D92, D93, D107):
+  - A release answers `secrets`, each salt with its 32 bytes and the root's public key, which
+    are the bytes today's seed has, so a store sealed before keeps opening. Custody's wire is
+    version 3.
+  - A salt a grant releases is refused for signing and attesting, and a grant to sign implies
+    one to attest. The unassociated key's release is gone: nothing called it.
+  - The door's signing grant is per-generation, like the rest of djinn's. The unlock that kept
+    the door keys consents for them until the next unlock, through any lock between, as djinn's
+    own retained keys signed without asking. A grant of `none` for a same-user principal is
+    refused outside development mode, so it could not stand.
+  - Djinn's door holds the attestations alone and signs through the custodian; a door key is
+    refused to any release, whatever a grant names (`door-key-never-released`).
 
 ### Found on the way
 

@@ -45,8 +45,8 @@ pub enum Operation {
         salt: Bytes,
         message: Bytes,
     },
-    /// Release the reviewed derived keys for `salts`, each with the master's
-    /// attestation. Never the master.
+    /// The secret bytes of each of `salts`, granted as secrets: never a
+    /// keypair, an attestation or the master (persona document D92, D93).
     Release { profile: String, salts: Vec<Bytes> },
     /// Lock now. Admission closes before the reply.
     Lock {},
@@ -56,8 +56,9 @@ pub enum Operation {
     Unlock { passphrase: Secret },
     /// Withdraw a named principal's grants until the custodian restarts.
     Revoke { principal: String },
-    /// Derive and release keys from the persona (`profile`, or the open one)
-    /// or the wallet's identity seed. H2's general form of [`Self::Release`].
+    /// The secret bytes of `salts` from the persona (`profile`, or the open
+    /// one) or the wallet's identity seed. H2's general form of
+    /// [`Self::Release`].
     Derive {
         source: Source,
         profile: Option<String>,
@@ -361,9 +362,6 @@ pub enum UnassociatedAction {
     Create {},
     /// Sign inside custody with the key `public_key` names.
     Sign { public_key: Bytes, message: Bytes },
-    /// Release the seed so a transport can bind the key in its own process,
-    /// as a derived key is released.
-    Release { public_key: Bytes },
 }
 
 /// What a successful operation answers.
@@ -382,14 +380,15 @@ pub enum Answer {
         /// root signature.
         attestation: Option<AttestationParts>,
     },
-    Released {
+    /// The secret bytes of each salt asked for, in order, and the public key
+    /// of the root they come from (D93).
+    Secrets {
         #[serde(with = "fixed")]
         master_public_key: [u8; 32],
-        keys: Vec<ReleasedKey>,
+        secrets: Vec<ReleasedSecret>,
     },
-    /// A released unassociated key or device carrier key: its public half
-    /// and seed. For a device key-agreement key, its X25519 public half and
-    /// secret.
+    /// A released device carrier key: its public half and seed. For a
+    /// device key-agreement key, its X25519 public half and secret.
     Seed {
         #[serde(with = "fixed")]
         public_key: [u8; 32],
@@ -512,14 +511,13 @@ pub struct Status {
     pub wallet_carry: Option<String>,
 }
 
-/// One released derived key: the salt, its seed and the master's
-/// attestation for it.
+/// One released secret: the salt and its 32 bytes, the seed a derived key
+/// would have; never its public half or an attestation (D93).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ReleasedKey {
+pub struct ReleasedSecret {
     pub salt: Bytes,
-    pub seed: Secret,
-    pub attestation: AttestationParts,
+    pub secret: Secret,
 }
 
 /// A derived-key attestation as plain parts, so the wire needs no identity

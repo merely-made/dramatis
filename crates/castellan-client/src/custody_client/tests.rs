@@ -7,7 +7,7 @@
 use personae::{IdentityProvider, InMemoryProvider};
 
 use super::*;
-use crate::custody::ReleasedKey;
+use crate::custody::ReleasedSecret;
 
 #[cfg(unix)]
 #[test]
@@ -58,56 +58,27 @@ fn bounded_custody_status_times_out_a_stalled_handshake() {
     );
 }
 
-fn release_of(provider: &InMemoryProvider, salts: &[&[u8]]) -> CustodyAnswer {
-    CustodyAnswer::Released {
+fn secrets_of(provider: &InMemoryProvider, salts: &[&[u8]]) -> CustodyAnswer {
+    CustodyAnswer::Secrets {
         master: provider.master_public_key().to_bytes(),
-        keys: salts
+        secrets: salts
             .iter()
-            .map(|salt| ReleasedKey {
+            .map(|salt| ReleasedSecret {
                 salt: salt.to_vec(),
-                seed: provider.derive_keypair(salt).unwrap().to_seed(),
-                attestation: provider.attest_derived_key(salt).unwrap(),
+                secret: *provider.derive_secret(salt).unwrap(),
             })
             .collect(),
     }
 }
 
 #[test]
-fn a_release_answers_its_salts_and_locks_the_rest() {
+fn a_release_answers_each_salt_with_its_bytes_alone() {
     let provider = InMemoryProvider::from_seed([0x41; 32]);
-    let released = expect_released(release_of(&provider, &[b"mesh-author"])).unwrap();
-    assert_eq!(released.keys.len(), 1);
-    assert_eq!(
-        released.keys[0].1.to_seed(),
-        provider.derive_keypair(b"mesh-author").unwrap().to_seed()
-    );
-    // As a retained set it signs its salt, locks the rest, and hands out no
-    // keypair (persona document D95).
-    let keys = released.into_retained().unwrap();
-    assert_eq!(
-        keys.sign_derived(b"mesh-author", b"m").unwrap(),
-        provider.sign_derived(b"mesh-author", b"m").unwrap()
-    );
-    assert!(keys.derive_keypair(b"mesh-author").is_err());
-    assert!(matches!(
-        keys.sign_derived(b"anything-else", b"m"),
-        Err(IdentityError::Locked)
-    ));
-}
-
-#[test]
-fn a_release_whose_key_is_not_its_attestations_is_refused() {
-    let provider = InMemoryProvider::from_seed([0x42; 32]);
-    let CustodyAnswer::Released { master, mut keys } = release_of(&provider, &[b"mesh-author"])
-    else {
-        unreachable!()
-    };
-    keys[0].seed = [0x13; 32];
-    let forged = CustodyAnswer::Released { master, keys };
-    assert!(matches!(
-        expect_released(forged),
-        Err(CustodyClientError::Release(_))
-    ));
+    let mut released = expect_secrets(secrets_of(&provider, &[b"seal", b"other"])).unwrap();
+    assert_eq!(released.master, provider.master_public_key());
+    assert_eq!(*released.take(b"seal").unwrap(), *provider.derive_secret(b"seal").unwrap());
+    assert!(released.take(b"seal").is_none(), "taken once");
+    assert!(!format!("{released:?}").contains(&format!("{:?}", *provider.derive_secret(b"other").unwrap())));
 }
 
 #[test]

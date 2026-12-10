@@ -73,41 +73,6 @@ impl RetainedKeys {
         })
     }
 
-    /// A release received from a custodian (dramatis repo plan, D11): each
-    /// salt with its keypair and the custodian's attestation, every
-    /// attestation checked under its salt, naming `master` and the keypair it
-    /// came with. The keys sign here and are never handed on; the wire still
-    /// carries them until custody keeps them itself ([`Self::kept_elsewhere`]).
-    pub fn from_released(
-        master: Ed25519PublicKey,
-        released: impl IntoIterator<Item = (Vec<u8>, Ed25519Keypair, DerivedKeyAttestation)>,
-    ) -> Result<Self, IdentityError> {
-        let mut keys = Vec::new();
-        for (salt, keypair, attestation) in released {
-            let checked = attestation.check(&salt).map_err(|error| {
-                IdentityError::DerivationFailed(format!("released key attestation: {error:?}"))
-            })?;
-            if checked.master() != &master.to_bytes()
-                || checked.derived() != &keypair.public_key().to_bytes()
-            {
-                return Err(IdentityError::DerivationFailed(
-                    "a released key does not belong to the released master".into(),
-                ));
-            }
-            keys.push(RetainedKey {
-                salt,
-                public: keypair.public_key(),
-                attestation,
-                kept: Kept::Here(keypair),
-            });
-        }
-        Ok(Self {
-            master,
-            keys,
-            signer: None,
-        })
-    }
-
     /// Keys a custodian keeps and signs with (D95): each salt with the
     /// custodian's attestation for it. Every attestation must check under
     /// its salt and name `master`, so a set that mixes masters is refused.

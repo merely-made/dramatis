@@ -9,37 +9,32 @@
 use ostiary::wire::AppHostMessage;
 
 #[test]
-fn released_custody_answer_preserves_exact_wire_fixture() {
+fn secrets_custody_answer_preserves_exact_wire_fixture() {
     use crate::custody::{CustodyAnswer, CustodyRefusal};
     type Outgoing = AppHostMessage<(), (), Result<CustodyAnswer, CustodyRefusal>>;
     let answer = Outgoing::Answer {
         id: 9,
-        answer: Ok(CustodyAnswer::Released {
+        answer: Ok(CustodyAnswer::Secrets {
             master: [0x5a; 32],
-            keys: vec![],
+            secrets: vec![],
         }),
     };
-    let fixture = r#"{"type":"answer","id":9,"answer":{"Ok":{"answer":"released","master":"WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo","keys":[]}}}"#;
+    let fixture = r#"{"type":"answer","id":9,"answer":{"Ok":{"answer":"secrets","master":"WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo","secrets":[]}}}"#;
     assert_eq!(serde_json::to_string(&answer).unwrap(), fixture);
     assert_eq!(serde_json::from_str::<Outgoing>(fixture).unwrap(), answer);
 }
 
 #[test]
-fn released_answer_round_trips_nonempty_key_material() {
-    use crate::custody::{CustodyAnswer, CustodyRefusal, ReleasedKey};
-    use personae::IdentityProvider;
+fn secrets_answer_round_trips_a_nonempty_secret() {
+    use crate::custody::{CustodyAnswer, CustodyRefusal, ReleasedSecret};
     type Outgoing = AppHostMessage<(), (), Result<CustodyAnswer, CustodyRefusal>>;
-    let salt = b"test-release-key".to_vec();
-    let provider = personae::InMemoryProvider::from_seed([9; 32]);
-    let attestation = provider.attest_derived_key(&salt).unwrap();
     let answer = Outgoing::Answer {
         id: 9,
-        answer: Ok(CustodyAnswer::Released {
+        answer: Ok(CustodyAnswer::Secrets {
             master: [0x5a; 32],
-            keys: vec![ReleasedKey {
-                salt,
-                seed: [0x6b; 32],
-                attestation,
+            secrets: vec![ReleasedSecret {
+                salt: b"test-release-key".to_vec(),
+                secret: [0x6b; 32],
             }],
         }),
     };

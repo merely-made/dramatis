@@ -28,7 +28,7 @@ use dramatis::intents::{CreateProfileIntentV1, SwitchProfileIntentV1};
 use castellan_client::custody::{
     CustodyRefusal, DeviceEntry, EpochKeyRequest, KeySource, PairingCall, PairingMade,
     PersonaDocuments, ReleasedDeviceKey,
-    RefreshInstalled, ReleasedEpochKey, ReleasedKey, ResidentStatus, StationGrantRequest,
+    RefreshInstalled, ReleasedEpochKey, ReleasedSecret, ResidentStatus, StationGrantRequest,
     TakenDocument,
 };
 use castellan_client::custody_payload::{PayloadRequest, PayloadResult};
@@ -158,9 +158,10 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     fn apply_intent(&self, intent: &str, payload: &[u8]) -> Result<(), String>;
     fn switch_profile(&self, intent: SwitchProfileIntentV1) -> Result<(), String>;
     fn create_profile(&self, intent: CreateProfileIntentV1) -> Result<(), String>;
-    /// Release derived keys of `source` (the open or a named persona, or the
-    /// wallet), each with the root's attestation.
-    fn release(&self, source: KeySource, profile: Option<&ProfileId>, salts: &[Vec<u8>]) -> Result<([u8; 32], Vec<ReleasedKey>), CustodyRefusal>;
+    /// The secret bytes of `salts` from `source` (the open or a named
+    /// persona, or the wallet), and that root's public key; never a keypair
+    /// (persona document D93).
+    fn release(&self, source: KeySource, profile: Option<&ProfileId>, salts: &[Vec<u8>]) -> Result<([u8; 32], Vec<ReleasedSecret>), CustodyRefusal>;
     fn attest(&self, source: KeySource, profile: Option<&ProfileId>, salt: &[u8]) -> Result<insigne::DerivedKeyAttestation, CustodyRefusal>;
     /// Sign with the key `salt` derives, where the key is.
     fn sign(&self, source: KeySource, profile: Option<&ProfileId>, salt: &[u8], message: &[u8]) -> Result<([u8; 32], Vec<u8>), CustodyRefusal>;

@@ -24,7 +24,7 @@ mod lifetime;
 use lifetime::UnlockDeadline;
 
 use custody_wire::contract::{
-    Answer, Fact, FactCause, Limits, LockReport, Outcome, Petition, Purpose, ReleasedKey,
+    Answer, Fact, FactCause, Limits, LockReport, Outcome, Petition, Purpose, ReleasedSecret,
     ServerMessage, Session, Source, Status, UnassociatedAction,
 };
 use custody_wire::secret::{Bytes, Secret};

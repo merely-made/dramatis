@@ -135,13 +135,14 @@ impl ResidentCustody for RemoteHost {
         {
             return Ok(Arc::clone(kept));
         }
-        let (_, released) = self
-            .released(Source::Persona, None, salts)
-            .map_err(|refusal| match refusal {
-                CustodyRefusal::Locked => IdentityError::Locked,
-                other => IdentityError::Backend(format!("{other:?}")),
-            })?;
-        let captured = Arc::new(RetainedKeys::from_released(master, released)?);
+        // The custodian keeps these and signs with them through its lock
+        // (persona document D107); here only their attestations are held.
+        let attested = salts
+            .iter()
+            .map(|salt| Ok((salt.clone(), self.attest_derived_key(salt)?)))
+            .collect::<Result<Vec<_>, IdentityError>>()?;
+        let signer = Arc::new(KeptByCustodian(self.me.clone()));
+        let captured = Arc::new(RetainedKeys::kept_elsewhere(master, attested, signer)?);
         retained.retain(|kept| kept.master_public_key() == master);
         retained.push(Arc::clone(&captured));
         Ok(captured)
@@ -214,16 +215,13 @@ impl ResidentCustody for RemoteHost {
         key: KeySource,
         profile: Option<&ProfileId>,
         salts: &[Vec<u8>],
-    ) -> Result<([u8; 32], Vec<ReleasedKey>), CustodyRefusal> {
-        let (master, keys) = self.released(source(key), profile, salts)?;
+    ) -> Result<([u8; 32], Vec<ReleasedSecret>), CustodyRefusal> {
+        let (master, secrets) = self.secrets(source(key), profile, salts)?;
         Ok((
             master,
-            keys.into_iter()
-                .map(|(salt, keypair, attestation)| ReleasedKey {
-                    salt,
-                    seed: keypair.to_seed(),
-                    attestation,
-                })
+            secrets
+                .into_iter()
+                .map(|(salt, secret)| ReleasedSecret { salt, secret: *secret })
                 .collect(),
         ))
     }

@@ -87,7 +87,11 @@ impl Core {
                 )
             },
             operation => {
+                // The door's kept keys sign locked or not (persona document D107).
+                let kept = matches!(&operation, Operation::SignDerived { source, profile, salt, .. }
+                    if self.vault.keeps(*source, profile.as_deref(), &salt.0));
                 if self.vault.is_locked()
+                    && !kept
                     && !matches!(
                         operation,
                         Operation::Snapshot {}
@@ -98,10 +102,15 @@ impl Core {
                 {
                     return Some(Outcome::refused("locked"));
                 }
-                let (index, consent, summary) = match self.authorize(&principal, &operation) {
+                let (index, mut consent, summary) = match self.authorize(&principal, &operation) {
                     Ok(found) => found,
                     Err(refusal) => return Some(Outcome::refused(refusal.0)),
                 };
+                // The unlock that kept a door key consented for it until the
+                // next unlock, through any lock between (custody D20, D107).
+                if kept && consent == Consent::PerGeneration {
+                    consent = Consent::None;
+                }
                 self.gate(
                     session,
                     id,

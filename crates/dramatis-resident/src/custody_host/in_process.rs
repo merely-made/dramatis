@@ -19,7 +19,7 @@ use custody_wire::contract::PayloadOperation;
 use custody_wire::secret::Bytes;
 use dramatis::authentication::PassphraseChangeFailureV1;
 use dramatis::intents::{CreateProfileIntentV1, SwitchProfileIntentV1};
-use castellan_client::custody::{CustodyRefusal, DeviceEntry, EpochKeyRequest, KeySource, PersonaDocuments, ReleasedDeviceKey, ReleasedEpochKey, ReleasedKey, StationGrantRequest, TakenDocument};
+use castellan_client::custody::{CustodyRefusal, DeviceEntry, EpochKeyRequest, KeySource, PersonaDocuments, ReleasedDeviceKey, ReleasedEpochKey, ReleasedSecret, StationGrantRequest, TakenDocument};
 use djinn_custodian::wallet::documents::system_clock;
 use djinn_custodian::wallet::publish;
 use castellan_client::custody_payload::{PayloadBytes, PayloadOperation as AppPayload, PayloadRequest, PayloadResult};
@@ -176,20 +176,19 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
         PersonaeHost::create_profile(self, intent).map(|_| ()).map_err(|e| e.to_string())
     }
 
-    fn release(&self, source: KeySource, profile: Option<&ProfileId>, salts: &[Vec<u8>]) -> Result<([u8; 32], Vec<ReleasedKey>), CustodyRefusal> {
+    fn release(&self, source: KeySource, profile: Option<&ProfileId>, salts: &[Vec<u8>]) -> Result<([u8; 32], Vec<ReleasedSecret>), CustodyRefusal> {
         let root = provider(self, source, profile, self.data_root())?;
         let master = root.master_public_key().to_bytes();
-        let keys = salts
+        let secrets = salts
             .iter()
             .map(|salt| {
-                Ok(ReleasedKey {
-                    seed: root.derive_keypair(salt).map_err(identity)?.to_seed(),
-                    attestation: root.attest_derived_key(salt).map_err(identity)?,
+                Ok(ReleasedSecret {
+                    secret: *root.derive_secret(salt).map_err(identity)?,
                     salt: salt.clone(),
                 })
             })
             .collect::<Result<_, CustodyRefusal>>()?;
-        Ok((master, keys))
+        Ok((master, secrets))
     }
 
     fn attest(&self, source: KeySource, profile: Option<&ProfileId>, salt: &[u8]) -> Result<insigne::DerivedKeyAttestation, CustodyRefusal> {

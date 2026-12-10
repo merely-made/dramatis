@@ -284,30 +284,22 @@ fn wrong_profile_and_adjacent_namespaces_are_refused() {
 }
 
 #[test]
-fn released_keys_are_exactly_the_in_process_derivations_and_rebuild_as_retained_keys() {
+fn a_release_answers_secret_bytes_alone_with_todays_values() {
     let (dir, master) = vault();
     let mut h = Harness::new(config(dir.path(), "prompt", "none"));
     let session = h.open(djinn());
     h.unlock(session);
-    let Outcome::Success { answer: Answer::Released { master_public_key, keys } } = h.outcome(session, release(&["mesh-author", "distillery-personal-mesh"])) else {
+    let Outcome::Success { answer: Answer::Secrets { master_public_key, secrets } } = h.outcome(session, release(&["mesh-author", "distillery-personal-mesh"])) else {
         panic!("release refused")
     };
     assert_eq!(master_public_key, master);
     let opened = bootstrap::open_storage(dir.path(), Unlock::passphrase(PASSPHRASE)).unwrap();
     let direct = castellan::custody::IdentityVault::open(opened.storage, &ProfileId("work".into())).unwrap();
-    let mut rebuilt = Vec::new();
-    for key in keys {
-        assert_eq!(key.seed.expose(), direct.derive_keypair(&key.salt.0).unwrap().to_seed());
-        let attestation = insigne::DerivedKeyAttestation::from_parts(key.attestation.master, key.attestation.derived, key.attestation.signature.0.clone());
-        let seed: [u8; 32] = key.seed.expose().try_into().unwrap();
-        rebuilt.push((key.salt.0.clone(), personae::Ed25519Keypair::from_seed(seed), attestation));
+    // The bytes a released seed had, so a store sealed before D93 opens.
+    assert_eq!(secrets.len(), 2);
+    for secret in secrets {
+        assert_eq!(secret.secret.expose(), direct.derive_keypair(&secret.salt.0).unwrap().to_seed());
     }
-    let retained = personae::RetainedKeys::from_released(personae::Ed25519PublicKey::from_bytes(&master).unwrap(), rebuilt).unwrap();
-    // The rebuilt set signs as the vault does and hands no keypair on (D95).
-    let signed = personae::IdentityProvider::sign_derived(&retained, b"mesh-author", b"m").unwrap();
-    assert_eq!(signed, personae::IdentityProvider::sign_derived(&direct, b"mesh-author", b"m").unwrap());
-    assert!(personae::IdentityProvider::derive_keypair(&retained, b"mesh-author").is_err());
-    assert!(personae::IdentityProvider::sign_derived(&retained, b"anything-else", b"m").is_err(), "nothing but the release");
 }
 
 #[test]

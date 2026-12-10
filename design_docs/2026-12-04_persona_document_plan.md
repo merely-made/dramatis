@@ -40,7 +40,8 @@ follow-ups for D81 and D82 (`e913b4c3d`). Two more forks ruled (D84, D85).
 fixed in Distillery (`e6c4e4d`). Then Graphshell's listed half of P4d (`e9e145ea` to
 `4ad74de7`, with dramatis-resident's `4b9b907`), after two more forks ruled (D86, D87), which
 completes P4d in Graphshell. P4e built in Knot (D88 to D90). P5 assessed and its three forks
-ruled (D91 to D93). Not built: P5.
+ruled (D91 to D93); P5 built but for step 7 (D94 to D104). Not built: custody refusing every
+keypair.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -3334,6 +3335,32 @@ Not rulings. Each is what the P2 lane was briefed to build.
   pairing's answer and Knot's sync setting name one), so co-op invitations, carriage and a
   place's transport answer `no-device-identity` there. *Not run:* any Linux or Mac machine; an
   installed custodian; a real djinn.
+
+- 2026-12-09, later. P5 built further, on this laptop, Windows alone; D97 to D104 ruled as
+  cards. A machine's name: Dramatis `5220818`, `3bbd02c`, `6ab3d02` (a custody client and
+  both resident hosts carry the app's device label; a missing device identity is answered
+  "set the app's device label"), Mere `651a51314` (pandect's application setting), Graphshell
+  `378ee517` and Turnstone `6bf35b42` (each app's setting names it, D97). Knot's share reader
+  key is the device carrier under `knot-reader`: Knot `d0e6069`, Turnstone `26e2fe0f` (D100).
+  Mesh retention: Distillery `c0e86c8` (retired checkpoint authorities validate stored
+  checkpoints only; a checkpoint keeps the device directory as version 2, D102, D103) and
+  `3a287a7` (custody calls block on a thread of their own inside a runtime). The resident's
+  Distillery lane on the device's `mesh` keys in custody, with compute discovery version 2:
+  Graphshell `bb26ec4b`, and Dramatis `e19d447` (djinn may attest `mesh-author`, to name a
+  store's retired authority once) (D98, D102). A Reticulum contact carries the persona's and
+  the device's documents; its Noise key is the carrier listed under `reticulum`: Graphshell
+  `23cc50f8`, Turnstone `0730a2b2` (D99, D101); Graphshell `8e7640e9` and Turnstone's fixtures take D103's snapshot. Gates: mere-mesh 146 and every
+  Distillery test with all features; mere-resident's lib (372) and integration tests,
+  graphshell-host (187) and mere-cli; the three-device automatic inference test on custody
+  keys with `inference-stages`; djinn-custodian's lib (121); Turnstone's lib with `peers` (1739) and its Reticulum worker tests with `place-reticulum`. *Found:* Knot
+  names a first machine `knot` (`knot_endpoint.rs:544`) and its receipt `dr-c-receipt`
+  (`startup.rs:580`), so whichever runs first names it; Turnstone's
+  `place_workers_catch_up_offline_graph_edits_over_reticulum_without_iroh` times out after
+  its siblings and passes alone, at the parent commit too. A `place-reticulum-graph.json`
+  written before D101 is refused and its contacts are exchanged again. *Not built:* step 7,
+  custody refusing every keypair (D92, D93), with the moves in Hocket, Woodshed, Isocosm and
+  the station keys' repos (D104). *Not run:* any Linux or Mac machine; an installed
+  custodian; a real djinn; a mesh store holding a checkpoint from an older build.
 
 ## Sources
 

@@ -2363,6 +2363,54 @@ named `reticulum`, `tucket-station` and `sennet-station`
 
 Links: area custody · refines persona document D91, D92 · plans P5 · summary P5 reaches Hocket, Woodshed, Isocosm and the station keys' repositories.
 
+### persona document D105. A declaration names its secrets under `secrets` (2026-12-09)
+
+*Read:* D93 has an application declare a salt as a secret. A declaration's `salts` listed the
+keys djinn releases, and a released salt could also be signed or attested with
+(`ostiary/src/declaration.rs:323-330`); 9 of Turnstone's 13 entries were signing salts. Djinn
+keeps each application's grant on disk. Mark: **"`secrets` field, `salts` read as it
+(Recommended)"**.
+- A declaration lists its secret salts under `secrets`; djinn releases their bytes alone and
+  never signs or attests with them. A signing salt is listed under `acts` only.
+- A stored grant's `salts` is read as `secrets`, so no stored grant is refused; an application
+  whose signing salts move to `acts` is asked about again.
+- Not taken: `salts` kept with its meaning narrowed; a secret flag on each salt.
+
+Links: area custody · applies persona document D93 · plans P5 · summary A declaration lists its secret salts under `secrets`, an old `salts` reading as it; a signing salt is an `acts` entry only.
+
+### persona document D106. A station's keys are released secrets, their values kept (2026-12-09)
+
+*Read:* Signalman's station keys come from the wallet, one set per station: a Reticulum identity
+(two keys), a control key, a readings key and a storage key; claiming a station releases a
+controller's identity (two keys) (`station-custody/src/authority.rs:125-214`). Device keys are
+per persona, so none fits a wallet's station, and a station is bound by the wallet's RemoteAuth
+grant. Mark: **"Secrets, values kept (Recommended)"**.
+- A station's and a controller's Reticulum identity and a station's storage key are released as
+  secret bytes, the values today's release gives, so commissioned stations and claimed
+  controllers keep their addresses.
+- The control and readings keys sign in djinn under the wallet and are never released.
+- A carrier made from secret bytes is an exception to D92 for a wallet's stations; the wallet's
+  grant is what a verifier checks, as D96's certificates are.
+- Not taken: device keys under a persona's `station-<id>` label, every station commissioned
+  again and belonging to a persona; wallet device keys from a new derivation.
+
+Links: area custody · refines persona document D92, D104 · applies persona document D93, D96 · plans P5 · summary A station's and a controller's Reticulum identity and a station's storage key are released secrets with today's values; its control and readings keys sign in djinn.
+
+### persona document D107. The custodian keeps the door's keys through its lock (2026-12-09)
+
+*Read:* djinn's door keeps two author keys through a lock (D95; the vault lock's rulings 40 and
+46), taken by asking the custodian to release `djinn-door`
+(`castellan/src/authority/lifecycle.rs:122-135`, `custody_host/remote.rs:370`). The custodian
+kept nothing through its own lock. Mark: **"Custodian keeps and signs (Recommended)"**.
+- The custodian keeps the open persona's two door keys through its lock and signs with them for
+  djinn; no keypair leaves it.
+- Djinn's retained set signs through the custodian, so D95's rule, signatures and never a
+  keypair, holds at the custodian too.
+- Not taken: one named exception to the refusal, released to djinn as today; the door keys
+  released as secret bytes.
+
+Links: area custody · refines persona document D95 · plans P5 · summary The custodian keeps the open persona's two door keys through its lock and signs with them for djinn.
+
 ### Choices of mine, to be judged
 
 Not rulings. Each is what the P2 lane was briefed to build.

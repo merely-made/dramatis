@@ -3517,6 +3517,28 @@ Not rulings. Each is what the P2 lane was briefed to build.
   `tests/custodian_fixture/mod.rs:88` still grants `credentials`, which Dramatis `d881518`
   refuses by name, so they have not run since 2026-12-06.
 
+- 2026-12-10. D108 built in Gemot, on this laptop, Windows alone: Gemot `15346ee`. The relay
+  worker's service, control and outbound keys are device carriers under per-pool labels; a
+  contribution and a control peer go to version 2, each binding its carrier by the owner's
+  signature made in custody, and a version 1 record is refused; relay targets admit the
+  outgoing leg with `BoundChannelApplicationProof`; the group sealing key is a released
+  secret. The relay-pool example takes no keypair from custody. Gates: gemot's lib (134, 3
+  live I2P tests ignored) and integration tests with `relay-pool-i2p`, four new binding tests
+  among them; the relay-pool example's tests (7) and its build with `relay-pool-runner`;
+  `house convergence`; clippy and the line ceiling at the commit. *Found:* Gemot's lock held
+  castellan-client at `c9efecc1` with an ostiary from before D105, caught by the sample
+  declaration's test; a fresh resolve brought dramatis and eidetic each to one revision. No
+  Gemot code authors a contribution outside tests, and only the contributing device's custody
+  makes its service carrier, so whatever provisions a contribution needs that key from the
+  device; before, any holder of the persona could derive it. One set of carriers per pool
+  means an enrollment withdrawn and enrolled again from one machine keeps its keys. Of the
+  `derive_keypair` calls the production survey listed, none is production: constitution and
+  delegation `sync` are `#[cfg(test)] mod sync`, `lane_coexistence` is `#[cfg(test)]`, and
+  records' and Mien's `sync.rs` carry `#![cfg(test)]`; every other library call sits in a test
+  module, and the `moot-peer` and `author-offline-publication` examples run on seeded
+  in-memory providers. Nothing was ported. *Not run:* the live I2P tests; an installed
+  custodian or a real djinn granting the sample declaration; any Linux or Mac machine.
+
 ## Sources
 
 - https://www.w3.org/TR/cid-1.0/

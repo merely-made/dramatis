@@ -1,6 +1,6 @@
 # This machine's roster device id through custody
 
-**Status:** 2026-12-12: supplier implemented; consumer qualification pending. RD-D1 ruled
+**Status:** 2026-12-12: supplier landed; Graphshell checked; Turnstone synthesis blocked in dependency resolution. RD-D1 ruled
 2026-12-12 (the roster record's id). The Turnstone visit adapter is tracked in the synthesis plan.
 
 ## 1. Why
@@ -198,3 +198,7 @@ Done when:
 - 2026-12-12: Phases 2 and 3 implemented: the custodian resolves the roster id, and the resident
   and both app clients serve the new call through their existing admission paths. Tests cover
   lock, grant, no mutation, Copy ambiguity, and membership precedence.
+- 2026-12-12: Graphshell's hosted `mere-resident` checks with the released supplier. The
+  Turnstone synthesis workspace still asks for `graphshell-host/presentation-editor`, which its
+  resolved Graphshell does not expose. The same resolution error occurs before refreshing
+  either supplier. The synthesis consumer is not yet qualified.

@@ -67,7 +67,7 @@ is tracked in the repository plan and Mere's workspace hygiene plan.
   from the key, the wallet beside the vault, an existing persona carried when unambiguous.** Also landed: the proof
   envelope (P1a), both document types (P1b), device keys (P2). Graphshell and Knot follow
   phase R (D30 to D32); Retinue has yet to. Not built: publishing from custody, enrolling a second device, resolution, the consumers.
-- [roster_device_id_plan](2026-12-10_roster_device_id_plan.md): **2026-12-12: supplier implemented; consumer qualification pending.**
+- [roster_device_id_plan](2026-12-10_roster_device_id_plan.md): **2026-12-12: supplier landed; Graphshell checked; synthesis consumer blocked on a Graphshell feature.**
   One read-only custody call answering this machine's id in the wallet's device roster (Turnstone synthesis
   D43): never mints, never prompts, refused while locked, none when unenrolled; ostiary to the resident.
 - [profile_and_wallet_persona_brief](2026-12-04_profile_and_wallet_persona_brief.md): **judged 2026-12-05

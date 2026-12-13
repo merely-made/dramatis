@@ -55,7 +55,7 @@ is tracked in the repository plan and Mere's workspace hygiene plan.
 ## Active documents
 
 - [custody_plan](2026-10-28_custody_plan.md): **2026-12-04: the custodian runs under the owner (D11); no update
-  system or account of ours, established standards used as intended (D13); H0 unbuilt.** Custody isolation, vault lock,
+  system or account of ours, established standards used as intended (D13). H0: protected process verified on Linux in an isolated profile on 2026-12-12; deployment open.** [Shared padlock migration and tests for review](2026-10-28_custody_plan.md#h0a-one-padlock-for-the-wallet-and-vaults-migration-for-review-2026-12-13) (2026-12-13). Custody isolation, vault lock,
   tested absolute unlock expiry, fleet-wide one-week policy and the portable
   root/device approval, durable enrollment, consent execution and the public
   SSH route and O-PC/T-PC root-trust receiving (VL-U; live consent/P2P/UI/opening gates open), production

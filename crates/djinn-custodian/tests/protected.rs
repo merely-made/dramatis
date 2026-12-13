@@ -124,7 +124,10 @@ fn protected_mode_on_this_host() {
     let client = Client::open(&UnixSocketConnector::new(&socket), &expect).unwrap();
     assert!(client.session().locked, "a custodian starts locked");
 
-    let release = || Operation::Release { profile: "work".into(), salts: vec![Bytes(b"mesh-author".to_vec())] };
+    let release = || Operation::Release {
+        profile: "work".into(),
+        salts: vec![Bytes(b"woodshed.practice-session.seal.v1".to_vec())],
+    };
     assert_eq!(shape(&client.call(release(), WAIT)), "code:locked");
     let unlock = Operation::Unlock { passphrase: Secret::copy_from(PASSPHRASE.as_bytes()) };
     assert_eq!(shape(&client.call(unlock, WAIT)), "success:Unlocked");
@@ -133,13 +136,19 @@ fn protected_mode_on_this_host() {
         Outcome::Success { answer: Answer::Status { status } } => {
             assert!(!status.locked);
             assert_eq!(status.profile.as_deref(), Some("work"));
+            // This isolated Linux process has neither an OS wallet store nor
+            // an opened wallet padlock. A profile unlock cannot create one.
+            let reason = status.wallet_carry.as_deref().expect("why the wallet is pending");
+            assert!(reason.contains("no open sealed store"), "{reason}");
+            assert!(!reason.contains(PASSPHRASE));
+            assert!(!reason.contains(root.to_str().unwrap()));
             status.master_public_key.expect("an unlocked custodian knows its master key")
         },
         other => panic!("status: {}", shape(&other)),
     };
 
     // Per-generation grants ride the unlock alone.
-    assert_eq!(shape(&client.call(release(), WAIT)), "success:Released");
+    assert_eq!(shape(&client.call(release(), WAIT)), "success:Secrets");
     let lease = Operation::SignDerived {
         source: Source::Persona,
         profile: None,

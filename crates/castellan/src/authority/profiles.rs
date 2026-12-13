@@ -304,7 +304,18 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
                 }
                 *self.carry.lock().unwrap() = Some(status);
             },
-            Err(error) => tracing::warn!(%error, profile = %profile.0, "wallet persona record not made"),
+            Err(error) => {
+                use crate::custody::wallet::{CarryStatus, WalletSecretRefusal};
+                let reason = match WalletSecretRefusal::of(&error) {
+                    Some(WalletSecretRefusal::NoSealedStore { .. }) =>
+                        "The vault opened, but the wallet has no open sealed store for its identity. Unlocking the vault alone does not open the wallet.",
+                    Some(WalletSecretRefusal::LegacyRaw { .. }) =>
+                        "The wallet contains a legacy secret that must be sealed before use.",
+                    None => "The wallet record could not be prepared. Check the custodian log.",
+                };
+                *self.carry.lock().unwrap() = Some(CarryStatus::RecordUnavailable { reason });
+                tracing::warn!(%error, profile = %profile.0, "wallet persona record not made");
+            },
         }
     }
 

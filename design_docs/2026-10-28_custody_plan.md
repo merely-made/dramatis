@@ -751,21 +751,18 @@ reviewed Dramatis and Graphshell as built; its findings and Mark's answers:
   restrictive umask around bind (ssh-agent's practice), peer identity from the OS, the Windows
   mitigation policies and the Mac's hardened runtime, minting through `ssh-key`, and the custody
   wire (no cross-platform standard carries it).
-- Still unproven: the custodian has not run on Linux since H1 (the Landlock crate, the D-Bus
-  call and `SO_PEERPIDFD` are type-checked only); Hello from the detached custodian has not been
-  seen to prompt; nothing has launched, unlocked and minted end to end.
+- At this review Linux had only been type-checked. See H0 for the subsequent protected
+  process run. Hello from the detached Windows custodian remains unverified.
 
 Links: area custody · refines custody D11, custody D20 · contradicts custody D21 (the deny-to-polkit flip and the retired-grant refusal) · plans H0 · summary Reviewed against the standards path: polkit over D-Bus with no details and no SSH approval, Landlock through the maintained crate with the seccomp allowlist gone, Djinn's grants in the binary with device keys for any door-declared label, the client side derived on Linux and Windows, and the KRL compiled by the caller.
 
 ## Phases
 
 ### H0. The custodian under the owner's account (custody D11 to D13)
-Not built. The Rust still has the separate-account shape (`djinn-custodian/src/platform/windows.rs`
-runs under the SCM, `platform/linux.rs` expects systemd's sockets, `dramatis-resident/src/custodian.rs`
-wants a client file the owner cannot write), and its Linux and Windows installers are deleted (D13),
-so today only macOS has an install path. A first cut of the owner-account custodian was written on
-2026-12-04 and set aside unapplied when the work was stopped:
-`Code/testing/dramatis/2026-12-04_custodian_under_owner_parked.patch`. It is not a plan of record.
+The owner process and its derived endpoint are implemented. Djinn's on-demand
+launcher lives in `graphshell/host/ports/mere-resident/src/custodian_launch.rs`.
+On 2026-12-12 the protected binary passed on Linux with a disposable owner
+profile (Progress). Daily-use installation and adoption remain separate.
 - What D11 and D12 settle: the custodian is a process under the owner's account, started by Djinn
   on demand, its state in the owner's profile, nothing elevated; every `vault.json` moves under a
   padlock; the old file goes once the new one is proven; muniment migrates a redb-2 store.
@@ -781,6 +778,131 @@ so today only macOS has an install path. A first cut of the owner-account custod
 - Rulings: custody D9, D11, D12, D13, D14, D16, D20, D21, D22
 - Docs that still describe the separate account: Constraints "Defaults", H1, the fleet rollout
   plan's recipes. The custodian README marks its own.
+
+### H0a. One padlock for the wallet and vaults: migration for review (2026-12-13)
+
+**Proposed, not implemented.** D9 chooses one root; D12 covers every
+`vault.json` and retires an old file only after proof. The transition below
+is for review before changing storage. It does not authorize migrating an
+installed profile. The [padlock profile](2026-11-14_padlock_profile.md)
+§§3–5 governs the container, its slots, strict decoding, limits and unlock
+modes. The [persona plan](2026-12-04_persona_document_plan.md) D21–D26,
+D37, D41 and D97 governs identities, carry, publication and device naming.
+See the [standards review](2026-12-04_custody_standards_plan.md#54-vault-storage-unlock-and-the-padlock)
+for why the vault formats converge.
+
+**What broke.** On T-PC a production Djinn launched a detached custodian
+for an isolated account directory. The Linux owner had a fresh passphrase
+vault and no OS wallet store. Init could make the profile, but could not
+seal the wallet seed. Unlock retried the record and pairing then asked for
+a listed key from a persona absent in the wallet. Repeating the vault
+passphrase cannot open an independent wallet. Until the migration, report
+the missing sealed store, keep the profile usable, and refuse the dependent
+operation. Do not try one password against both stores.
+
+**Verified diagnostic, 2026-12-13.** With the local Dramatis and Armillary
+sources, two production `djinn --pairing-facts` invocations against a
+disposable T-PC home reached the same owner process. Only the first asked
+for the vault passphrase. Both refused pairing and named the unopened
+sealed wallet store; neither wrote a raw seed. The protected process test
+also checks that this status contains neither the passphrase nor the
+profile path. This is a passing refusal, not a successful enrollment.
+
+**Owners and records.** Castellan owns the reader, writer, migration and
+in-memory unlock session. Only the custodian initiates them; Djinn and apps
+continue to request operations. The wallet location is
+`personae::wallet_dir(vault_dir)`, not the application's data root. The
+credential catalog stays where D26 puts it.
+
+- Keep `identity/wallet-root.padlock` and the wallet's existing root and
+  sealed records. Open a present wallet only after checking its binding to
+  the seed or delegated device as in §4.9. Reuse the published slot grammar.
+  For a new wallet, create and reopen the user's chosen slot before writing
+  the first secret. An absent OS service is not a working slot.
+- Proposed `vault.json` v3: a JSON envelope
+  `{version:3, vault_id, kind, profiles, index_tag}`. Use a fresh random
+  16-byte vault id, retained on subsequent writes. Kind identifies the
+  custodian or resident source namespace. Each profile retains its exact
+  string id and the existing serialized profile as plaintext *inside* the
+  authenticated record. Reuse the profile AEAD, fresh nonce per write.
+  Derive separate keys with the existing BLAKE3 derivation primitive,
+  distinct fixed contexts for v3 profile records and the v3 index, and
+  input `padlock_root || vault_id || kind_byte`. Bind version, kind, vault
+  id and length-delimited profile id as authenticated data. Authenticate
+  the complete sorted id/nonce/ciphertext index as well, including an empty
+  vault. Never take the kind or expected id solely from an untrusted record:
+  bind them in the wallet's sealed inventory. Reject duplicate fields, ids,
+  unknown versions, wrong lengths and excess input before deriving keys.
+  Reuse §5 limits for the padlock only; size the vault reader against the
+  existing vault inventory before changing admission.
+- Keep the existing wallet record-key domains, persona UUIDs, carried keys,
+  device ids, epoch keys, delegated enrollments and roster revocations.
+  A profile whose master is elsewhere stays that way. A device label is
+  not an identity. Carry an old persona only where D25 makes the match
+  unambiguous. An unresolved match stops conversion of that owner without
+  inventing a fresh identity. A slot change rewraps the root; root rotation
+  remains the separate §4.5 operation.
+
+**Explicit conversion, under one exclusive owner lock.**
+
+1. Inventory source paths, versions and content hashes before any write.
+   Parse passphrase v1/v2 with the old reader and its original byte rules;
+   read the OS-rooted resident's profile files through its own opener.
+   The old prompt and the target slot prompt are distinct. Require all
+   sources to open; refuse conflicting records, unusable OS credentials,
+   raw legacy secrets without the §4.8 adoption path, or a pre-existing
+   destination belonging to another owner. Ordinary startup must not
+   silently convert a vault.
+2. Stage beside each destination. If a wallet exists, preserve its verified
+   root. If only a legacy wallet root exists use §4.8; if no wallet exists
+   establish the padlock and sealed wallet there first. Re-seal **every**
+   profile under the new keys. Build a sealed inventory with the expected
+   vault ids and digests. A private, versioned migration journal records
+   only a transaction id, source and destination digests, relative file
+   names and state. Sync and reopen staged records before publication.
+3. Verify with a new reader and fresh unlock, independent of session keys.
+   Compare the full profile set, fields, master public keys and custody
+   modes, persona and device ids, document keys, epochs and revocations.
+   Check one formerly readable sealed payload per applicable key family.
+   A keyless enrolled profile must still refuse master signing. Refuse
+   source drift before publication. Never log key bytes or passphrases.
+4. Use the existing atomic-file writer for each file, with publication
+   barriers on the containing directory. Do not mistake several renames
+   for one atomic commit. Keep the old bytes available until the installed
+   set passes the same fresh-reader checks. Make the new inventory the
+   commit point. If publication is uncertain, freeze writes and recover
+   under the owner lock. Only after proof remove the verified old files
+   per D12, including migration-only copies; verify each still matches its
+   source hash. Never remove unrelated files or an OS item still in use.
+5. Recovery must be idempotent. Before commit, the intact old set remains
+   authoritative; resume staging or roll back only transaction-owned
+   changes. After commit, resume verification and retirement, never fall
+   back to a stale writable vault. A missing, mixed or foreign set stays
+   closed with a diagnostic identifying the phase. Normal lock revokes
+   access to all derived storage keys and clears the session root. Existing
+   retained door-key exceptions do not gain wallet access.
+
+**Acceptance before adoption.** On synthetic profiles, exercise fresh
+Linux without an OS store, DPAPI, signed Keychain, OS-only, passphrase-only
+and mixed slots. Include empty and multi-profile vaults, held and delegated
+masters, a previously adopted wallet, ambiguous carry, v1/v2 and OS-backed
+sources, non-ASCII passphrases, wrong keys, missing records, reordered and
+swapped records, tampered metadata and interrupted replacement. Inject
+failure and kill the process at every durable boundary, including after
+commit and during retirement. Reopen twice; require one complete owner,
+unchanged source bytes on refusal, stable identity and no extra padlock.
+Exercise fresh enrollment, unlock, lock, restart, roster lookup, signed
+domain write and a paired read through production clients. A locked writer
+must add nothing. Run the existing padlock vectors and both successful
+and refused slot changes. Process termination does not establish physical
+power-loss behavior. Record each platform separately. A live rollout
+requires separate authorization.
+
+**Review questions.** Confirm the v3 envelope and authenticated inventory
+versus keeping the two physical layouts with separate derived keys. Confirm
+whether an interrupted pre-commit conversion should resume automatically
+after explicit unlock or wait for an explicit retry. Neither choice changes
+the D12 proof required before source retirement.
 
 ### H1. Enforced custody boundary and adversarial vertical slice
 The portable custodian and its contract are on main with the H1 negative controls in CI-runnable tests; the macOS synthetic
@@ -1269,3 +1391,13 @@ SS8 parked the plan.
 - 2026-12-06: custody D22 in Dramatis: polkit over D-Bus (`zbus_polkit`) without details, Landlock through
   the `landlock` crate with seccomp and the polkit helper gone, Djinn's grants in the binary with device keys,
   the client side derived on Linux and Windows, the KRL served as a spec. Type-checked on Linux, not run.
+- 2026-12-12, H0, T-PC (Fedora 45). The Linux driver and process tests now check
+  the wire's `Secrets` answer. The built-in policy releases Woodshed's session
+  sealing secret and refuses the retired mesh author's key. With fresh profiles
+  the custodian passed 135 library, one envelope and ten process tests, including
+  adoption, disconnect and restart. The separately selected protected run
+  started locked, enforced Landlock, unlocked, signed a lease, minted and
+  checked an SSH certificate, refused an unattended delegation request
+  (`consent-denied`) and locked again. An attended approval was not exercised.
+  The owner requested isolated verification only. O-PC still uses the November
+  service; installed profiles, settings and services were left alone.

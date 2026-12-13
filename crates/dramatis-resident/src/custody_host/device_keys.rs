@@ -48,6 +48,20 @@ impl ResidentDeviceKeys {
     pub fn device_label(&self) -> Option<&str> {
         self.device_label.as_deref()
     }
+
+    // A profile can open even when its wallet record could not be prepared.
+    // Report that distinction only for the current unlocked persona. A missing
+    // foreign persona must not inherit this profile's carry history.
+    fn key_error(&self, persona: PersonaId, refusal: CustodyRefusal) -> IdentityError {
+        if matches!(refusal, CustodyRefusal::NoPersona)
+            && let Ok(status) = self.host.application_status(Some(self.wallet()))
+            && status.persona_public_key.as_ref().map(PersonaId::for_master) == Some(persona)
+            && let Some(reason) = status.wallet_carry
+        {
+            return IdentityError::Backend(format!("{refusal}: {reason}"));
+        }
+        identity_error(refusal)
+    }
 }
 
 impl DeviceKeyProvider for ResidentDeviceKeys {
@@ -55,7 +69,7 @@ impl DeviceKeyProvider for ResidentDeviceKeys {
         let released = self
             .host
             .device_carrier_key(&self.wallet, persona, self.device_label(), label)
-            .map_err(identity_error)?;
+            .map_err(|error| self.key_error(persona, error))?;
         let keypair = Ed25519Keypair::from_seed(released.seed);
         if keypair.public_key().to_bytes() != released.public_key {
             return Err(IdentityError::DerivationFailed(
@@ -69,7 +83,7 @@ impl DeviceKeyProvider for ResidentDeviceKeys {
         let released = self
             .host
             .device_agreement_key(&self.wallet, persona, self.device_label(), label)
-            .map_err(identity_error)?;
+            .map_err(|error| self.key_error(persona, error))?;
         let key = DeviceAgreement::from_secret(released.seed);
         if key.public_key() != released.public_key {
             return Err(IdentityError::DerivationFailed(
@@ -83,7 +97,7 @@ impl DeviceKeyProvider for ResidentDeviceKeys {
         let key = self
             .host
             .device_author_key(&self.wallet, persona, self.device_label(), label)
-            .map_err(identity_error)?;
+            .map_err(|error| self.key_error(persona, error))?;
         Ed25519PublicKey::from_bytes(&key)
     }
 
@@ -91,7 +105,7 @@ impl DeviceKeyProvider for ResidentDeviceKeys {
         let (_, signature) = self
             .host
             .device_author_sign(&self.wallet, persona, self.device_label(), label, message)
-            .map_err(identity_error)?;
+            .map_err(|error| self.key_error(persona, error))?;
         let signature: [u8; 64] = signature
             .try_into()
             .map_err(|_| IdentityError::DerivationFailed("custody's signature is not 64 bytes".into()))?;

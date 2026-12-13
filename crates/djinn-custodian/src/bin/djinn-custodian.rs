@@ -275,7 +275,7 @@ fn init(config: &Config) -> Result<(), String> {
     // Its wallet persona record, in the wallet beside the vault (D22, D24).
     let wallet = personae::wallet_dir(directory);
     if let Err(error) = castellan::custody::wallet::ensure_profile_record(&wallet, &profile.master.public_key()) {
-        eprintln!("djinn-custodian: the wallet persona record was not made ({error}); it is made at the next unlock");
+        eprintln!("djinn-custodian: the wallet persona record was not made ({error}); the custodian retries at unlock, but the wallet needs its own open sealed store");
     }
     Ok(())
 }

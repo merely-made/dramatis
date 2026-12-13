@@ -3516,6 +3516,16 @@ Not rulings. Each is what the P2 lane was briefed to build.
   `custodian_client` tests compile at `141ceff3`, and all 9 fail at setup:
   `tests/custodian_fixture/mod.rs:88` still grants `credentials`, which Dramatis `d881518`
   refuses by name, so they have not run since 2026-12-06.
+  *Rechecked 2026-12-12:* on T-PC all ten Graphshell `custodian_client`
+  tests passed after removing the obsolete fixture grant, declaring and
+  granting the delegation operation and separating signing from release.
+  The undeclared and overlapping requests were refused. A Djinn process
+  against a synthetic custodian also followed lock and unlock and opened
+  no local vault. The first run had an overlong socket name; the next
+  passed its assertions but dropped the run without finishing it. After
+  adding the final check, the process test and the run both passed.
+  Fresh owner startup without a sealed wallet store is a separate case:
+  see [custody H0a](2026-10-28_custody_plan.md#h0a-one-padlock-for-the-wallet-and-vaults-migration-for-review-2026-12-13).
 
 - 2026-12-10. D108 built in Gemot, on this laptop, Windows alone: Gemot `15346ee`. The relay
   worker's service, control and outbound keys are device carriers under per-pool labels; a

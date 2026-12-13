@@ -117,7 +117,7 @@ fn unlock(client: &Client) {
 fn release() -> Operation {
     Operation::Release {
         profile: "work".into(),
-        salts: vec![Bytes(b"mesh-author".to_vec())],
+        salts: vec![Bytes(b"woodshed.practice-session.seal.v1".to_vec())],
     }
 }
 
@@ -130,7 +130,14 @@ fn the_custodian_process_starts_locked_and_serves_the_contract() {
     assert!(client.session().locked, "every start is locked");
     assert_eq!(client.call(release(), WAIT).code(), Some("locked"));
     unlock(&client);
-    assert!(matches!(client.call(release(), WAIT), Outcome::Success { answer: Answer::Released { .. } }));
+    assert!(matches!(client.call(release(), WAIT), Outcome::Success { answer: Answer::Secrets { secrets, .. } }
+        if secrets.len() == 1 && secrets[0].salt.0 == b"woodshed.practice-session.seal.v1"));
+    // The old mesh author may be attested, but its signing key stays in custody.
+    let retired = Operation::Release {
+        profile: "work".into(),
+        salts: vec![Bytes(b"mesh-author".to_vec())],
+    };
+    assert!(matches!(client.call(retired, WAIT), Outcome::Refused { .. }));
     assert!(matches!(client.call(Operation::Lock {}, WAIT), Outcome::Success { answer: Answer::Lock { .. } }));
     assert_eq!(client.call(release(), WAIT).code(), Some("locked"));
 }

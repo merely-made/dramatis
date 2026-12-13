@@ -75,7 +75,8 @@ fn the_contract_runs_end_to_end_over_a_socket_with_os_peers() {
     assert!(!b.session().locked);
 
     let released = a.call(Operation::Release { profile: "work".into(), salts: vec![Bytes(b"mesh-author".to_vec())] }, WAIT);
-    assert!(matches!(released, Outcome::Success { answer: Answer::Released { master_public_key, .. } } if master_public_key == master));
+    assert!(matches!(released, Outcome::Success { answer: Answer::Secrets { master_public_key, secrets } }
+        if master_public_key == master && secrets.len() == 1 && secrets[0].salt.0 == b"mesh-author"));
 
     let statement = DelegationCertificate::new(
         DelegationParent::Root([1; 32]), master, [2; 32],

@@ -45,6 +45,12 @@ pub enum CarryStatus {
         /// Its id now, computed from the profile master.
         persona: PersonaId,
     },
+    /// The vault profile opened but its wallet record could not be prepared.
+    /// Only a fixed explanation crosses the status wire.
+    RecordUnavailable {
+        /// A public explanation, never a raw I/O error.
+        reason: &'static str,
+    },
     /// Case b: nothing was written and the profile has no record.
     Held {
         /// Why, for status.
@@ -62,6 +68,7 @@ impl CarryStatus {
     pub fn reason(&self) -> Option<String> {
         match self {
             Self::Fresh => None,
+            Self::RecordUnavailable { reason } => Some((*reason).into()),
             Self::Carried { from, .. } => Some(format!("the persona was carried from the wallet in {}", from.display())),
             Self::Held { reason } => Some(format!("the old wallet was not carried and this profile has no wallet record: {reason}")),
             Self::NotBrought { old } => Some(format!(

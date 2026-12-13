@@ -69,7 +69,7 @@ pub(super) fn wallet_local_secret_store(
         .map(|key| SealedRecordStorage::open_with_key(data_root, *key)))
 }
 
-fn wallet_local_secret_store_read_only(
+pub(super) fn wallet_local_secret_store_read_only(
     data_root: &Path,
 ) -> io::Result<Option<SealedRecordStorage>> {
     Ok(root::local_root(data_root, Access::Existing)?

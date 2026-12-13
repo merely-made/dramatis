@@ -201,6 +201,12 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     ///
     /// Locked, not releasable, or the custodian's other refusals.
     fn device_author_sign(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8], message: &[u8]) -> Result<([u8; 32], Vec<u8>), CustodyRefusal>;
+    /// This machine's id in the wallet's device roster; absent when unenrolled.
+    ///
+    /// # Errors
+    ///
+    /// Locked, or the custodian's other refusals.
+    fn roster_device_id(&self, wallet_root: &Path) -> Result<Option<uuid::Uuid>, CustodyRefusal>;
     /// A persona's signed documents as custody holds them (persona document
     /// plan, phase Pub); absent, the persona in use. Answered while locked.
     ///

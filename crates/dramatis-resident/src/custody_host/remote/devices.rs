@@ -13,6 +13,19 @@ use castellan_client::custody::RefreshInstalled;
 use super::*;
 
 impl RemoteHost {
+    pub(super) fn wallet_roster_device_id(&self) -> Result<Option<uuid::Uuid>, CustodyRefusal> {
+        let Answer::RosterDeviceId { device_id } =
+            self.call(Operation::RosterDeviceId {}, NONINTERACTIVE)?
+        else {
+            return Err(unexpected());
+        };
+        device_id
+            .as_deref()
+            .map(uuid::Uuid::parse_str)
+            .transpose()
+            .map_err(|_| unexpected())
+    }
+
     pub(super) fn wallet_station_grant(
         &self,
         request: &StationGrantRequest,

@@ -349,6 +349,18 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
         djinn_custodian::wallet::revoke_device(wallet_root, device, self).map_err(failed)
     }
 
+    fn roster_device_id(&self, wallet_root: &Path) -> Result<Option<uuid::Uuid>, CustodyRefusal> {
+        if PersonaeHost::is_locked(self) {
+            return Err(CustodyRefusal::Locked);
+        }
+        if wallet_root.as_os_str().is_empty() {
+            return Ok(None);
+        }
+        djinn_custodian::wallet::roster_device_id(wallet_root)
+            .map(|device_id| device_id.map(|id| *id.as_uuid()))
+            .map_err(wallet_refusal)
+    }
+
     fn wallet_public(&self, wallet_root: &Path) -> Result<WalletPublic, CustodyRefusal> {
         Ok(WalletPublic {
             personas: sporran::wallet_store::list_personas(wallet_root).map_err(failed)?,

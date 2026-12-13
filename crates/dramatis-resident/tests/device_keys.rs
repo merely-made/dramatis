@@ -37,6 +37,7 @@ const DEVICE: &[CustodyOperation] = &[
     CustodyOperation::DeviceAuthorKey,
     CustodyOperation::DeviceAuthorSign,
     CustodyOperation::Documents,
+    CustodyOperation::RosterDeviceId,
     CustodyOperation::PublishDeviceEntries,
 ];
 
@@ -475,4 +476,49 @@ fn the_resident_device_keys_answer_as_personae_asks() {
     let keys = ResidentDeviceKeys::new(locked.host().clone(), served.wallet.clone(), None);
     assert!(matches!(keys.carrier_keypair(persona, b"mesh"), Err(IdentityError::Locked)));
     assert!(matches!(keys.author_sign(persona, b"mesh", b"op"), Err(IdentityError::Locked)));
+}
+
+#[tokio::test]
+async fn the_remote_roster_id_refuses_lock_and_answers_the_enrolled_id_without_minting() {
+    use sporran::wallet_store::{load_device_roster, local_device_identity_path};
+
+    let root = tempfile::tempdir().unwrap();
+    let (keeper, served) = custodian(root.path(), owner_persona(), true, false);
+    let local_path = local_device_identity_path(&served.wallet);
+    let authority = authority(&[], &[]);
+    assert!(!local_path.exists());
+
+    assert_eq!(
+        ask(&keeper, &authority, CustodyCall::RosterDeviceId).await,
+        Err(CustodyRefusal::Locked)
+    );
+    // The typed host path also reaches the remote custodian's lock refusal.
+    assert_eq!(keeper.roster_device_id(&served.wallet), Err(CustodyRefusal::Locked));
+    assert!(!local_path.exists());
+
+    keeper.unlock_with_passphrase(PASSPHRASE.as_bytes()).unwrap();
+    let roster = load_device_roster(&served.wallet).unwrap().unwrap();
+    let device_id = Some(*roster.devices[0].device_id.as_uuid());
+    assert_eq!(
+        ask(&keeper, &authority, CustodyCall::RosterDeviceId).await,
+        Ok(CustodyAnswer::RosterDeviceId { device_id })
+    );
+    assert!(!local_path.exists());
+}
+
+#[tokio::test]
+async fn an_unenrolled_remote_host_answers_none_without_minting() {
+    use sporran::wallet_store::{DeviceRoster, local_device_identity_path, save_device_roster};
+
+    let root = tempfile::tempdir().unwrap();
+    let (keeper, served) = custodian(root.path(), owner_persona(), true, true);
+    save_device_roster(&served.wallet, &DeviceRoster::new()).unwrap();
+    let local_path = local_device_identity_path(&served.wallet);
+    assert!(!local_path.exists());
+    let authority = authority(&[], &[]);
+    assert_eq!(
+        ask(&keeper, &authority, CustodyCall::RosterDeviceId).await,
+        Ok(CustodyAnswer::RosterDeviceId { device_id: None })
+    );
+    assert!(!local_path.exists());
 }

@@ -301,3 +301,28 @@ fn the_refresh_calls_round_trip_and_name_their_operations() {
         );
     }
 }
+
+#[test]
+fn roster_device_id_is_not_profile_scoped_and_requires_its_own_authority() {
+    use ostiary::app_admission::AppId;
+    use ostiary::declaration::{AppDeclaration, AppGrant};
+
+    let call = CustodyCall::RosterDeviceId;
+    assert_eq!(call.operation(), CustodyOperation::RosterDeviceId);
+    assert!(!call.answers_as_profile());
+    assert_eq!(serde_json::to_string(&call).unwrap(), r#"{"call":"roster_device_id"}"#);
+
+    let mut declaration = AppDeclaration::default();
+    let mut grant = AppGrant::new(AppId::new("app"));
+    assert!(matches!(
+        call.admitted_by(&AppAuthority::new(declaration.clone(), grant.clone())),
+        Err(CustodyRefusal::Undeclared { .. })
+    ));
+    declaration.custody.operations.insert(call.operation());
+    assert!(matches!(
+        call.admitted_by(&AppAuthority::new(declaration.clone(), grant.clone())),
+        Err(CustodyRefusal::NotGranted { .. })
+    ));
+    grant.custody.operations.insert(call.operation());
+    assert_eq!(call.admitted_by(&AppAuthority::new(declaration, grant)), Ok(()));
+}

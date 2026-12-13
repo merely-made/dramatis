@@ -15,7 +15,8 @@ use personae::InMemoryProvider;
 
 use super::at_rest::{no_sealed_store, refuse_raw};
 use super::secrets::{
-    io_backend_error, looks_like_sealed_record, wallet_local_secret_store, wallet_secret_store,
+    io_backend_error, looks_like_sealed_record, wallet_local_secret_store,
+    wallet_local_secret_store_read_only, wallet_secret_store,
 };
 use super::{DeviceId, LocalDeviceIdentity, RemoteAuthWrappingKeyBridge};
 use sporran::wallet_store::{
@@ -26,6 +27,24 @@ use sporran::wallet_store::{
 
 /// Load the local delegated-device identity, or `None` when absent.
 pub fn load_local_device_identity(data_root: &Path) -> io::Result<Option<LocalDeviceIdentity>> {
+    load_local_identity(data_root, wallet_local_secret_store)
+}
+
+/// Read the local identity without creating an unlock root.
+///
+/// # Errors
+///
+/// A legacy raw identity or a failed sealed read is refused.
+pub fn load_local_device_identity_read_only(
+    data_root: &Path,
+) -> io::Result<Option<LocalDeviceIdentity>> {
+    load_local_identity(data_root, wallet_local_secret_store_read_only)
+}
+
+fn load_local_identity(
+    data_root: &Path,
+    local_store: impl FnOnce(&Path) -> io::Result<Option<personae::SealedRecordStorage>>,
+) -> io::Result<Option<LocalDeviceIdentity>> {
     let path = local_device_identity_path(data_root);
     if !path.is_file() {
         return Ok(None);
@@ -35,7 +54,7 @@ pub fn load_local_device_identity(data_root: &Path) -> io::Result<Option<LocalDe
         .expect("wallet path under data root");
     // Custody D5: a raw legacy identity is refused, a sealed-read failure returned.
     refuse_raw(&path)?;
-    let Some(store) = wallet_local_secret_store(data_root)? else {
+    let Some(store) = local_store(data_root)? else {
         return Ok(None);
     };
     store.load_record(relative).map_err(io_backend_error)

@@ -356,6 +356,15 @@ pub(crate) async fn answer(
             tracing::info!(app = %app, keys = released.len(), "released epoch keys");
             Ok(CustodyAnswer::EpochKeys { keys: released })
         },
+        CustodyCall::RosterDeviceId => {
+            unlocked(&keeper)?;
+            let root = keeper.wallet_root().unwrap_or_default();
+            let host = Arc::clone(keeper.host());
+            let device_id = tokio::task::spawn_blocking(move || host.roster_device_id(&root))
+                .await
+                .map_err(failed)??;
+            Ok(CustodyAnswer::RosterDeviceId { device_id })
+        },
         call @ (CustodyCall::DeviceCarrierKey { .. }
         | CustodyCall::DeviceAgreementKey { .. }
         | CustodyCall::DeviceAuthorKey { .. }
@@ -408,6 +417,7 @@ fn call_name(call: &CustodyCall) -> &'static str {
         CustodyCall::DeviceAuthorKey { .. } => "device_author_key",
         CustodyCall::DeviceAuthorSign { .. } => "device_author_sign",
         CustodyCall::Documents { .. } => "documents",
+        CustodyCall::RosterDeviceId => "roster_device_id",
         CustodyCall::PublishDeviceEntries { .. } => "publish_device_entries",
         CustodyCall::Pairing(step) => step.operation().name(),
         CustodyCall::TakePersonaDocument { .. } => "take_persona_document",

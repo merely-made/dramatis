@@ -432,6 +432,10 @@ impl ResidentCustody for RemoteHost {
         self.wallet_device_sign(persona, device_label, label, message)
     }
 
+    fn roster_device_id(&self, _wallet_root: &Path) -> Result<Option<uuid::Uuid>, CustodyRefusal> {
+        self.wallet_roster_device_id()
+    }
+
     fn documents(
         &self,
         _wallet_root: &Path,

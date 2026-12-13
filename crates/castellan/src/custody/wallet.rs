@@ -63,7 +63,8 @@ pub use bootstrap::{
     WalletBootstrapMode, bootstrap_wallet_state, ensure_profile_record, ensure_wallet_state,
 };
 pub use devices::{
-    ensure_local_device_identity, load_local_device_identity, load_remote_auth_wrapping_key_bridge,
+    ensure_local_device_identity, load_local_device_identity, load_local_device_identity_read_only,
+    load_remote_auth_wrapping_key_bridge,
     revoked_document_tags, save_local_device_identity, save_remote_auth_wrapping_key_bridge,
 };
 pub use refresh_message::{

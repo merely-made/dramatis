@@ -393,6 +393,7 @@ fn answer_name(answer: &CustodyAnswer) -> &'static str {
         CustodyAnswer::DeviceAgreementKey(_) => "a device key-agreement key",
         CustodyAnswer::DeviceAuthorKey { .. } => "a device author key",
         CustodyAnswer::Documents(_) => "a persona's documents",
+        CustodyAnswer::RosterDeviceId { .. } => "a roster device id",
         CustodyAnswer::Pairing(_) => "a pairing step",
         CustodyAnswer::DocumentTaken(_) => "a taken document",
         CustodyAnswer::Refresh { .. } => "a refresh message",
@@ -543,6 +544,7 @@ mod connection_tests;
 
 mod blocking;
 mod documents;
+mod roster;
 mod pairing;
 mod refresh;
 

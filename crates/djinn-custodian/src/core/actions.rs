@@ -162,6 +162,11 @@ impl Core {
                 .map_or_else(refuse, |(personas, roster)| {
                     success(Answer::WalletPublic { personas, roster })
                 }),
+            Operation::RosterDeviceId {} => self.vault.roster_device_id().map_or_else(refuse, |id| {
+                success(Answer::RosterDeviceId {
+                    device_id: id.map(|id| id.as_uuid().to_string()),
+                })
+            }),
             Operation::Documents { persona } => self
                 .vault
                 .documents(persona.as_deref())

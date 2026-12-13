@@ -165,6 +165,16 @@ impl HostCustody {
         crate::wallet::public_records(self.wallet()?)
     }
 
+    /// This machine's id in the wallet's device roster, while unlocked.
+    ///
+    /// # Errors
+    ///
+    /// The vault or wallet is locked, or its records cannot be read.
+    pub fn roster_device_id(&self) -> Result<Option<personae::carry::DeviceId>, Refusal> {
+        self.unlocked()?;
+        crate::wallet::roster_device_id(self.wallet()?)
+    }
+
     /// The wallet root's public key, while unlocked and present.
     pub fn wallet_public_key(&self) -> Option<[u8; 32]> {
         self.unlocked().ok()?;

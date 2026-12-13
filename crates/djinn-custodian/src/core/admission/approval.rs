@@ -281,6 +281,11 @@ impl Core {
                 |g| matches!(g, Grant::Snapshot),
                 ("wallet-public", String::new(), String::new(), String::new()),
             ),
+            Operation::RosterDeviceId {} => self.coarse(
+                principal,
+                |g| matches!(g, Grant::Snapshot),
+                ("roster-device-id", String::new(), String::new(), String::new()),
+            ),
             // Signed public documents: the same class again.
             Operation::Documents { persona } => self.coarse(
                 principal,

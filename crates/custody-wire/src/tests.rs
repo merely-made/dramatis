@@ -42,6 +42,27 @@ fn decoders_refuse_unknown_fields_and_any_client_approval() {
 }
 
 #[test]
+fn roster_device_id_has_strict_request_and_answer_shapes() {
+    use serde_json::{from_value, json, to_value};
+
+    let operation = Operation::RosterDeviceId {};
+    let request = json!({"op": "roster-device-id"});
+    assert_eq!(to_value(&operation).unwrap(), request);
+    assert_eq!(from_value::<Operation>(request).unwrap(), operation);
+    assert!(from_value::<Operation>(json!({"op": "roster-device-id", "extra": true})).is_err());
+
+    for device_id in [None, Some("eb866723-7746-436f-aec0-a20aa0b3ce8f".to_string())] {
+        let response = json!({"answer": "roster-device-id", "device_id": device_id});
+        let answer = Answer::RosterDeviceId { device_id };
+        assert_eq!(to_value(&answer).unwrap(), response);
+        assert_eq!(from_value::<Answer>(response).unwrap(), answer);
+    }
+    assert!(from_value::<Answer>(json!({
+        "answer": "roster-device-id", "device_id": null, "extra": true
+    })).is_err());
+}
+
+#[test]
 fn secrets_round_trip_redacted() {
     let secret = Secret::copy_from(b"correct horse");
     assert_eq!(format!("{secret:?}"), "Secret([redacted; 13])");

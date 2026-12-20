@@ -1,27 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Narrow, expiring RemoteAuth grants for sited Reticulum stations.
-//!
-//! Moved from Pandect to Sporran with the custodian (dramatis_repo D14): the station
-//! policy is public grant vocabulary, so it lives beside the wallet's public
-//! records. Signing the grant needs the wallet seed, which only djinn holds,
-//! so [`SitedStationGrant::issue_with`] takes the custodian's signing step as
-//! a function and keeps every policy check here.
-//!
-//! A station grant is a `DeviceGrantSet` holding exactly one device-scoped
-//! `SignedDelegationCertificate`. This adapter fixes the station policy over
-//! it: one derived station signing key, `transport.egress` only, no persona
-//! authority at all, no subdelegation, and a mandatory hard expiry.
-//!
-//! The reconciliation this module once deferred is settled: the device grant
-//! *is* a delegation certificate now, so `no-subdelegation` is read as
-//! `remaining_delegation_depth == 0` and enforced by the grammar rather than
-//! asserted as a string atom nobody checked.
-
 use std::path::Path;
 
 use personae::carry::{DeviceGrantSet, DeviceId};
@@ -33,12 +9,9 @@ use crate::{
     load_device_roster,
 };
 
-/// The sole capability a sited station can receive.
 pub const TRANSPORT_EGRESS_SCOPE: &str = "transport.egress";
-/// The compulsory attenuation for a sited station grant.
 pub const NO_SUBDELEGATION_ATTENUATION: &str = "no-subdelegation";
 
-/// Inputs for issuing one sited-station RemoteAuth grant.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SitedStationGrantRequest {
     device_id: DeviceId,
@@ -49,7 +22,6 @@ pub struct SitedStationGrantRequest {
 }
 
 impl SitedStationGrantRequest {
-    /// Create a request whose expiry is strictly after its issuance time.
     pub fn new(
         device_id: DeviceId,
         station_ed25519_public_key: [u8; 32],
@@ -76,33 +48,26 @@ impl SitedStationGrantRequest {
         })
     }
 
-    /// The station this request commissions.
     pub fn device_id(&self) -> DeviceId {
         self.device_id
     }
 
-    /// The station's Ed25519 key the grant will authorize.
     pub fn station_ed25519_public_key(&self) -> [u8; 32] {
         self.station_ed25519_public_key
     }
 
-    /// The label the roster shows.
     pub fn label(&self) -> &str {
         &self.label
     }
 
-    /// When the grant is issued.
     pub fn issued_at_ms(&self) -> u64 {
         self.issued_at_ms
     }
 
-    /// The grant's mandatory expiry.
     pub fn expires_at_ms(&self) -> u64 {
         self.expires_at_ms
     }
 
-    /// The RemoteAuth spec the custodian signs: one device certificate,
-    /// `transport.egress` only, no persona, no subdelegation.
     pub fn remote_auth_spec(&self) -> RemoteAuthGrantSpec {
         RemoteAuthGrantSpec {
             device_id: self.device_id,
@@ -119,21 +84,12 @@ impl SitedStationGrantRequest {
     }
 }
 
-/// A signed RemoteAuth envelope that passed the sited-station policy.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SitedStationGrant {
     grant: DeviceGrantSet,
 }
 
 impl SitedStationGrant {
-    /// Issue and persist a narrow grant through the custodian's wallet.
-    ///
-    /// `issuer_public_key` must be the Persona public key that derived the
-    /// station credential; `wallet_public_key` is the custodian's unlocked
-    /// wallet root, so a different Persona cannot commission the station.
-    /// `sign` is the custodian's issue step (castellan's
-    /// `issue_remote_auth_device_grant`, inside djinn), which persists the
-    /// grant and its roster record.
     pub fn issue_with(
         data_root: &Path,
         issuer_public_key: [u8; 32],
@@ -162,16 +118,12 @@ impl SitedStationGrant {
         Self::from_signed(grant)
     }
 
-    /// Check a signed envelope's static station policy and signature.
     pub fn from_signed(grant: DeviceGrantSet) -> Result<Self, SitedStationGrantError> {
         let station_grant = Self { grant };
         station_grant.validate_policy()?;
         Ok(station_grant)
     }
 
-    /// Load the active grant for a station, including host-side revocation.
-    ///
-    /// Expiry is fail-closed: `now_ms == expires_at_ms` is already expired.
     pub fn load_active(
         data_root: &Path,
         device_id: DeviceId,
@@ -183,11 +135,6 @@ impl SitedStationGrant {
             .ok_or(SitedStationGrantError::MissingGrant { device_id })?;
         let station_grant = Self::from_signed(grant)?;
 
-        // Both records are consulted, because they answer different questions.
-        // The roster list is this host's own index of what it revoked. The
-        // ledger holds signed statements, which is what a revocation arriving
-        // from a peer looks like: honouring only the list would mean a station
-        // withdrawn elsewhere kept its authority here.
         if device_is_fully_revoked(data_root, device_id)? {
             return Err(SitedStationGrantError::Revoked { device_id });
         }
@@ -218,10 +165,6 @@ impl SitedStationGrant {
         Ok(station_grant)
     }
 
-    /// Check that this grant is for the expected station and still live.
-    ///
-    /// This does not consult host storage. Use [`Self::load_active`] when a
-    /// host must also reject revoked or stale roster entries.
     pub fn authorize_at(
         &self,
         device_id: DeviceId,
@@ -249,11 +192,6 @@ impl SitedStationGrant {
         Ok(())
     }
 
-    /// The single device-scoped certificate a station grant is made of.
-    ///
-    /// `validate_policy` guarantees it is present, so the accessors below may
-    /// rely on it. A station carries device authority and nothing else: no
-    /// persona ever delegates to it.
     fn certificate(&self) -> &insigne::delegation::SignedDelegationCertificate {
         self.grant
             .device
@@ -261,17 +199,14 @@ impl SitedStationGrant {
             .expect("validate_policy requires a device certificate")
     }
 
-    /// Borrow the signed wallet envelope for transport or durable storage.
     pub fn signed(&self) -> &DeviceGrantSet {
         &self.grant
     }
 
-    /// When this grant was issued.
     pub fn issued_at_ms(&self) -> u64 {
         self.certificate().certificate.issued_at_ms
     }
 
-    /// The mandatory fail-closed expiry of this grant.
     pub fn expires_at_ms(&self) -> u64 {
         self.certificate()
             .certificate
@@ -279,18 +214,15 @@ impl SitedStationGrant {
             .expect("validate_policy requires a station-grant expiry")
     }
 
-    /// The RemoteAuth device this grant is bound to.
     pub fn device_id(&self) -> DeviceId {
         certificate_device_id(self.certificate())
             .expect("validate_policy requires a device-scoped certificate")
     }
 
-    /// The Reticulum Ed25519 station key this grant authorizes.
     pub fn station_ed25519_public_key(&self) -> [u8; 32] {
         self.certificate().certificate.subject
     }
 
-    /// The Persona root that signed this grant.
     pub fn issuer_public_key(&self) -> [u8; 32] {
         self.certificate().certificate.issuer
     }
@@ -302,9 +234,6 @@ impl SitedStationGrant {
         certificate
             .check()
             .map_err(SitedStationGrantError::InvalidSignature)?;
-        // A station holds device authority and nothing else. A persona
-        // certificate in the set would mean some persona had delegated to an
-        // unattended radio, which is exactly what this port refuses.
         if !self.grant.personas.is_empty() {
             return Err(SitedStationGrantError::PersonaAuthority);
         }
@@ -315,8 +244,6 @@ impl SitedStationGrant {
         if scope.actions.len() != 1 || !scope.actions.contains(TRANSPORT_EGRESS_SCOPE) {
             return Err(SitedStationGrantError::ScopeViolation);
         }
-        // `no-subdelegation` used to be a string atom nobody enforced. The
-        // grammar enforces it now, so this reads the depth instead.
         if certificate.certificate.remaining_delegation_depth != 0 {
             return Err(SitedStationGrantError::AttenuationViolation);
         }

@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Sealed-record storage for small typed secret records.
-//!
-//! This backend complements the profile-oriented [`crate::vault`] storage with a
-//! record-oriented store that seals one typed serde value per path. It owns the
-//! sealed-record wire format and authenticated-encryption mechanics, but not the
-//! unlock ceremony: callers provide the already-unlocked 32-byte record root key.
-//!
-//! That split is deliberate. Some callers will eventually source this root from
-//! the passphrase-unlocked vault root, while others need a seed-derived wrapping
-//! key for syncable records. One backend, different key ladders.
-
 use std::fs::{File, TryLockError};
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
@@ -48,12 +31,6 @@ struct SealedRecordEnvelope {
     ciphertext: Vec<u8>,
 }
 
-/// Whether `bytes` are *shaped* like a sealed envelope, whatever their contents.
-///
-/// Structural rather than a successful parse, so a damaged envelope is still
-/// recognized as one and never mistaken for a pre-sealing record. The three
-/// keys are the same discriminator pandect's `looks_like_sealed_record` uses,
-/// so both sides of the migration agree on what "sealed" looks like.
 fn is_sealed_envelope_shape(bytes: &[u8]) -> bool {
     serde_json::from_slice::<serde_json::Value>(bytes)
         .ok()
@@ -71,26 +48,11 @@ struct AuthoritativeStore {
     freshness: FileFreshnessLedger,
 }
 
-/// What an atomic record update should do after inspecting the current value.
 pub enum SealedRecordChange<T> {
-    /// Return the closure's result without writing the record.
     Keep,
-    /// Seal and atomically replace the record before returning the result.
     Replace(T),
 }
 
-/// Directory-backed sealed-record storage.
-///
-/// Each relative record path maps to one sealed JSON envelope on disk. The
-/// record path itself is bound into AEAD associated data so ciphertext cannot be
-/// transparently copied to a different logical record id.
-///
-/// ## Clones share one key
-///
-/// Every clone holds the same key cell (vault lock ruling 30). [`Self::lock`]
-/// on any clone forgets the key for all of them, and [`Self::unlock`] on any
-/// clone restores it for all. While locked, every record call returns
-/// [`IdentityError::Locked`], absent records included.
 #[derive(Clone)]
 pub struct SealedRecordStorage {
     root: PathBuf,
@@ -100,8 +62,6 @@ pub struct SealedRecordStorage {
 }
 
 impl SealedRecordStorage {
-    /// Open a sealed-record store rooted at `root`, using an already-unlocked
-    /// 32-byte root key.
     pub fn open_with_key(root: impl Into<PathBuf>, key: [u8; 32]) -> Self {
         Self {
             root: root.into(),
@@ -111,8 +71,6 @@ impl SealedRecordStorage {
         }
     }
 
-    /// Open a sealed-record store rooted at `root` with no key yet: every
-    /// call is `Locked` until [`Self::unlock`] (vault lock ruling 76).
     pub fn open_locked(root: impl Into<PathBuf>) -> Self {
         Self {
             root: root.into(),
@@ -122,8 +80,6 @@ impl SealedRecordStorage {
         }
     }
 
-    /// Forget the record key, and the freshness key of an authoritative
-    /// store, for this store and every clone of it.
     pub fn lock(&self) {
         let _guard = self.lock_updates();
         *self.key.write().unwrap_or_else(|e| e.into_inner()) = None;
@@ -132,16 +88,10 @@ impl SealedRecordStorage {
         }
     }
 
-    /// Whether the key is forgotten.
     pub fn is_locked(&self) -> bool {
         self.key.read().unwrap_or_else(|e| e.into_inner()).is_none()
     }
 
-    /// Restore the keys for this store and every clone.
-    ///
-    /// An authoritative store (one from [`Self::claim_with_file_freshness`])
-    /// needs its freshness key back too; any other refuses one. The caller
-    /// re-derives both: this type owns no unlock ceremony.
     pub fn unlock(
         &self,
         key: [u8; 32],
@@ -167,11 +117,6 @@ impl SealedRecordStorage {
         Ok(())
     }
 
-    /// Run `f` with the AEAD for the current key, or [`IdentityError::Locked`].
-    ///
-    /// The key is borrowed where it lives, never copied out: a stack copy
-    /// can reach the heap later through a moved value's uninitialized bytes,
-    /// which the no-residue test caught for the passphrase vault's key.
     fn with_cipher<R>(&self, f: impl FnOnce(&ChaCha20Poly1305) -> R) -> Result<R, IdentityError> {
         let key = self.key.read().unwrap_or_else(|e| e.into_inner());
         let key = key.as_ref().ok_or(IdentityError::Locked)?;
@@ -184,21 +129,11 @@ impl SealedRecordStorage {
         self.with_cipher(|_| ())
     }
 
-    /// Lend the record key where it lives, or [`IdentityError::Locked`]: the
-    /// passphrase enrolment wraps this same root (ruling 39).
     pub fn with_key<R>(&self, f: impl FnOnce(&[u8; 32]) -> R) -> Result<R, IdentityError> {
         let key = self.key.read().unwrap_or_else(|e| e.into_inner());
         Ok(f(key.as_ref().ok_or(IdentityError::Locked)?))
     }
 
-    /// Claim exclusive process authority over a record directory and bind it
-    /// to a separately rooted, keyed freshness ledger.
-    ///
-    /// Every clone retains the exclusive OS file lock. A second authority in
-    /// this or another process fails immediately. The freshness ledger detects
-    /// restoration of an older authenticated record directory as long as the
-    /// ledger itself was not rolled back with it. Existing version-one records
-    /// establish a generation-zero baseline on first authoritative access.
     pub fn claim_with_file_freshness(
         root: impl Into<PathBuf>,
         key: [u8; 32],
@@ -213,9 +148,6 @@ impl SealedRecordStorage {
         )
     }
 
-    /// [`Self::claim_with_file_freshness`] over directories resolved earlier,
-    /// for a caller that cannot resolve paths at claim time (a sandboxed
-    /// custodian resolves its data root before it confines itself).
     pub fn claim_resolved(
         root: ResolvedDirectory,
         key: [u8; 32],
@@ -264,7 +196,6 @@ impl SealedRecordStorage {
         })
     }
 
-    /// Load one typed record, or `None` when absent.
     pub fn load_record<T>(&self, relative: impl AsRef<Path>) -> Result<Option<T>, IdentityError>
     where
         T: DeserializeOwned,
@@ -346,7 +277,6 @@ impl SealedRecordStorage {
         Ok(Some(value))
     }
 
-    /// Save one typed record atomically.
     pub fn save_record<T>(&self, relative: impl AsRef<Path>, value: &T) -> Result<(), IdentityError>
     where
         T: Serialize,
@@ -393,13 +323,6 @@ impl SealedRecordStorage {
         self.replace_authoritatively(&path, &aad, current, &envelope)
     }
 
-    /// Read, inspect, and optionally replace one record under a lock shared by
-    /// clones of this opened store.
-    ///
-    /// The replacement is visible only after its sealed file has been flushed
-    /// and renamed. This is an in-process transaction boundary; independent
-    /// store openings and rollback of the backing directory require a higher
-    /// storage authority.
     pub fn update_record<T, R, E, F>(&self, relative: impl AsRef<Path>, update: F) -> Result<R, E>
     where
         T: DeserializeOwned + Serialize,
@@ -417,7 +340,6 @@ impl SealedRecordStorage {
         Ok(result)
     }
 
-    /// Delete one record. Missing files are ignored.
     pub fn delete_record(&self, relative: impl AsRef<Path>) -> Result<(), IdentityError> {
         let _guard = self.lock_updates();
         self.ensure_unlocked()?;
@@ -483,18 +405,6 @@ impl SealedRecordStorage {
         let envelope: SealedRecordEnvelope = match serde_json::from_slice(&bytes) {
             Ok(envelope) => envelope,
             Err(error) => {
-                // A record written before sealing sits on disk as plain JSON —
-                // or, for a raw seed, as no JSON at all. It is neither absent
-                // nor an envelope, and this function had no third case: the
-                // parse failed, the save that would have replaced it aborted,
-                // and so the migration that rewrites it sealed could never run.
-                // Nothing carrying a sealed generation is on disk, so it
-                // reconciles exactly as an absent record does.
-                //
-                // Only when the bytes are not a sealed record at all. A damaged
-                // envelope still errors: treating one as absent would let a
-                // rollback overwrite it unnoticed, which is the failure this
-                // freshness check exists to catch.
                 if is_sealed_envelope_shape(&bytes) {
                     return Err(IdentityError::Backend(format!(
                         "parse sealed record {path:?}: {error}"

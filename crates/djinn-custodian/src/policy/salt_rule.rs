@@ -1,42 +1,17 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Salt rules: the namespaces a release, attestation or signing grant names.
-
 use serde::Deserialize;
 
-/// One release namespace. An empty salt is the master's place and no rule
-/// admits it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum SaltRule {
-    /// Any non-empty label. Only a device grant's labels may use it: the
-    /// door decides which label an application gets, so the custodian does
-    /// not list them. Policy validation refuses it anywhere else.
     Any,
-    /// Exactly this UTF-8 salt.
     Exact(String),
-    /// Any longer salt with this UTF-8 prefix.
     Prefix(String),
-    /// Exactly these bytes, as hex.
     ExactHex(String),
-    /// Any longer salt beginning with these bytes, as hex.
     PrefixHex(String),
-    /// Every delegation scope key in this insigne domain.
     Delegation(String),
-    /// A family matcher: `reticulum`, `tucket-station` or `sennet-station`;
-    /// or `djinn-door`, exactly the open profile's two door keys.
     Named(String),
 }
 
-/// Djinn's door keys for the profile whose master is `master`: the local
-/// grant's delegation signer and the session signer bound to its local
-/// network (`djinn::door::local_session::door_salts`, pinned against this by
-/// Djinn's tests). Naming them exactly keeps every other `mere.graphshell`
-/// delegation key sign-only.
 pub fn door_salts(master: &[u8; 32]) -> [Vec<u8>; 2] {
     let mut hasher = blake3::Hasher::new();
     hasher.update(b"mere.graphshell/local-browser-network/v1");
@@ -62,8 +37,6 @@ fn prefixed(salt: &[u8], prefix: &[u8]) -> bool {
 }
 
 impl SaltRule {
-    /// [`Self::allows`], with the open profile's master for a rule that
-    /// names that profile's own keys; `None` for any other profile.
     pub fn allows_under(&self, salt: &[u8], master: Option<&[u8; 32]>) -> bool {
         match (self, master) {
             (Self::Named(name), Some(master)) if name == "djinn-door" => !salt.is_empty() && door_salts(master).iter().any(|door| door == salt),

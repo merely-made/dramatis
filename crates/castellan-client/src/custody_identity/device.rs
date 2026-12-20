@@ -1,42 +1,25 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! This device's keys through djinn (persona document D3, D4): an app asks
-//! for its carrier key or an author's public key and signatures by label,
-//! and names no custody call. Author keys never cross.
-
 use personae::{DeviceAgreement, DeviceKeyProvider, Ed25519Signature, PersonaId};
 use uuid::Uuid;
 
 use super::*;
 use crate::custody::{DeviceEntry, PersonaDocuments};
 
-/// [`CustodyIdentity`] as a [`DeviceKeyProvider`]. `device_label` mints this
-/// machine's device identity when it has none, as for epoch keys.
 pub struct CustodyDeviceKeys<'a> {
     identity: &'a CustodyIdentity,
     device_label: Option<String>,
 }
 
 impl CustodyIdentity {
-    /// Name this machine from the app's setting: the name mints its device
-    /// identity when it has none, and custody keeps the first it receives
-    /// (persona document D97).
     #[must_use]
     pub fn with_device_label(mut self, label: Option<String>) -> Self {
         self.device_label = label.filter(|label| !label.trim().is_empty());
         self
     }
 
-    /// The name this app gives the machine, if its setting holds one.
     pub fn device_label(&self) -> Option<String> {
         self.device_label.clone()
     }
 
-    /// This device's keys, asked of djinn.
     pub fn device_keys(&self, device_label: Option<String>) -> CustodyDeviceKeys<'_> {
         CustodyDeviceKeys {
             identity: self,
@@ -44,23 +27,10 @@ impl CustodyIdentity {
         }
     }
 
-    /// A persona's signed documents as djinn holds them; absent, the open
-    /// persona's. Each is the text that was signed, for the caller to check.
-    ///
-    /// # Errors
-    ///
-    /// What djinn refused, or the route's failure.
     pub fn documents(&self, persona: Option<Uuid>) -> Result<PersonaDocuments, CustodyClientError> {
         self.ask(move |client| client.documents(persona))
     }
 
-    /// Name what this device's document lists for `persona` (D34): djinn
-    /// derives each key, signs the document and stores it. Answers the
-    /// persona's documents as they then stand.
-    ///
-    /// # Errors
-    ///
-    /// A label the grant does not cover, Locked, or the route's failure.
     pub fn publish_device_entries(
         &self,
         persona: Uuid,

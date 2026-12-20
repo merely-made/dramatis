@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The plain-JSON manifests: the identity wallet, the device roster, and one
-//! wallet per persona. Nothing here is sealed; secrets live in `secrets` and
-//! `devices`.
-
 use std::io;
 use std::path::Path;
 
@@ -17,36 +7,27 @@ use super::io::{json_pretty_bytes, load_json_optional, save_json_atomic};
 use super::paths::{device_roster_path, identity_wallet_path, persona_wallet_path};
 use super::{CarryRef, DeviceRoster, IdentityWalletManifest, PersonaWalletManifest};
 
-/// Load the identity wallet manifest, or `None` when absent.
 pub fn load_identity_wallet(data_root: &Path) -> io::Result<Option<IdentityWalletManifest>> {
     load_json_optional(&identity_wallet_path(data_root))
 }
 
-/// Save the identity wallet manifest atomically.
 pub fn save_identity_wallet(data_root: &Path, wallet: &IdentityWalletManifest) -> io::Result<()> {
     save_json_atomic(&identity_wallet_path(data_root), wallet)
 }
 
-/// Load the device roster, or `None` when absent.
 pub fn load_device_roster(data_root: &Path) -> io::Result<Option<DeviceRoster>> {
     load_json_optional(&device_roster_path(data_root))
 }
 
-/// Save the device roster atomically.
 pub fn save_device_roster(data_root: &Path, roster: &DeviceRoster) -> io::Result<()> {
     save_json_atomic(&device_roster_path(data_root), roster)
 }
 
-/// Stable content ref of a device roster's on-disk JSON bytes.
 pub fn device_roster_ref(roster: &DeviceRoster) -> io::Result<CarryRef> {
     let bytes = json_pretty_bytes(roster)?;
     Ok(CarryRef::of(bytes.as_slice()))
 }
 
-/// Load one persona wallet manifest, or `None` when absent. A manifest that
-/// is not `persona`'s is refused. One written before D23, whose id is not its
-/// chain root's, still loads, so a carry can read it; saving and enrolment
-/// refuse it.
 pub fn load_persona_wallet(
     data_root: &Path,
     persona: PersonaId,
@@ -64,11 +45,6 @@ pub fn load_persona_wallet(
     Ok(wallet)
 }
 
-/// Refuse a manifest whose id is not the UUID of its chain root (D23).
-///
-/// # Errors
-///
-/// `InvalidData` when the two differ.
 pub fn check_persona_wallet(wallet: &PersonaWalletManifest) -> io::Result<()> {
     match wallet.chain_root.persona_id() == wallet.persona_id {
         true => Ok(()),
@@ -82,8 +58,6 @@ pub fn check_persona_wallet(wallet: &PersonaWalletManifest) -> io::Result<()> {
     }
 }
 
-/// Save one persona wallet manifest atomically; one whose id is not its
-/// chain root's is refused and nothing is written.
 pub fn save_persona_wallet(data_root: &Path, wallet: &PersonaWalletManifest) -> io::Result<()> {
     check_persona_wallet(wallet)?;
     save_json_atomic(&persona_wallet_path(data_root, wallet.persona_id), wallet)
@@ -188,8 +162,6 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
-    /// A persona record is its chain root's persona (persona document D23):
-    /// any other id is refused on load and on save.
     #[test]
     fn a_record_whose_id_is_not_its_chain_roots_is_refused() {
         let root = temp_data_root("persona-mismatch");
@@ -200,7 +172,6 @@ mod tests {
         assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
         assert!(!persona_wallet_path(&root, other).exists());
 
-        // One written before D23 still loads, for a carry to read.
         save_json_atomic(&persona_wallet_path(&root, other), &wallet).unwrap();
         assert!(load_persona_wallet(&root, other).unwrap().is_some());
         assert!(check_persona_wallet(&wallet).is_err());

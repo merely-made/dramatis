@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Installing a remote-auth enrollment bundle on the delegatee: custody,
-//! moved from pandect's `wallet_grant::enroll` (dramatis repo plan, DR-B, D8).
-//! pandect keeps the bundle and its codec.
-
 use std::io;
 use std::path::Path;
 
@@ -16,11 +6,6 @@ use zeroize::Zeroizing;
 
 use super::*;
 
-/// Install a remote-auth enrollment bundle on the delegatee side, validating
-/// that the signed grant matches the local delegated-device identity bridge.
-///
-/// Identity-only grants can use this directly. `private.read` grants that carry
-/// wrapped epochs need [`install_remote_auth_enrollment_bundle_with_wrapping_key`].
 pub fn install_remote_auth_enrollment_bundle(
     data_root: &Path,
     bundle: &RemoteAuthEnrollmentBundle,
@@ -28,8 +13,6 @@ pub fn install_remote_auth_enrollment_bundle(
     install_remote_auth_enrollment_bundle_inner(data_root, bundle, None)
 }
 
-/// Install a remote-auth enrollment bundle on the delegatee side and restore
-/// its wrapped private epochs with the pairing-derived wrapping key.
 pub fn install_remote_auth_enrollment_bundle_with_wrapping_key(
     data_root: &Path,
     bundle: &RemoteAuthEnrollmentBundle,
@@ -38,9 +21,6 @@ pub fn install_remote_auth_enrollment_bundle_with_wrapping_key(
     install_remote_auth_enrollment_bundle_inner(data_root, bundle, Some(wrapping_key))
 }
 
-/// The first machine's last pairing message, made once it has issued for a
-/// confirmed pairing: the second machine's enrollment and the persona
-/// documents that now list it, under the pairing's MAC (D38).
 pub fn remote_auth_pairing_bundle(
     data_root: &Path,
     pairing: &ConfirmedPairing,
@@ -52,12 +32,6 @@ pub fn remote_auth_pairing_bundle(
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
-/// Install the bundle a confirmed pairing brought, on the second machine.
-/// Returns the persona documents the bundle carried.
-///
-/// The bundle is checked against the pairing before anything is written: it
-/// carries the pairing's MAC, answers its ticket, and names no persona the
-/// ticket did not.
 pub fn install_remote_auth_pairing_bundle(
     data_root: &Path,
     bundle: &RemoteAuthPairingBundle,
@@ -77,7 +51,6 @@ pub fn install_remote_auth_pairing_bundle(
         &body.enrollment,
         Some(pairing.wrapping_key()),
     )?;
-    // Kept for the refresh after a rotation (persona document D47).
     for &persona in body.enrollment.grant.personas.keys() {
         keep_wrapping_key(data_root, persona, pairing.wrapping_key())?;
     }
@@ -110,7 +83,6 @@ pub(crate) fn install_remote_auth_enrollment_bundle_inner(
             "enrollment contains a revoked certificate",
         ));
     }
-    // Decode and authenticate every matching epoch before changing wallet state.
     let private_epochs = if !bundle.epochs.is_empty() {
         let wrapping_key = wrapping_key.ok_or_else(|| {
             io::Error::new(
@@ -192,15 +164,6 @@ struct DecodedPrivateEpoch {
     epoch_secret: Zeroizing<Vec<u8>>,
 }
 
-/// Decode the private epochs an enrollment bundle carries, without writing.
-///
-/// The records no longer say which persona and epoch each entry serves, so the
-/// installing device resolves them instead of reading them: it already knows
-/// its personas and their epoch heads from the bundle's own manifests, and it
-/// holds the wrapping key, so it can compute each candidate's blinded index and
-/// match. An entry that matches no candidate is simply not for this device and
-/// is skipped, which is the correct behaviour for a record that may one day
-/// replicate.
 fn decode_wrapped_private_epochs(
     records: &[WrappedEpochRecord],
     candidates: &[(PersonaId, KeyEpochId)],
@@ -365,8 +328,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&delegatee_root);
     }
 
-    /// Both roots of a pairing test: the first machine with its wallet, the
-    /// second with only its device identity.
     fn two_machines(tag: &str, seed: u8) -> (std::path::PathBuf, std::path::PathBuf, LocalDeviceIdentity) {
         let first = temp_data_root(&format!("{tag}-from"));
         let second = temp_data_root(&format!("{tag}-to"));
@@ -432,12 +393,9 @@ mod tests {
             assert_eq!(tree(&second_root), before);
         };
 
-        // One byte changed on the way.
         let mut changed = bundle.clone();
         *changed.body.last_mut().unwrap() ^= 1;
         refused(&changed, &second);
-        // Another pairing's second machine, and this bundle under another
-        // pairing's MAC.
         let (other_first, other_second) = confirmed_pairing(&request, claims());
         refused(&bundle, &other_second);
         let body = second.open_bundle(&bundle).unwrap();
@@ -445,7 +403,6 @@ mod tests {
             .seal_bundle(body.enrollment.clone(), Vec::new())
             .unwrap();
         refused(&resealed, &second);
-        // A first machine that sends a persona its ticket never named.
         crate::custody::wallet::ensure_wallet_state(&first_root, super::super::test_support::second_root(), "Studio PC")
             .unwrap();
         let mut wide = sample_remote_auth_spec();
@@ -458,14 +415,12 @@ mod tests {
         let wide = build_remote_auth_enrollment_bundle(&first_root, local.device_id).unwrap();
         refused(&first.seal_bundle(wide, Vec::new()).unwrap(), &second);
 
-        // A pairing whose deadline passed before its bundle arrived (D42).
         let mut short = request.clone();
         short.pair_by_ms = short.issued_at_ms + 1;
         let (late_first, late_second) = confirmed_pairing(&short, claims());
         let enrollment = second.open_bundle(&bundle).unwrap().enrollment;
         refused(&late_first.seal_bundle(enrollment, Vec::new()).unwrap(), &late_second);
 
-        // The control: the bundle as sent installs.
         install_remote_auth_pairing_bundle(&second_root, &bundle, &second).unwrap();
         assert_ne!(tree(&second_root), before);
 
@@ -513,8 +468,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&delegatee_root);
     }
 
-    /// A persona record whose id is not its chain root's is refused at
-    /// enrolment, before anything is written (persona document D23).
     #[test]
     fn an_enrolment_whose_persona_record_is_not_its_keys_is_refused() {
         let delegator_root = temp_data_root("enrollment-mismatch-from");

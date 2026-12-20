@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Unassociated keys through the custodian (release log D3, R7): minted,
-//! stored sealed, signed with and released only for a granted principal, and
-//! unrelated to every key the vault's master derives.
-
 use custody_wire::contract::{Answer, UnassociatedAction};
 use custody_wire::secret::Bytes;
 use custody_wire::Operation;
@@ -44,15 +34,12 @@ fn a_custodied_unassociated_key_signs_releases_and_links_to_nothing() {
     assert_eq!((public_key, attestation), (public, None), "no attestation: nothing ties it to a root");
     assert!(Ed25519PublicKey::from_bytes(&public).unwrap().verify(b"edition", &Ed25519Signature::from_bytes(&signature)));
 
-    // Nothing the persona derives matches it.
     let Answer::PublicKey { key: master } = answer(h.outcome(session, Operation::PublicKey { source: custody_wire::contract::Source::Persona, profile: None })) else { panic!() };
     assert_ne!(master, public);
 
-    // Stored sealed: the seed is nowhere in the file.
     let files: Vec<_> = walk(&dir.path().join("vault").join("unassociated"));
     assert_eq!(files.len(), 1);
 
-    // A restarted custodian reopens it after the unlock; a different key is unknown.
     drop(h);
     let mut again = Harness::new(config(&dir, "deny", grants));
     let session = again.open(djinn());

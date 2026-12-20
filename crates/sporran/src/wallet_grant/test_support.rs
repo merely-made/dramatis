@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Shared fixtures for the grant modulesّ test suites.
-
 use personae::{Ed25519Keypair, IdentityProvider, InMemoryProvider, PersonaId};
 use uuid::Uuid;
 
@@ -15,7 +7,6 @@ pub(super) fn fixture_device() -> DeviceId {
     DeviceId::from_uuid(Uuid::from_u128(0xaaa1))
 }
 
-/// The fixture persona's profile master (persona document D21).
 pub(super) fn fixture_master() -> InMemoryProvider {
     InMemoryProvider::from_seed([0xa2; 32])
 }
@@ -51,7 +42,6 @@ pub(super) fn delegatee() -> Ed25519Keypair {
 pub(super) fn sample_pairing_ticket_request() -> RemoteAuthPairingTicketRequest {
     RemoteAuthPairingTicketRequest {
         issued_at_ms: 1_700_000_001,
-        // Ten minutes to pair; the grant lasts to 2100-01-01.
         pair_by_ms: 1_700_000_001 + 600_000,
         expires_at_ms: Some(4_102_444_800_000),
         personas: vec![fixture_persona()],

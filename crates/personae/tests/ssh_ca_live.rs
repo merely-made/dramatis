@@ -1,30 +1,4 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The receipt for the SSH-CA projection: a real `sshd` accepts a minted
-//! certificate, with nothing in `authorized_keys` and no host-key prompt.
-//!
-//! Ignored by default. It needs an OpenSSH `sshd` binary and a free local
-//! port, neither of which a library test may assume, and it is a receipt
-//! rather than a guard: what it proves is that OpenSSH agrees with
-//! [`personae::ssh_ca`]'s understanding of its own format, which cannot be
-//! established by any amount of in-crate assertion.
-//!
-//! ```sh
-//! cargo test -p personae --features ssh --test ssh_ca_live -- --ignored --nocapture
-//! ```
-//!
-//! Everything happens in a temp directory under an unprivileged `sshd` on a
-//! high port: no system configuration is read or written, and the test
-//! authenticates the user running it to itself.
-
 #![cfg(feature = "ssh")]
-// Drives a real `sshd` and chmods its key files, so the target is Unix-only.
-// Without this guard `cargo test --features ssh` fails to compile on Windows,
-// which is where this workspace is primarily developed.
 #![cfg(unix)]
 
 use std::fs;
@@ -46,8 +20,6 @@ use ssh_key::private::PrivateKey;
 use ssh_key::public::PublicKey;
 use ssh_key::{Algorithm, LineEnding};
 
-/// `sshd` refuses to start if any directory above its keys is group- or
-/// world-writable, so the whole fixture lives in a 0700 directory.
 struct Fixture {
     dir: std::path::PathBuf,
     sshd: Option<Child>,
@@ -95,7 +67,6 @@ fn set_mode(path: &Path, mode: u32) {
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
 }
 
-/// A grant authorizing SSH login on this device, signed by the master.
 fn ssh_grant(provider: &InMemoryProvider) -> SignedDelegationCertificate {
     let master = provider.master_public_key().to_bytes();
     let now = now_ms();
@@ -133,14 +104,11 @@ fn a_live_sshd_accepts_a_minted_certificate() {
         port: free_port(),
     };
 
-    // The authority, derived from a master identity like any other key.
     let provider = InMemoryProvider::from_seed([1; 32]);
     let ca = SshCertAuthority::derive(&provider).expect("derive the CA");
     let ca_pub = dir.join("ca.pub");
     fs::write(&ca_pub, ca.trusted_user_ca_line().expect("ca line")).expect("write ca.pub");
 
-    // The host's own key, plus a CA-signed certificate for it: this is what
-    // retires `known_hosts` TOFU.
     let host_key = PrivateKey::random(
         &mut rand_core::UnwrapErr(getrandom::SysRng),
         Algorithm::Ed25519,
@@ -163,8 +131,6 @@ fn a_live_sshd_accepts_a_minted_certificate() {
     )
     .expect("write host cert");
 
-    // The user's key and its certificate. Note what is *absent*: no
-    // authorized_keys file is ever written.
     let user_key = PrivateKey::random(
         &mut rand_core::UnwrapErr(getrandom::SysRng),
         Algorithm::Ed25519,
@@ -229,7 +195,6 @@ fn a_live_sshd_accepts_a_minted_certificate() {
             .expect("spawn sshd (is /usr/sbin/sshd present?)"),
     );
 
-    // Wait for the listener rather than sleeping a guessed interval.
     let deadline = Instant::now() + Duration::from_secs(10);
     while TcpListener::bind(("127.0.0.1", fixture.port)).is_ok() {
         assert!(
@@ -257,9 +222,6 @@ fn a_live_sshd_accepts_a_minted_certificate() {
             &format!("CertificateFile={}", cert_path.display()),
             "-o",
             &format!("UserKnownHostsFile={}", known_hosts.display()),
-            // The point of the host certificate: the client is told to
-            // refuse anything it has not already been given authority for,
-            // so a TOFU prompt would be a failure rather than a question.
             "-o",
             "StrictHostKeyChecking=yes",
             "-o",
@@ -284,8 +246,6 @@ fn a_live_sshd_accepts_a_minted_certificate() {
         "certificate login failed\n--- ssh stderr ---\n{stderr}\n--- sshd log ---\n{sshd_log}"
     );
 
-    // The key id is the audit trail the plan promised: sshd logs the grant
-    // id on the accepted login, which is what a KRL will later revoke by.
     let key_id = personae::ssh_ca::key_id_for(&grant.certificate.id());
     assert!(
         sshd_log.contains(&key_id),
@@ -294,13 +254,6 @@ fn a_live_sshd_accepts_a_minted_certificate() {
     println!("sshd accepted the certificate; grant id {key_id} appears in its log");
 }
 
-/// The enrollment ceremony's claim, checked against `sshd` itself: one
-/// `cert-authority` line in a user's own `authorized_keys` — no root, no
-/// `sshd_config`, no daemon restart — is enough for every certificate that
-/// authority ever signs.
-///
-/// The fixture redirects `HOME`, so the script runs verbatim against a
-/// throwaway home rather than the tester's.
 #[test]
 #[ignore = "needs a local sshd; run explicitly with --ignored"]
 fn enrollment_teaches_a_host_to_accept_the_authority() {
@@ -319,8 +272,6 @@ fn enrollment_teaches_a_host_to_accept_the_authority() {
     let provider = InMemoryProvider::from_seed([2; 32]);
     let ca = SshCertAuthority::derive(&provider).expect("derive the CA");
 
-    // Run the real enrollment script against the fixture home. This is the
-    // same string `personae-vault enroll-host` pipes into `ssh`.
     let line = personae::enroll::user_trust_line(&ca, &[user.clone()]).expect("trust line");
     let script = personae::enroll::user_install_script(&line);
     let enrolled = run_script(&script, &dir);
@@ -338,7 +289,6 @@ fn enrollment_teaches_a_host_to_accept_the_authority() {
     );
     assert!(contents.starts_with("cert-authority,principals="));
 
-    // Re-running must replace rather than stack: enrollment is idempotent.
     run_script(&script, &dir);
     let contents = fs::read_to_string(&authorized).expect("read authorized_keys");
     assert_eq!(
@@ -372,8 +322,6 @@ fn enrollment_teaches_a_host_to_accept_the_authority() {
         ),
     )
     .expect("write sshd_config");
-    // Note what is *not* in that config: no TrustedUserCAKeys. The trust
-    // lives entirely in the user's own authorized_keys.
 
     let log = fs::File::create(dir.join("sshd.log")).expect("create log");
     fixture.sshd = Some(
@@ -391,8 +339,6 @@ fn enrollment_teaches_a_host_to_accept_the_authority() {
         std::thread::sleep(Duration::from_millis(50));
     }
 
-    // A key the host has never seen, carrying a certificate from the
-    // authority it now trusts.
     let user_key = PrivateKey::random(
         &mut rand_core::UnwrapErr(getrandom::SysRng),
         Algorithm::Ed25519,
@@ -446,8 +392,6 @@ fn enrollment_teaches_a_host_to_accept_the_authority() {
         String::from_utf8_lossy(&out.stderr)
     );
 
-    // The bare key alone must still be refused: what was enrolled is the
-    // authority, not this key.
     let bare = Command::new("ssh")
         .args([
             "-i",
@@ -476,10 +420,6 @@ fn enrollment_teaches_a_host_to_accept_the_authority() {
     println!("one cert-authority line, no root: certified login accepted, bare key refused");
 }
 
-/// Faces, checked where it counts: the same host, the same authority, two
-/// personae with different reach. The burner is refused by `sshd` on the
-/// principal restriction alone, before its (empty) extensions matter, and a
-/// forced command replaces whatever the client asks for.
 #[test]
 #[ignore = "needs a local sshd; run explicitly with --ignored"]
 fn a_face_reaches_exactly_as_far_as_its_policy() {
@@ -498,7 +438,6 @@ fn a_face_reaches_exactly_as_far_as_its_policy() {
     let provider = InMemoryProvider::from_seed([3; 32]);
     let ca = SshCertAuthority::derive(&provider).expect("derive the CA");
 
-    // The host is enrolled for the work face's principal only.
     let line = personae::enroll::user_trust_line(&ca, &[user.clone()]).expect("trust line");
     run_script(&personae::enroll::user_install_script(&line), &dir);
 
@@ -589,22 +528,18 @@ fn a_face_reaches_exactly_as_far_as_its_policy() {
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
 
-    // The work face: its principal is the one the host was enrolled for.
     let work = mint(vec![user.clone()], None, "work");
     assert!(
         login(&work, "echo work-face-ok").contains("work-face-ok"),
         "the work face should reach this host"
     );
 
-    // The burner: same authority, same key, same host — a principal the
-    // enrollment line does not list.
     let burner = mint(vec!["burner".into()], None, "burner");
     assert!(
         !login(&burner, "echo burner-got-in").contains("burner-got-in"),
         "the burner's principal is not enrolled here; sshd must refuse it"
     );
 
-    // A forced command outranks whatever the client asks for.
     let forced = mint(
         vec![user.clone()],
         Some("echo forced-instead".into()),
@@ -622,10 +557,6 @@ fn a_face_reaches_exactly_as_far_as_its_policy() {
     println!("work face in, burner refused on the same host, forced command in effect");
 }
 
-/// Revocation's second line, checked against `sshd`: a certificate that
-/// works is refused the moment a KRL naming its device is deployed — no
-/// restart, no waiting for expiry, and without the certificate itself ever
-/// being seen by whoever wrote the list.
 #[test]
 #[ignore = "needs a local sshd; run explicitly with --ignored"]
 fn a_deployed_krl_refuses_a_certificate_that_worked() {
@@ -673,9 +604,6 @@ fn a_deployed_krl_refuses_a_certificate_that_worked() {
     let cert_path = dir.join("id_ed25519-cert.pub");
     fs::write(&cert_path, cert.to_openssh().expect("encode")).expect("write cert");
 
-    // The KRL is in the config from the start, so proving revocation needs
-    // no restart: sshd reads the file per authentication attempt, which is
-    // what makes deploying one a copy rather than a maintenance window.
     let krl_path = dir.join("revoked.krl");
     compile_krl(&RevocationLedger::new(), &ca_path, &krl_path, &dir);
 
@@ -744,7 +672,6 @@ fn a_deployed_krl_refuses_a_certificate_that_worked() {
         "the certificate should work before anything is revoked"
     );
 
-    // Revoke the device, compile the list, drop it in place.
     let mut ledger = RevocationLedger::new();
     let revocation = SignedDelegationRevocation::issue(
         &provider,
@@ -774,7 +701,6 @@ fn a_deployed_krl_refuses_a_certificate_that_worked() {
     println!("same certificate: accepted before the KRL, refused after it, no restart");
 }
 
-/// Compile a ledger into the binary KRL `sshd` reads.
 fn compile_krl(ledger: &RevocationLedger, ca_path: &Path, krl_path: &Path, dir: &Path) {
     let spec_path = dir.join("revoked.spec");
     fs::write(&spec_path, ledger.krl_spec()).expect("write krl spec");
@@ -791,7 +717,6 @@ fn compile_krl(ledger: &RevocationLedger, ca_path: &Path, krl_path: &Path, dir: 
     assert!(status.success(), "ssh-keygen could not compile the KRL");
 }
 
-/// Run an enrollment script the way `ssh` would, but against `home`.
 fn run_script(script: &str, home: &Path) -> String {
     let mut child = Command::new("sh")
         .arg("-s")

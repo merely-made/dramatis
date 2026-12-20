@@ -1,21 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The device document: one device's author, carrier and key-agreement keys
-//! and its services, signed by that device's own key.
-//!
-//! Its `controller` is the persona document's `id`; its `id` is `urn:uuid:`
-//! version 5 over the device's verification method URL in the persona
-//! document, `<persona document id>#<tag>`. Entries are named as D12 rules,
-//! `#<tag>.author.<label>`, `#<tag>.carrier.<label>`, `#<tag>.agree.<label>`
-//! and services `#<tag>.<carrier name>.<label>`, absolute under the device
-//! document's `id`. The proof's verification method is
-//! `<persona document id>#<tag>`, purpose `assertionMethod`, checked under
-//! the key a verified [`PersonaDocument`] lists for that tag.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
@@ -44,7 +26,6 @@ const MEMBERS: [&str; 8] = [
 ];
 const SERVICE_MEMBERS: [&str; 3] = ["id", "type", "serviceEndpoint"];
 
-/// A service entry: a carrier's `type` and address, both the caller's text.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Service {
     kind: String,
@@ -52,8 +33,6 @@ pub struct Service {
 }
 
 impl Service {
-    /// A service of `kind` (its `type`) at `endpoint` (its
-    /// `serviceEndpoint`).
     pub fn new(kind: impl Into<String>, endpoint: impl Into<String>) -> Self {
         Self {
             kind: kind.into(),
@@ -61,19 +40,15 @@ impl Service {
         }
     }
 
-    /// The service `type`.
     pub fn kind(&self) -> &str {
         &self.kind
     }
 
-    /// The `serviceEndpoint`.
     pub fn endpoint(&self) -> &str {
         &self.endpoint
     }
 }
 
-/// A device document. Built only through its `with_` methods or read from a
-/// checked proof, so its invariants hold.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeviceDocument {
     persona_id: String,
@@ -84,11 +59,6 @@ pub struct DeviceDocument {
 }
 
 impl DeviceDocument {
-    /// An empty document for the device `persona` lists under `tag`.
-    ///
-    /// # Errors
-    ///
-    /// [`PersonaError::UnlistedTag`] if `persona` does not list `tag`.
     pub fn new(persona: &PersonaDocument, tag: &str) -> Result<Self, PersonaError> {
         let signing_key = *persona
             .device_key(tag)
@@ -102,12 +72,6 @@ impl DeviceDocument {
         })
     }
 
-    /// Add a key: Ed25519 for author and carrier, X25519 for agree.
-    ///
-    /// # Errors
-    ///
-    /// [`PersonaError::BadLabel`], [`PersonaError::DuplicateFragment`], or
-    /// [`PersonaError::AuthorIsCarrier`].
     pub fn with_key(
         mut self,
         role: Role,
@@ -128,12 +92,6 @@ impl DeviceDocument {
         Ok(self)
     }
 
-    /// Add a service, `#<tag>.<carrier>.<label>`.
-    ///
-    /// # Errors
-    ///
-    /// [`PersonaError::BadCarrierName`], [`PersonaError::BadLabel`], or
-    /// [`PersonaError::DuplicateFragment`].
     pub fn with_service(
         mut self,
         carrier: &str,
@@ -148,7 +106,6 @@ impl DeviceDocument {
         Ok(self)
     }
 
-    /// Refuse a fragment already taken by a key or a service.
     fn claim(&self, middle: &str, label: &str) -> Result<(), PersonaError> {
         let as_key =
             Role::from_word(middle).is_some_and(|role| self.keys(role).contains_key(label));
@@ -161,43 +118,35 @@ impl DeviceDocument {
         Ok(())
     }
 
-    /// The persona document's `id`, this document's `controller`.
     pub fn persona_id(&self) -> &str {
         &self.persona_id
     }
 
-    /// The device's tag.
     pub fn tag(&self) -> &str {
         &self.tag
     }
 
-    /// The device's document-signing key, as the persona document lists it.
     pub const fn signing_key(&self) -> &[u8; 32] {
         &self.signing_key
     }
 
-    /// The proof's verification method, `<persona document id>#<tag>`.
     pub fn method_url(&self) -> String {
         format!("{}#{}", self.persona_id, self.tag)
     }
 
-    /// `urn:uuid:` version 5 over [`DeviceDocument::method_url`].
     pub fn id(&self) -> String {
         uuid_urn(&self.method_url())
     }
 
-    /// The keys of one role, by label.
     pub fn keys(&self, role: Role) -> &BTreeMap<String, [u8; 32]> {
         static EMPTY: BTreeMap<String, [u8; 32]> = BTreeMap::new();
         self.keys.get(&role).unwrap_or(&EMPTY)
     }
 
-    /// The services, by carrier name and label.
     pub const fn services(&self) -> &BTreeMap<(String, String), Service> {
         &self.services
     }
 
-    /// The unsigned document.
     pub fn to_object(&self) -> Map<String, Value> {
         let id = self.id();
         let mut object = head(&id, &self.persona_id);
@@ -233,15 +182,6 @@ impl DeviceDocument {
         object
     }
 
-    /// Sign with the device's own key through `signer`, which receives the
-    /// hash data and returns the Ed25519 signature; it is checked under
-    /// [`DeviceDocument::signing_key`]. `created` is when, UTC to the whole
-    /// second ([`is_utc_seconds`]).
-    ///
-    /// # Errors
-    ///
-    /// [`DocumentError::InvalidCreated`] for any other form of `created`,
-    /// then as [`sign_with_key`].
     pub fn sign<E>(
         &self,
         created: &str,
@@ -255,14 +195,6 @@ impl DeviceDocument {
         sign_with_key(self.to_object(), &options, &self.signing_key, signer)
     }
 
-    /// Read and check a signed device document from text, its signer looked
-    /// up in `persona`, which the caller has already verified.
-    ///
-    /// # Errors
-    ///
-    /// [`PersonaError::UnlistedSigner`] if the proof names no device
-    /// `persona` lists, [`PersonaError::Proof`] for any other refusal of the
-    /// envelope, then the errors of [`DeviceDocument::from_checked`].
     pub fn parse_signed(
         persona: &PersonaDocument,
         text: &str,
@@ -270,7 +202,6 @@ impl DeviceDocument {
         Self::read_signed(persona, &SignedDocument::parse(text)?)
     }
 
-    /// As [`DeviceDocument::parse_signed`], from a document already parsed.
     pub(crate) fn read_signed(
         persona: &PersonaDocument,
         signed: &SignedDocument,
@@ -291,13 +222,6 @@ impl DeviceDocument {
         Ok(Dated::new(document, created_of(&checked)?))
     }
 
-    /// Read a document whose proof has checked, against `persona`.
-    ///
-    /// # Errors
-    ///
-    /// The first refusal, in this order: purpose, `created`, signer,
-    /// signer's key, members, `@context`, `controller`, `id`, verification
-    /// methods, services, relationships, then the builder's own refusals.
     pub fn from_checked(
         persona: &PersonaDocument,
         checked: &CheckedDocument,
@@ -325,7 +249,6 @@ impl DeviceDocument {
             return Err(PersonaError::WrongId);
         }
         let mut taken = BTreeSet::new();
-        // Each method: role, label, key, and whether a relationship named it.
         let mut methods: BTreeMap<&str, (Role, &str, [u8; 32], bool)> = BTreeMap::new();
         for entry in objects(object, "verificationMethod")? {
             let (name, multibase) = read_method(&id, entry)?;
@@ -386,7 +309,6 @@ const fn key_kind(role: Role) -> KeyKind {
     }
 }
 
-/// The middle and label of a fragment that must begin with `tag`.
 fn own_parts<'a>(tag: &str, id: &str, name: &'a str) -> Result<(&'a str, &'a str), PersonaError> {
     let (own, middle, label) = split_fragment(id, name)?;
     if own != tag {

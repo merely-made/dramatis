@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Issuing a remote-auth device grant: directly, or for a pairing an owner
-//! confirmed.
-
 use std::io;
 use std::path::Path;
 
@@ -16,11 +7,6 @@ use personae::InMemoryProvider;
 use super::masters::{PersonaMasters, signing_with};
 use super::*;
 
-/// Issue one remote-auth device grant from the shared wallet root, persist it,
-/// and update the identity wallet + device roster references coherently.
-///
-/// The wallet seed signs the device-scoped certificate; each named persona's
-/// certificate is signed by its profile master from `masters` (D21).
 pub fn issue_remote_auth_device_grant<M: PersonaMasters + ?Sized>(
     data_root: &Path,
     spec: &RemoteAuthGrantSpec,
@@ -84,13 +70,6 @@ pub fn issue_remote_auth_device_grant<M: PersonaMasters + ?Sized>(
     Ok(set)
 }
 
-/// How long a grant is valid for, from the spec's issue and expiry stamps.
-///
-/// A certificate's expiry is mandatory here where the old envelope allowed
-/// `None`. The delegation grammar itself permits an unbounded certificate, so
-/// this is a deliberate narrowing rather than a limitation: a device grant
-/// that never expires is exactly what the sited-radio case must not be able
-/// to mint by omission.
 pub(crate) fn grant_lifetime_ms(issued_at_ms: u64, expires_at_ms: Option<u64>) -> io::Result<u64> {
     let expires = expires_at_ms.ok_or_else(|| {
         io::Error::new(
@@ -108,19 +87,12 @@ pub(crate) fn grant_lifetime_ms(issued_at_ms: u64, expires_at_ms: Option<u64>) -
     })
 }
 
-/// Write the wrapped epoch material for each persona certificate in a set.
-///
-/// The material is grouped by the certificate that authorises it, so a persona
-/// only ever receives the epochs its own grant covers, and appending later
-/// touches this record alone.
 pub(crate) fn store_wrapped_epochs(
     data_root: &Path,
     set: &DeviceGrantSet,
     wrapped: &[EpochCarriage],
 ) -> io::Result<()> {
     for (&persona, certificate) in &set.personas {
-        // Routing is read off the carriage, which the issuer states plainly,
-        // rather than off the material, which is blinded once stored.
         let mine: Vec<_> = wrapped
             .iter()
             .filter(|carriage| carriage.persona_id == persona)
@@ -136,11 +108,6 @@ pub(crate) fn store_wrapped_epochs(
     Ok(())
 }
 
-/// Issue one remote-auth device grant for a pairing an owner confirmed
-/// (dramatis_repo D16, persona document D38). The plaintext epochs are
-/// wrapped under the pairing's key, which is kept so a later rotation can
-/// refresh the grant. Only `Paired::confirm` makes the value this takes, so
-/// nothing is written for a code nobody compared.
 pub fn issue_remote_auth_device_grant_for_pairing<M: PersonaMasters + ?Sized>(
     data_root: &Path,
     pairing: &ConfirmedPairing,
@@ -366,7 +333,6 @@ mod tests {
             issue_remote_auth_device_grant_for_pairing(&root, &first, &fixture_epochs(), &masters()[..])
                 .unwrap();
         assert_all_certificates_check(&grant);
-        // The second machine never saw the first's key, only derived its own.
         assert_eq!(
             unwrap_private_epoch_material(
                 &stored_epochs_for(&root, &grant, fixture_persona())[0],
@@ -385,8 +351,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// Phase E2: a pairing that is refused, abandoned or expired leaves the
-    /// wallet as it was, byte for byte.
     #[test]
     fn a_pairing_that_does_not_issue_leaves_the_wallet_byte_for_byte() {
         let root = temp_data_root("remote-auth-pairing-refused");
@@ -400,15 +364,12 @@ mod tests {
         };
         let request = sample_pairing_ticket_request();
 
-        // Abandoned: the exchange ran and nobody confirmed the code.
         let offer = PairingOffer::mint(&request).unwrap();
         let answer =
             PairingAnswer::new(offer.ticket().clone(), sample_pairing_claims(), 1).unwrap();
         drop(offer.accept(answer.response(), 1).unwrap());
         assert_eq!(tree(&root), before);
 
-        // Refused: private.read with no epoch, and an epoch of a persona the
-        // ticket does not name.
         let (first, _) = confirmed_pairing(&request, sample_pairing_claims());
         assert_eq!(issue(&first, &[]), io::ErrorKind::InvalidInput);
         let mut stray = fixture_epochs();
@@ -420,15 +381,12 @@ mod tests {
         assert_eq!(issue(&first, &stray), io::ErrorKind::InvalidInput);
         assert_eq!(tree(&root), before);
 
-        // Expired: the deadline passed between the compare and the issue
-        // (D42), though the grant it would issue runs to 2100.
         let mut short = request.clone();
         short.pair_by_ms = short.issued_at_ms + 1;
         let (expired, _) = confirmed_pairing(&short, sample_pairing_claims());
         assert_eq!(issue(&expired, &fixture_epochs()), io::ErrorKind::PermissionDenied);
         assert_eq!(tree(&root), before);
 
-        // The control: the same pairing, with its epochs, does write.
         issue_remote_auth_device_grant_for_pairing(&root, &first, &fixture_epochs(), &masters()[..])
             .unwrap();
         assert_ne!(tree(&root), before);

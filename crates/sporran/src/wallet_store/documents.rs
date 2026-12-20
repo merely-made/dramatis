@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A persona's signed public documents (persona document plan, phase Pub):
-//! the persona document and each device's, as the JSON text that was signed.
-//! Nothing here is secret, and nothing here checks a proof; readers do.
-//!
-//! ```text
-//! personas/<persona_id>/documents/
-//! ├── persona.json
-//! └── device-<tag>.json
-//! ```
-
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
@@ -22,9 +6,7 @@ use personae::PersonaId;
 use super::io::save_bytes_atomic;
 use crate::PERSONAS_DIR;
 
-/// Directory under `personas/<id>/` holding the signed documents.
 pub const PERSONA_DOCUMENTS_DIR: &str = "documents";
-/// The persona document's filename.
 pub const PERSONA_DOCUMENT_FILENAME: &str = "persona.json";
 
 fn documents_dir(data_root: &Path, persona: PersonaId) -> PathBuf {
@@ -34,22 +16,14 @@ fn documents_dir(data_root: &Path, persona: PersonaId) -> PathBuf {
         .join(PERSONA_DOCUMENTS_DIR)
 }
 
-/// `<data_root>/personas/<persona_id>/documents/persona.json`
 pub fn persona_document_path(data_root: &Path, persona: PersonaId) -> PathBuf {
     documents_dir(data_root, persona).join(PERSONA_DOCUMENT_FILENAME)
 }
 
-/// `<data_root>/personas/<persona_id>/documents/device-<tag>.json`. The tag
-/// is a device's own, already checked by whoever made or verified it.
 pub fn device_document_path(data_root: &Path, persona: PersonaId, tag: &str) -> PathBuf {
     documents_dir(data_root, persona).join(format!("device-{tag}.json"))
 }
 
-/// The signed document at `path`, or `None` when absent.
-///
-/// # Errors
-///
-/// Any failure to read but the file's absence.
 pub fn load_document(path: &Path) -> io::Result<Option<String>> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
@@ -58,11 +32,6 @@ pub fn load_document(path: &Path) -> io::Result<Option<String>> {
     }
 }
 
-/// Every device document's text under `persona`, in file-name order.
-///
-/// # Errors
-///
-/// A directory or file that cannot be read.
 pub fn list_device_documents(data_root: &Path, persona: PersonaId) -> io::Result<Vec<String>> {
     let entries = match fs::read_dir(documents_dir(data_root, persona)) {
         Ok(entries) => entries,
@@ -81,11 +50,6 @@ pub fn list_device_documents(data_root: &Path, persona: PersonaId) -> io::Result
     paths.iter().map(fs::read_to_string).collect()
 }
 
-/// Write a signed document's text at `path` atomically.
-///
-/// # Errors
-///
-/// The write's own failure.
 pub fn save_document(path: &Path, text: &str) -> io::Result<()> {
     save_bytes_atomic(path, text.as_bytes())
 }
@@ -111,7 +75,6 @@ mod tests {
         );
         let persona_path = persona_document_path(&root, persona);
         assert_eq!(persona_path.parent(), path.parent());
-        // The listing is the device documents alone, in name order.
         save_document(&persona_path, "{\"id\":\"persona\"}").unwrap();
         let earlier = device_document_path(&root, persona, "aaaaaaaaaaaaaaaa");
         save_document(&earlier, "{\"id\":\"zero\"}").unwrap();

@@ -1,2 +1,1 @@
-# Byte-exact fixture: never convert line endings (the seed is raw bytes).
 * -text

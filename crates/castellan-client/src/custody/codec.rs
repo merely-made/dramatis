@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Base64 field codecs for the custody route's JSON.
-
 pub(crate) mod b64 {
     use base64::Engine;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;

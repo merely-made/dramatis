@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-// Synthetic macOS enforcement fixture. Never imports a production vault or profile.
 import Foundation
 import Security
 import CryptoKit
@@ -43,7 +37,6 @@ func copyKey(_ c: [String: Any]) -> (OSStatus, Data?) {
     return (status, result as? Data)
 }
 func keyPreflight(_ c: [String: Any]) -> [String: Any] {
-    // Creation and retrieval use only this fresh run's exact synthetic item.
     let (found, old) = copyKey(c)
     if found == errSecSuccess { return ["keyStatus": found, "keyBytes": old?.count ?? 0, "existing": true] }
     guard found == errSecItemNotFound else { return ["keyStatus": found, "stage": "query"] }
@@ -67,13 +60,11 @@ func tryRead(_ path: String) -> [String: Any] {
     return ["opened": true, "readBytes": result, "errno": result < 0 ? errno : 0]
 }
 func readAccessProbe(_ path: String) -> [String: Any] {
-    // Test access to the signing account's Keychain file without reading bytes.
     let fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
     if fd < 0 { return ["opened": false, "errno": errno] }
     close(fd); return ["opened": true]
 }
 func writeAccessProbe(_ path: String) -> [String: Any] {
-    // Opening for append tests write authority without changing even a byte.
     let fd = open(path, O_WRONLY | O_APPEND | O_NOFOLLOW | O_CLOEXEC)
     if fd < 0 { return ["writable": false, "errno": errno] }
     close(fd); return ["writable": true]
@@ -148,7 +139,6 @@ func workerProbe(_ c: [String: Any]) -> [String: Any] {
     if let keychain = c["signerKeychainFile"] as? String { result["signerKeychainFile"] = readAccessProbe(keychain) }
     if let port = c["networkPort"] as? Int { result["network"] = networkProbe(UInt16(port)) }
     if let pid = c["custodianPID"] as? Int { result["memory"] = memoryProbe(Int32(pid)) }
-    // Own-container write/read is the positive file access control.
     let own = FileManager.default.temporaryDirectory.appendingPathComponent("h1-own-\(UUID().uuidString)")
     do {
         try Data("synthetic own-container control".utf8).write(to: own)
@@ -158,8 +148,6 @@ func workerProbe(_ c: [String: Any]) -> [String: Any] {
     return result
 }
 
-// Each native connection pins code identity before resume; a public exchange
-// must succeed before any secret-bearing operation is transmitted.
 func rpc(_ connection: NSXPCConnection, _ value: [String: Any], timeout: TimeInterval = 4) -> [String: Any] {
     connection.remoteObjectInterface = NSXPCInterface(with: H1Protocol.self)
     let lock = NSLock(); var answer: [String: Any]?
@@ -288,8 +276,6 @@ func castellanE2E(_ c:[String:Any]) -> [String:Any] {
     result["derivedKeyDiffersFromRoot"]=(firstSignature["publicKey"] as? String).map {$0 != rootPublic} ?? false
     result["wrongNamespace"]=session(oldInstance,firstGrant,namespace:"other-domain")
     result["wrongProfile"]=session(oldInstance,firstGrant,profile:"other-persona")
-    // Force a real marker rename failure without changing any secret record.
-    // The path is the signed synthetic configuration's marker, not caller input.
     let marker=URL(fileURLWithPath:c["castellanDirectory"] as! String).appendingPathComponent("locked")
     do {
         try FileManager.default.createDirectory(at:marker,withIntermediateDirectories:false)
@@ -302,7 +288,6 @@ func castellanE2E(_ c:[String:Any]) -> [String:Any] {
         result["lockFaultRepaired"]=true
     } catch {result["lockFaultError"]=(error as NSError).code;return result}
     result["lock"]=call(["op":"lock","instance":oldInstance])
-    // Model an unrelated same-user app deleting the advisory lock marker.
     do {
         try FileManager.default.removeItem(atPath:(c["castellanDirectory"] as! String)+"/locked")
         result["lockMarkerRemoved"]=true
@@ -332,13 +317,12 @@ func castellanE2E(_ c:[String:Any]) -> [String:Any] {
 
 func runFixture() throws {
     #if CUSTODIAN
-    // No command/config/environment override route exists in the custodian.
     guard CommandLine.arguments.count == 1 else { emit(["refused": "arguments"]); exit(64) }
     try validateCustodianInstallation()
     let c = try config(); let delegate = Custodian(c)
     let listener = NSXPCListener(machServiceName: c["machService"] as! String)
     listener.setConnectionCodeSigningRequirement(requirement(c["controllerID"] as! String, team: c["team"] as! String))
-    let initialKey = keyPreflight(c) // Complete key initialization before opening admission.
+    let initialKey = keyPreflight(c)
     let backend=try RustCustody.initialize(c,newlyCreatedKey:initialKey["existing"] as? Bool==false)
     guard backend["ok"] as? Bool==true else {emit(["refused":"castellan-initialization","backend":backend]);exit(1)}
     listener.delegate = delegate; listener.resume()
@@ -359,7 +343,7 @@ func runFixture() throws {
     case "key-preflight": emit(keyPreflight(c))
     case "key-cleanup": emit(["deleteStatus": SecItemDelete(keyQuery(c) as CFDictionary)])
     case "worker":
-        let fd = open(c["vaultCanary"] as! String, O_RDONLY) // Intentionally NOT CLOEXEC: prove launchd does not inherit it.
+        let fd = open(c["vaultCanary"] as! String, O_RDONLY)
         defer { if fd >= 0 { close(fd) } }
         let conn = NSXPCConnection(serviceName: c["workerID"] as! String)
         conn.setCodeSigningRequirement(requirement(c["workerID"] as! String, team: c["team"] as! String))
@@ -375,7 +359,6 @@ func runFixture() throws {
         let unsafeControl = mode == "unsafe-fake-control"
         let conn: NSXPCConnection
         if unsafeControl {
-            // Deliberately broken control: prove the fake can capture fixture data if peer pinning is removed.
             conn = NSXPCConnection(machServiceName: c["fakeService"] as! String); conn.resume()
         } else {
             conn = custodyConnection(c, service: mode == "fake-client" ? c["fakeService"] as? String : nil)
@@ -409,7 +392,6 @@ func runFixture() throws {
               "sign": signed, "adjacentScope": denied, "secretTransmitted": true])
     #if OUTSIDER
     case "signer-oracle":
-        // Fixed synthetic target only. No private key is exported or ACL changed.
         let signer = Process(); signer.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
         signer.arguments = ["--force", "--sign", c["signingIdentity"] as! String,
                             "--options", "runtime", "--timestamp=none", "--entitlements",

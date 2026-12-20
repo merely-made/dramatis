@@ -1,29 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Measure 5 (persona document D9): the twelve Ed25519 edge vectors of
-//! "Taming the many EdDSAs" (Chalkias, Garillot, Nikolaenko, SSR 2020) run
-//! against `ed25519_dalek::VerifyingKey::verify_strict`, the call the
-//! `document` proof checks with.
-//!
-//! Vectors copied from `cases.json` of
-//! https://github.com/novifinancial/ed25519-speccheck (main, read
-//! 2026-12-04), Copyright the ed25519-speccheck authors, licensed under the
-//! Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
-//!
-//! Expected outcomes, from the repository README's condition table: a
-//! verifier that is strongly unforgeable and strongly binding refuses a
-//! small-order key or R (vectors 0 to 2, 10, 11), S ≥ L (6, 7) and a
-//! non-canonical R or key (8 to 11). Vectors 4 and 5 separate the cofactored
-//! from the cofactorless equation, which either property allows; the
-//! README's "Dalek strict" and "LibSodium" rows, both cofactorless, refuse
-//! them. That leaves vector 3 alone accepted. The README's plain "Dalek" row
-//! is checked too, against `verify`, so the vectors are known to be read
-//! right.
-
 #![cfg(feature = "document")]
 
 mod document_common;
@@ -31,7 +5,6 @@ mod document_common;
 use document_common::hex;
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 
-/// (message, public key, signature), in the order of `cases.json`.
 const CASES: [(&str, &str, &str); 12] = [
     (
         "8c93255d71dcab10e8f379c26200f3c7bd5f09d9bc3068d3ef4edeb4853022b6",
@@ -95,14 +68,10 @@ const CASES: [(&str, &str, &str); 12] = [
     ),
 ];
 
-/// A strongly unforgeable, strongly binding, cofactorless verifier: only
-/// vector 3 verifies.
 const STRICT: [bool; 12] = [
     false, false, false, true, false, false, false, false, false, false, false, false,
 ];
 
-/// The README's "Dalek" row (`verify`, not strict): the instrument's
-/// positive control.
 const DALEK_LAX: [bool; 12] = [
     true, true, true, true, false, false, false, false, false, false, false, true,
 ];

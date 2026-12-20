@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Shared fixtures for the store modules' test suites.
-
 use std::fs;
 use std::path::PathBuf;
 
@@ -24,7 +16,6 @@ pub(super) fn fixture_persona() -> PersonaId {
     fixture_chain_root().persona_id()
 }
 
-/// A manifest for persona `n`, its id computed from its root (D23).
 pub(super) fn manifest_for(n: u8) -> super::PersonaWalletManifest {
     let root = PersonaChainRoot([n; 32]);
     super::PersonaWalletManifest::new(root.persona_id(), root, fixture_epoch())

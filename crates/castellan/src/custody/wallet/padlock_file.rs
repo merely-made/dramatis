@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The padlock file (padlock profile §4.7): bounded before it is parsed,
-//! verified before and after it is written, the previous bytes put back on
-//! any mismatch, and never a `.prev` copy left behind.
-
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
@@ -25,17 +15,12 @@ pub(super) fn padlock_error(error: PadlockError) -> io::Error {
     io::Error::new(kind, error)
 }
 
-/// The sibling the house's atomic replace moves the old file to while it
-/// swaps in the new one (`muniment::atomic_file`); present only if a
-/// replacement was interrupted.
 fn interrupted_backup(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(".previous");
     path.with_file_name(name)
 }
 
-/// Bytes of the padlock at `path`, at most [`MAX_FILE_BYTES`] (R1 before any
-/// parse). An interrupted replacement leaves only the backup, which is read.
 fn read_bounded(path: &Path) -> io::Result<Option<Vec<u8>>> {
     let backup = interrupted_backup(path);
     let source = if path.exists() {
@@ -55,16 +40,12 @@ fn read_bounded(path: &Path) -> io::Result<Option<Vec<u8>>> {
     Ok(Some(bytes))
 }
 
-/// The padlock at `path`, strictly decoded, or `None` when there is none.
 pub(super) fn read_padlock(path: &Path) -> io::Result<Option<Padlock>> {
     read_bounded(path)?
         .map(|bytes| Padlock::parse(&bytes).map_err(padlock_error))
         .transpose()
 }
 
-/// Write `padlock` to `path`. `check` runs on the staged bytes before the write
-/// and on the file read back after it; on any failure after the write the
-/// previous bytes (or no file) are put back and the error returned.
 pub(super) fn write_padlock(
     path: &Path,
     padlock: &Padlock,
@@ -93,7 +74,6 @@ pub(super) fn write_padlock(
     Ok(())
 }
 
-/// Remove the padlock at `path` (a rolled-back migration).
 pub(super) fn remove_padlock(path: &Path) -> io::Result<()> {
     match std::fs::remove_file(path) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
@@ -101,7 +81,6 @@ pub(super) fn remove_padlock(path: &Path) -> io::Result<()> {
     }
 }
 
-/// A test hook that fails the next write before it replaces the file.
 #[cfg(test)]
 pub(super) mod fail_point {
     use std::cell::Cell;

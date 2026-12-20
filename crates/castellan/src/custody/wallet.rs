@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The wallet's secret half, moved from pandect (dramatis repo plan, DR-B,
-//! ruling D8): the identity seed and the unlock ladder that opens it, this
-//! host's delegated-device identity, the remote-auth wrapping keys, the
-//! private-epoch bridge, first-launch bootstrap, and the grant flows that sign
-//! or wrap with them (issue, refresh, revoke, enrollment install). pandect
-//! keeps the public manifests, the roster, the grant vocabulary and the file
-//! layout these write into.
-
 mod at_rest;
 mod bootstrap;
 mod carry;
@@ -44,7 +30,6 @@ mod trust_tests;
 #[cfg(test)]
 mod validate_tests;
 
-// What the moved flows name from pandect, as they named it from inside it.
 use sporran::wallet_grant::*;
 use sporran::wallet_store::*;
 use personae::carry::{DeviceId, RemoteAuthRevocationOutcome};

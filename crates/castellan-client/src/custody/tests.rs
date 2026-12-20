@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 fn admit(authority: &AppAuthority, call: &CustodyCall) -> Result<(), CustodyRefusal> {
@@ -147,7 +141,6 @@ fn a_declared_app_is_refused_what_it_did_not_declare_or_was_not_granted() {
         message: vec![],
     };
     assert!(admit(&salted, &sign(KeySource::Persona, b"app.act.a")).is_ok());
-    // A secret is never signed with, nor a salt released that is (D93).
     for refused in [
         sign(KeySource::Persona, b"app.place.a"),
         sign(KeySource::Wallet, b"app.act.a"),

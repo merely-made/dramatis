@@ -1,5 +1,3 @@
-//! Djinn's grants come from the binary, for the entry named `djinn`.
-
 use serde_json::json;
 
 use crate::policy::{Config, DJINN, Matcher, djinn_grants};

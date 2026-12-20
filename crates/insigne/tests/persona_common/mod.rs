@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Fixtures shared by the persona and device document tests: a master, two
-//! devices, and signing of hand-edited objects.
-
 #![allow(dead_code)]
 
 use std::convert::Infallible;
@@ -33,7 +24,6 @@ pub fn master() -> SigningKey {
     key(1)
 }
 
-/// Device A signs with key 2, device B with key 3.
 pub fn persona() -> PersonaDocument {
     PersonaDocument::new(public(1))
         .with_device(TAG_A, public(2))
@@ -45,7 +35,6 @@ pub fn device_signing_key(tag: &str) -> SigningKey {
     if tag == TAG_A { key(2) } else { key(3) }
 }
 
-/// A device with author, carrier and key-agreement entries and one service.
 pub fn device(persona: &PersonaDocument, tag: &str) -> DeviceDocument {
     let seed = if tag == TAG_A { 10 } else { 20 };
     DeviceDocument::new(persona, tag)
@@ -83,12 +72,10 @@ pub fn sign_device(document: &DeviceDocument) -> String {
     text(document.sign(CREATED, signer(&key)).expect("sign"))
 }
 
-/// Sign any object as a persona document, under `key`'s `did:key`.
 pub fn sign_object_as(key: &SigningKey, object: Map<String, Value>) -> String {
     sign_object_as_at(key, object, Some(CREATED))
 }
 
-/// As [`sign_object_as`], with any `created` or none.
 pub fn sign_object_as_at(
     key: &SigningKey,
     object: Map<String, Value>,
@@ -102,12 +89,10 @@ pub fn sign_object_as_at(
     text(sign(object, &options, signer(key)).expect("sign"))
 }
 
-/// Sign any object under verification method `url`, with `key`.
 pub fn sign_object_under(url: &str, key: &SigningKey, object: Map<String, Value>) -> String {
     sign_object_under_at(url, key, object, Some(CREATED))
 }
 
-/// As [`sign_object_under`], with any `created` or none.
 pub fn sign_object_under_at(
     url: &str,
     key: &SigningKey,
@@ -120,7 +105,6 @@ pub fn sign_object_under_at(
     text(sign_with_key(object, &options, &public, signer(key)).expect("sign"))
 }
 
-/// Apply `edit` to a JSON object.
 pub fn edited(
     mut object: Map<String, Value>,
     edit: impl FnOnce(&mut Map<String, Value>),
@@ -129,7 +113,6 @@ pub fn edited(
     object
 }
 
-/// The array member `name`, mutable.
 pub fn array<'a>(object: &'a mut Map<String, Value>, name: &str) -> &'a mut Vec<Value> {
     object
         .get_mut(name)

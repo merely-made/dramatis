@@ -1,22 +1,3 @@
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-"""Second implementation of the padlock profile's vectors.
-
-Written from design_docs/2026-11-14_padlock_profile.md and the RFCs, not from
-the Rust code. Primitives come from `cryptography` (ChaCha20-Poly1305, AES key
-wrap, Argon2id); the CBOR encoder below is written from RFC 8949 §3 and §4.2.1
-and shares nothing with ciborium or coset.
-
-    python -I crosscheck.py           # compare with vectors.json
-    python -I crosscheck.py --write   # (re)write vectors.json
-
-It first reproduces published vectors (positive controls); only then do its
-own outputs count. Exit status 0 means every byte matched.
-"""
-
 import base64
 import json
 import os
@@ -31,15 +12,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 VECTORS = os.path.join(HERE, "vectors.json")
 
 
-# --- CBOR (RFC 8949), deterministic unless told otherwise ------------------
-
 class Tag:
     def __init__(self, n, item):
         self.n, self.item = n, item
 
 
 class Map:
-    """A map; `keep=True` keeps the given order and duplicates (negatives)."""
 
     def __init__(self, pairs, keep=False):
         self.pairs, self.keep = list(pairs), keep
@@ -82,7 +60,7 @@ def enc(x):
     if isinstance(x, Map):
         items = [(enc(k), enc(v)) for k, v in x.pairs]
         if not x.keep:
-            items.sort(key=lambda kv: kv[0])  # RFC 8949 §4.2.1 key order
+            items.sort(key=lambda kv: kv[0])
         return head(5, len(items)) + b"".join(k + v for k, v in items)
     if isinstance(x, Tag):
         return head(6, x.n) + enc(x.item)
@@ -103,19 +81,14 @@ def check(name, got, want):
     print(f"ok  {name}")
 
 
-# --- positive controls: published vectors ----------------------------------
-
 def controls():
-    # RFC 9106 5.3 Argon2id.
     kdf = Argon2id(salt=bytes([2]) * 16, length=32, iterations=3, lanes=4,
                    memory_cost=32, ad=bytes([4]) * 12, secret=bytes([3]) * 8)
     check("RFC 9106 5.3", kdf.derive(bytes([1]) * 32),
           h("0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659"))
-    # RFC 3394 4.6: 256-bit key data with a 256-bit KEK.
     check("RFC 3394 4.6", aes_key_wrap(seq(0, 32), h(
         "00112233445566778899AABBCCDDEEFF000102030405060708090A0B0C0D0E0F")),
         h("28C9F404C4B810F4CBCCB35CFB87F8263F5786E2D80ED326CBC7F0E71A99F43BFB988B9B7A02DD21"))
-    # RFC 8439 2.8.2 AEAD_CHACHA20_POLY1305.
     pt = (b"Ladies and Gentlemen of the class of '99: If I could offer you "
           b"only one tip for the future, sunscreen would be it.")
     out = ChaCha20Poly1305(seq(0x80, 32)).encrypt(
@@ -126,7 +99,6 @@ def controls():
         "92ddbd7f2d778b8c9803aee328091b58fab324e4fad675945585808b4831d7bc"
         "3ff4def08e4b7a9de576d26586cec64b6116"
         "1ae10b594f09e26a7e902ecbd0600691"))
-    # cose-wg Examples chacha-poly-examples/chacha-poly-01.json.
     prot = enc(Map([(1, 24)]))
     aad = enc(["Encrypt", prot, b""])
     check("chacha-poly-01 AAD", aad, h("8367456E637279707444A101181840"))
@@ -137,7 +109,6 @@ def controls():
     check("chacha-poly-01 message", enc(Tag(96, [prot, Map([(5, iv)]), ct, [rec]])), h(
         "D8608444A1011818A1054C26682306D4FB28CA01B43B8058241CD5D49DAA014CCAFFB30E765DC5CD"
         "410689AAE1C60B45648853298FF6808DB3FA8235DB818340A2012504477365632D32353640"))
-    # cose-wg Examples aes-wrap-examples/aes-wrap-256-04.json.
     k = base64.urlsafe_b64decode("hJtXIZ2uSN5kbQfbtTNWbpdmhkV8FJG-Onbc6mxCcYg=")
     wrapped = h("DC4725A1E6FE212C3B2C268954C97E7422D4B85E6E131D72")
     cek = aes_key_unwrap(k, wrapped)
@@ -155,8 +126,6 @@ def controls():
         "39622D343731622D626664362D6565663331346263373033375818DC4725A1E6FE212C3B2C268954"
         "C97E7422D4B85E6E131D72"))
 
-
-# --- the profile's own vectors ----------------------------------------------
 
 ROOT, CEK, IV = seq(0x00, 32), seq(0x20, 32), seq(0x40, 12)
 SALT, OS_KEK, OS_KEK2 = seq(0x50, 16), seq(0x60, 32), seq(0x80, 32)
@@ -231,7 +200,6 @@ def vectors():
 
 def negatives(pass_slot, os_slot, wrap_os):
     two = body([pass_slot, os_slot])
-    # The protected map with alg 24 written 19 0018 instead of 18 18.
     prot_nonmin = Raw(b"\x55\xa2\x01\x19\x00\x18" + BODY_PROT[4:])
     many = [[b"", Map([(1, -5), (4, f"keychain/{i}".encode())]), wrap_os] for i in range(17)]
     big_blob = [b"", Map([(1, -5), (4, KID_BLOB), (-65543, bytes(2049))]), wrap_os]

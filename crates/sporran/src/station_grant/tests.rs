@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-
 use personae::{IdentityProvider, InMemoryProvider};
 
 use super::*;
@@ -15,9 +8,6 @@ fn a_signed_grant_with_extra_authority_is_not_a_sited_station_grant() {
     let issuer = InMemoryProvider::from_seed(seed);
     let station = issuer.derive_keypair(b"sited-station-grant-test").unwrap();
     let device_id = DeviceId::new();
-    // A grant carrying identity.act as well: the extra action lands on a
-    // persona certificate, so the set has persona authority in it and the
-    // station policy must refuse it.
     let master = InMemoryProvider::from_seed([0x52; 32]);
     let persona = personae::PersonaId::for_master(&master.master_public_key().to_bytes());
     let signed = personae::carry::issue_device_grant_set(
@@ -36,7 +26,6 @@ fn a_signed_grant_with_extra_authority_is_not_a_sited_station_grant() {
     assert!(matches!(error, SitedStationGrantError::PersonaAuthority));
 }
 
-/// The custodian's signing step, as djinn performs it, over a fixed seed.
 fn sign_with(
     root: &Path,
     seed: [u8; 32],

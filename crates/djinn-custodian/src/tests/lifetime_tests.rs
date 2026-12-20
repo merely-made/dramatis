@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Absolute authorization lifetime on a real synthetic vault, with injected time.
-
 use super::*;
 
 const WEEK: Duration = Duration::from_secs(604_800);

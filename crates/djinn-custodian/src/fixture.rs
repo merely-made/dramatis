@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A custodian served from a thread of the caller over a new synthetic
-//! passphrase vault, for test suites and receipt hosts. Only the `fixture`
-//! feature builds it; an installed custodian never does. Everything lives
-//! under the directory the caller hands over, which must be new.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -21,40 +10,27 @@ use crate::core::Core;
 use crate::driver::Service;
 use crate::policy::Config;
 
-/// A served custodian and where a client finds it.
 pub struct Fixture {
     pub vault: PathBuf,
-    /// The credential catalog's root.
     pub data_root: PathBuf,
-    /// The wallet, beside the vault (persona document D24).
     pub wallet: PathBuf,
-    /// The client file a Djinn reads in place of the installed one.
     pub client_file: PathBuf,
     pub service: Arc<Service>,
 }
 
-/// What the fixture serves.
 pub struct Spec<'a> {
     pub passphrase: &'a str,
-    /// `(id, display name, master seed)`; the first is the one opened.
     pub profiles: &'a [(&'a str, &'a str, [u8; 32])],
-    /// The grants of the one principal: this process's own account.
     pub grants: serde_json::Value,
     pub consent: &'a str,
     pub mechanism: Option<Arc<dyn Mechanism>>,
 }
 
-/// Create the vault under `root` and serve it at the endpoint a client
-/// derives for that root (`DJINN_CUSTODIAN_HOME` set to `root`): the socket
-/// `custody.sock` there on Unix, a root-specific pipe on Windows. The
-/// configuration is written there too, as the mark that a custodian exists.
 #[cfg(any(unix, windows))]
 pub fn start(root: &Path, spec: Spec<'_>) -> Result<Fixture, String> {
     start_inner(root, spec, true, None, None)
 }
 
-/// Open a marked receipt fixture on a fresh runtime directory. The caller
-/// holds an exclusive lease for every service clone; the existing vault is never reseeded.
 #[cfg(unix)]
 pub fn receipt(root: &Path, spec: Spec<'_>, create: bool) -> Result<Fixture, String> {
     use std::os::unix::fs::MetadataExt;
@@ -147,8 +123,6 @@ fn start_inner(root: &Path, spec: Spec<'_>, create: bool, run: Option<PathBuf>, 
     })
 }
 
-/// The caller's own account: the fixture's owner, its one principal and
-/// the server a client expects.
 #[cfg(unix)]
 struct Account(u32);
 
@@ -179,7 +153,6 @@ impl Account {
         let listener = custody_wire::transport::UnixSocketListener::bind(&socket).map_err(|e| e.to_string())?;
         Ok((Box::new(listener), socket))
     }
-    /// A bound socket already accepts.
     fn ready(&self, _: &Path) -> Result<(), String> {
         Ok(())
     }
@@ -202,20 +175,15 @@ impl Account {
     fn server(&self) -> serde_json::Value {
         serde_json::json!({"windows_sids": [self.0]})
     }
-    /// The pipe and admission a client derives for this root; another root
-    /// never meets an installed custodian.
     fn listen(&self, _: Option<&Path>, root: &Path) -> Result<(Box<dyn custody_wire::transport::Listener + Send>, PathBuf), String> {
         let name = custody_wire::place::derived_endpoint(root)?;
         custody_wire::transport::admit_identification(std::slice::from_ref(&self.0)).map_err(|e| format!("admit the owner: {e}"))?;
         Ok((Box::new(custody_wire::transport::NamedPipeListener::new(&name, &self.0)), name.into()))
     }
-    /// The listener makes its first instance on the serving thread; wait
-    /// for it without connecting, as a client finding none fails at once.
     fn ready(&self, endpoint: &Path) -> Result<(), String> {
         use windows_sys::Win32::System::Pipes::WaitNamedPipeW;
         let name: Vec<u16> = endpoint.as_os_str().to_string_lossy().encode_utf16().chain([0]).collect();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        // SAFETY: a live NUL-terminated pipe name.
         while unsafe { WaitNamedPipeW(name.as_ptr(), 50) } == 0 {
             if std::time::Instant::now() > deadline {
                 return Err("the fixture pipe never appeared".into());
@@ -243,8 +211,6 @@ mod transport_tests {
         return Box::new(custody_wire::transport::NamedPipeConnector::new(endpoint));
     }
 
-    /// Djinn's way in: the client file, the platform transport and the
-    /// owner's admission, then an operation only the principal's grant allows.
     #[test]
     fn a_client_file_reaches_the_fixture_and_a_wrong_server_is_refused() {
         let root = tempfile::tempdir().unwrap();
@@ -267,7 +233,6 @@ mod transport_tests {
 }
 
 impl Fixture {
-    /// The vault opened directly, to check what the custodian answered.
     pub fn direct(&self, passphrase: &str, profile: &str) -> Result<castellan::custody::IdentityVault<Box<dyn IdentityStorage>>, String> {
         let opened = bootstrap::open_storage(&self.vault, Unlock::passphrase(passphrase)).map_err(|e| e.to_string())?;
         castellan::custody::IdentityVault::open(opened.storage, &ProfileId(profile.into())).map_err(|e| e.to_string())
@@ -287,8 +252,6 @@ mod lease_tests {
         }
     }
 
-    /// Child process lets the parent check both retained and released lease
-    /// without leaving an unjoinable ticker behind in the test process.
     #[test]
     #[ignore]
     fn failing_listener_child() {

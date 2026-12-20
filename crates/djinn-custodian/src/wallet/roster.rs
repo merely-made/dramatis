@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -18,11 +12,6 @@ use zeroize::{Zeroize, Zeroizing};
 
 use super::{Refusal, storage};
 
-/// Resolve this machine's id in the roster. Only reads existing records.
-///
-/// # Errors
-///
-/// A needed sealed store is locked, or the saved records cannot be read.
 pub fn roster_device_id(root: &Path) -> Result<Option<DeviceId>, Refusal> {
     let Some(roster) = load_device_roster(root).map_err(storage)? else {
         return Ok(None);
@@ -59,7 +48,6 @@ pub fn roster_device_id(root: &Path) -> Result<Option<DeviceId>, Refusal> {
     })
 }
 
-// The sealed loaders return None for both a missing file and a closed store.
 fn check_absent(path: &Path) -> Result<(), Refusal> {
     match fs::metadata(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),

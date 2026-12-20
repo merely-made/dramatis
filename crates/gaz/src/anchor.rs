@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! What a record is filed under.
-//!
-//! An anchor never moves. It is whatever the peer's own system says stays
-//! fixed: a root key, an atproto `did:plc`, or, for someone who has shown you
-//! no key yet, an id gaz keeps for them. Every anchor has a text form that is
-//! a standard identifier (`did:key`, `did:plc`, `urn:uuid`) or, for a
-//! Reticulum identity, `rnid`'s hex.
-
 use core::fmt;
 use core::str::FromStr;
 
@@ -23,16 +9,10 @@ use uuid::Uuid;
 const PLC: &str = "did:plc:";
 const URN_UUID: &str = "urn:uuid:";
 
-/// An atproto account's `did:plc`.
-///
-/// Self-certifying: the identifier is a hash of the account's signed genesis
-/// operation. What it binds is that operation's rotation keys, usually the
-/// hosting server's, so a `did:plc` anchor trusts whoever holds them.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PlcDid(String);
 
 impl PlcDid {
-    /// Accept `did:plc:` followed by 24 characters of lowercase base32.
     pub fn parse(text: &str) -> Result<Self, AnchorParseError> {
         let id = text.strip_prefix(PLC).ok_or(AnchorParseError::Plc)?;
         let valid = id.len() == 24
@@ -46,7 +26,6 @@ impl PlcDid {
         }
     }
 
-    /// The DID as written.
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -58,29 +37,18 @@ impl fmt::Debug for PlcDid {
     }
 }
 
-/// An id gaz keeps for someone who has shown you no key yet: a UUID, written
-/// as a `urn:uuid`, which is also JSContact's recommended `uid` form.
-///
-/// gaz reads no random source, as it reads no clock: the caller supplies the
-/// bytes. Any UUID version reads back, since an imported card may carry one.
-/// Built on the `uuid` crate, the stack's UUID type (personae's `PersonaId`
-/// wraps the same).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LocalId(Uuid);
 
 impl LocalId {
-    /// Mint a version-4 id from 16 random bytes, setting the version and
-    /// variant bits RFC 9562 requires.
     pub fn from_random(bytes: [u8; 16]) -> Self {
         Self(uuid::Builder::from_random_bytes(bytes).into_uuid())
     }
 
-    /// Accept `urn:uuid:` and a hyphenated UUID, either case.
     pub fn parse(text: &str) -> Result<Self, AnchorParseError> {
         let (prefix, hyphenated) = text
             .split_at_checked(URN_UUID.len())
             .ok_or(AnchorParseError::Uuid)?;
-        // Thirty-six characters is the hyphenated form and no other.
         if !prefix.eq_ignore_ascii_case(URN_UUID) || hyphenated.len() != 36 {
             return Err(AnchorParseError::Uuid);
         }
@@ -89,12 +57,10 @@ impl LocalId {
             .map_err(|_| AnchorParseError::Uuid)
     }
 
-    /// The raw UUID bytes.
     pub const fn as_bytes(&self) -> &[u8; 16] {
         self.0.as_bytes()
     }
 
-    /// The `urn:uuid:` form, lowercase.
     pub fn to_urn(&self) -> String {
         self.0.urn().to_string()
     }
@@ -106,21 +72,15 @@ impl fmt::Debug for LocalId {
     }
 }
 
-/// What a contact is filed under, fixed for the life of the record.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum Anchor {
-    /// A root key: the first key of the contact's root line. For a personae
-    /// peer this is the master key its attestations name, not a derived key.
     Key(TypedKey),
-    /// An atproto account. Its signing keys rotate beneath it.
     Plc(PlcDid),
-    /// Someone who has shown you no key yet.
     Local(LocalId),
 }
 
 impl Anchor {
-    /// The anchor key, if this anchor is one.
     pub fn as_key(&self) -> Option<&TypedKey> {
         match self {
             Self::Key(key) => Some(key),
@@ -162,7 +122,6 @@ impl FromStr for Anchor {
     }
 }
 
-/// The binary form: a plain tagged enum. Variant order is the wire format.
 #[derive(Serialize)]
 enum WireRef<'a> {
     Key(&'a TypedKey),
@@ -177,8 +136,6 @@ enum Wire {
     Local([u8; 16]),
 }
 
-/// The text form in human-readable formats, so an anchor reads as the
-/// identifier it is. Binary formats get a tagged enum.
 impl Serialize for Anchor {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         if serializer.is_human_readable() {
@@ -222,14 +179,10 @@ impl Visitor<'_> for TextVisitor {
     }
 }
 
-/// Why text was not an anchor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnchorParseError {
-    /// Not a key gaz can read.
     Key(KeyParseError),
-    /// Not `did:plc:` followed by 24 characters of lowercase base32.
     Plc,
-    /// Not `urn:uuid:` followed by a hyphenated UUID.
     Uuid,
 }
 
@@ -251,7 +204,6 @@ mod tests {
 
     const BSKY: &str = "did:plc:z72i7hdynmk6r22z27h6tvur";
     const ATPROTO: &str = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
-    // RFC 9553's own uid example: a version-1 UUID.
     const RFC_UID: &str = "urn:uuid:f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
     const SPEC_ED25519: &str = "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK";
     const RNS_IDENTITY: &str = "0faa684ed28867b97f4a6a2dee5df8ce974e76b7018e3f22a1c4cf2678570f20d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737";
@@ -266,11 +218,11 @@ mod tests {
     #[test]
     fn malformed_plc_dids_are_refused() {
         for bad in [
-            "did:plc:z72i7hdynmk6r22z27h6tvu",   // 23 characters
-            "did:plc:z72i7hdynmk6r22z27h6tvurr", // 25 characters
-            "did:plc:Z72i7hdynmk6r22z27h6tvur",  // uppercase
-            "did:plc:072i7hdynmk6r22z27h6tvur",  // 0 is not base32
-            "did:plc:z82i7hdynmk6r22z27h6tvur",  // nor is 8
+            "did:plc:z72i7hdynmk6r22z27h6tvu",
+            "did:plc:z72i7hdynmk6r22z27h6tvurr",
+            "did:plc:Z72i7hdynmk6r22z27h6tvur",
+            "did:plc:072i7hdynmk6r22z27h6tvur",
+            "did:plc:z82i7hdynmk6r22z27h6tvur",
             "did:web:example.org",
         ] {
             assert_eq!(PlcDid::parse(bad), Err(AnchorParseError::Plc), "{bad}");

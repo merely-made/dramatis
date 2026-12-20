@@ -1,71 +1,28 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Which persona: the vault's roster, the remembered choice, and opening it.
-//!
-//! [`crate::custody::bootstrap`] opens a vault and loads a profile you name. Naming one
-//! was the part every application did for itself, and every one of them named
-//! `"default"` — so a vault holding a work persona beside a personal one had no
-//! way to say which was in use, and nothing could switch between them. This
-//! module is the missing half: list what the vault holds, remember which one
-//! was picked, open that one.
-//!
-//! **The choice lives beside the vault, not in an application's data
-//! directory.** That is the whole point of a shared vault: picking a persona in
-//! one Merely application picks it in all of them, so a document sealed in one
-//! opens in the next. An application that needs a different persona anyway sets
-//! [`PROFILE_ENV`], which is also how a scenario run points at a scratch one.
-//!
-//! The choice is a profile id in a plain text file. Nothing secret is in it —
-//! the names of the personas are already visible to anyone who can list the
-//! vault directory, and the secrets stay sealed in the records themselves.
-
 use std::path::{Path, PathBuf};
 
 use crate::custody::bootstrap::{self, Unlock};
 use crate::custody::vault::{IdentityStorage, IdentityVault, Profile, ProfileId, ProfileMaster};
 use personae::{Ed25519Keypair, Ed25519PublicKey, IdentityError};
 
-/// Environment variable naming the profile to use, overriding the remembered
-/// choice.
 pub const PROFILE_ENV: &str = "PERSONAE_PROFILE";
 
-/// The profile id used when a vault has nothing to go on.
 pub const DEFAULT_PROFILE: &str = "default";
 
-/// The file beside the vault holding the chosen profile id.
 const CHOICE_FILENAME: &str = "chosen-profile";
 
 use dramatis::roster::{Roster, RosterEntry};
 
-/// A vault opened on a particular persona.
 pub struct OpenedVault {
-    /// The vault, loaded on [`Self::profile`].
     pub vault: IdentityVault<Box<dyn IdentityStorage>>,
-    /// What protects it.
     pub description: String,
-    /// Which persona was opened.
     pub profile: ProfileId,
-    /// Whether the persona was minted just now rather than loaded, so a caller
-    /// can say so instead of silently creating an identity.
     pub created: bool,
 }
 
-/// Where the remembered choice is written, for a caller that wants to say so.
 pub fn choice_path(vault_dir: &Path) -> PathBuf {
     vault_dir.join(CHOICE_FILENAME)
 }
 
-/// The explicitly chosen persona: [`PROFILE_ENV`] first, then the remembered
-/// choice.
-///
-/// `None` means nobody has chosen — which is not the same as choosing
-/// [`DEFAULT_PROFILE`], and is why this returns an option rather than falling
-/// back. [`resolve_profile`] is the one that decides what an unchosen vault
-/// opens.
 pub fn chosen_profile(vault_dir: &Path) -> Option<ProfileId> {
     if let Some(name) = std::env::var_os(PROFILE_ENV) {
         let name = name.to_string_lossy().trim().to_string();
@@ -78,13 +35,6 @@ pub fn chosen_profile(vault_dir: &Path) -> Option<ProfileId> {
     (!remembered.is_empty()).then(|| ProfileId(remembered.to_string()))
 }
 
-/// Which persona this vault opens on, applying the full ladder:
-///
-/// 1. An explicit choice ([`PROFILE_ENV`] or the remembered file).
-/// 2. The vault's sole persona, when it holds exactly one. Falling through to
-///    `"default"` here would mint a second identity beside the only one the
-///    user has, which is the failure worth spending a storage read to avoid.
-/// 3. [`DEFAULT_PROFILE`], minted on open if absent.
 pub fn resolve_profile(
     storage: &dyn IdentityStorage,
     vault_dir: &Path,
@@ -99,18 +49,12 @@ pub fn resolve_profile(
     Ok(ProfileId(DEFAULT_PROFILE.to_string()))
 }
 
-/// Write the chosen persona, so every application opens it next time.
 pub fn remember_profile(vault_dir: &Path, id: &ProfileId) -> Result<(), IdentityError> {
     std::fs::create_dir_all(vault_dir)
         .and_then(|()| std::fs::write(choice_path(vault_dir), &id.0))
         .map_err(|err| IdentityError::Backend(format!("remember profile {:?}: {err}", id.0)))
 }
 
-/// Read the vault's roster.
-///
-/// `description` comes from the [`crate::custody::bootstrap::OpenedStorage`] the caller
-/// already has, rather than being re-derived here: what protects the vault is
-/// something the backend reports, not something this module can work out.
 pub fn read_roster(
     storage: &dyn IdentityStorage,
     vault_dir: &Path,
@@ -135,12 +79,6 @@ pub fn read_roster(
     })
 }
 
-/// Mint a persona with its own display name.
-///
-/// [`crate::custody::bootstrap::load_or_create_profile`] names a new profile after its
-/// id, which is right for `"default"` and wrong for one a person named. Fails
-/// rather than overwriting if the id is taken: minting over an existing persona
-/// would replace its master key, and every certificate rooted on it.
 pub fn create_profile(
     storage: &dyn IdentityStorage,
     id: &ProfileId,
@@ -149,21 +87,6 @@ pub fn create_profile(
     import_profile(storage, id, display_name, Ed25519Keypair::generate())
 }
 
-/// Adopt an identity an application already holds, as a persona, keeping its
-/// key.
-///
-/// The migration primitive for an application that minted its own identity
-/// before the shared vault existed. **The master key is carried over
-/// unchanged**, which is the whole point: an application's durable public key
-/// is frequently already in the world — pasted to a peer as a contact token,
-/// naming the signer of envelopes it sent — and minting a fresh one would
-/// silently turn its user into a different person. Hocket is the first caller;
-/// its own pre-vault rename took the same care for the same reason.
-///
-/// Refuses an id that is taken, exactly like [`create_profile`], and here the
-/// refusal is load-bearing rather than tidy: the taken profile is somebody's
-/// real persona, and overwriting it would destroy every certificate rooted on
-/// it. Callers adopt into a free id or leave the vault alone.
 pub fn import_profile(
     storage: &dyn IdentityStorage,
     id: &ProfileId,
@@ -181,13 +104,6 @@ pub fn import_profile(
     Ok(profile)
 }
 
-/// Make the profile that stands on this machine for a persona whose master
-/// is on another (persona document D41). It holds the master's public key
-/// and no master. Made again for the same persona under the same id, it is
-/// left as it is.
-///
-/// Refuses an id another persona has, a persona this vault already stands
-/// for under another id, and a persona whose master this vault holds.
 pub fn enroll_profile(
     storage: &dyn IdentityStorage,
     id: &ProfileId,
@@ -202,12 +118,6 @@ pub fn enroll_profile(
     Ok(profile)
 }
 
-/// Whether [`enroll_profile`] would take `id` for `persona_master`, writing
-/// nothing: `Some` is the profile already enrolled so, `None` a free id.
-///
-/// # Errors
-///
-/// [`enroll_profile`]'s refusals.
 pub fn enrollable(
     storage: &dyn IdentityStorage,
     id: &ProfileId,
@@ -241,13 +151,6 @@ pub fn enrollable(
     Ok(None)
 }
 
-/// Open the vault at `dir` on a named persona, minting it when absent.
-///
-/// [`open_chosen`] is this with the convention ladder in front of it. An
-/// application whose user has just picked a persona calls this one, so the
-/// choice takes effect on its own rather than by way of the remembered file:
-/// a vault directory that cannot be written to would otherwise silently open
-/// somebody else.
 pub fn open_profile(
     dir: &Path,
     unlock: Unlock,
@@ -256,18 +159,12 @@ pub fn open_profile(
     vault_on(bootstrap::open_storage(dir, unlock)?, profile_id)
 }
 
-/// Open the vault at `dir` on whichever persona [`resolve_profile`] picks,
-/// minting it when absent.
 pub fn open_chosen(dir: &Path, unlock: Unlock) -> Result<OpenedVault, IdentityError> {
     let opened = bootstrap::open_storage(dir, unlock)?;
     let profile_id = resolve_profile(&*opened.storage, dir)?;
     vault_on(opened, &profile_id)
 }
 
-/// Load (or mint) `profile_id` in an already-open storage and hand back the
-/// vault on it. Shared by both open paths so unlocking happens exactly once:
-/// a passphrase vault pays for Argon2 on open, and paying twice to name a
-/// profile would be felt.
 fn vault_on(
     opened: bootstrap::OpenedStorage,
     profile_id: &ProfileId,
@@ -281,8 +178,6 @@ fn vault_on(
     })
 }
 
-/// Open the family-shared vault on the chosen persona: the one call an
-/// application makes to get the user's identity rather than its own.
 pub fn open_shared(unlock: Unlock) -> Result<OpenedVault, IdentityError> {
     open_chosen(&personae::default_vault_dir(), unlock)
 }
@@ -294,8 +189,6 @@ mod tests {
     use personae::IdentityProvider;
     use tempfile::tempdir;
 
-    /// `PERSONAE_PROFILE` is process-wide, so the tests that touch it are
-    /// serialized behind one lock rather than left to race each other.
     static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn seeded(names: &[&str]) -> InMemoryStorage {
@@ -308,8 +201,6 @@ mod tests {
 
     #[test]
     fn an_unchosen_vault_with_one_persona_opens_that_one() {
-        // The trap this rule exists for: falling through to "default" would
-        // mint a second identity beside the only persona the user has.
         let _guard = ENV_LOCK.lock().unwrap_or_else(|err| err.into_inner());
         let dir = tempdir().unwrap();
         let storage = seeded(&["stage-name"]);
@@ -388,8 +279,6 @@ mod tests {
 
     #[test]
     fn an_adopted_identity_keeps_the_key_it_arrived_with() {
-        // The property the migration rests on: an application's durable public
-        // key is already in the world, so adoption must not mint a new one.
         let storage = InMemoryStorage::new();
         let existing = Ed25519Keypair::from_seed([9u8; 32]);
         let before = existing.public_key().to_bytes();
@@ -406,9 +295,6 @@ mod tests {
 
     #[test]
     fn adopting_over_an_existing_persona_is_refused_and_changes_nothing() {
-        // Here the refusal is load-bearing: the taken profile is somebody's
-        // real persona, and overwriting it destroys every certificate rooted
-        // on it.
         let storage = seeded(&["work"]);
         let before = storage
             .load_profile(&ProfileId("work".into()))
@@ -439,8 +325,6 @@ mod tests {
 
     #[test]
     fn minting_over_an_existing_persona_is_refused() {
-        // It would replace the master key, and with it every certificate
-        // rooted on that persona.
         let storage = seeded(&["work"]);
         let before = storage
             .load_profile(&ProfileId("work".into()))
@@ -468,8 +352,6 @@ mod tests {
 
     #[test]
     fn switching_personas_switches_the_derived_key() {
-        // The property the whole lane exists for: two personas seal to
-        // different keys, so choosing is what decides whose documents open.
         let storage = seeded(&["work", "personal"]);
         let work = IdentityVault::open(&storage, &ProfileId("work".into())).unwrap();
         let personal = IdentityVault::open(&storage, &ProfileId("personal".into())).unwrap();

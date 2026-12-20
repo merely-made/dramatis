@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use std::collections::VecDeque;
 
@@ -161,9 +155,6 @@ fn the_choice_follows_the_platform_the_flag_and_the_file() {
     assert_eq!(choose(dir.path(), false), VaultChoice::Passphrase);
 }
 
-/// Rulings 5, 76 and 80 on Windows: an OS-rooted vault opens unattended
-/// until its lock persists, then waits for the passphrase, and opens
-/// unattended again once that unlock cleared the marker.
 #[cfg(windows)]
 #[test]
 fn a_persisted_lock_makes_the_os_vault_wait_for_its_passphrase() {

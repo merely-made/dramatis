@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Castellan's secret-free read model of the resident Personae host.
-//!
-//! The view types live in [`dramatis::view`] (dramatis repo plan, ruling
-//! D24) and are re-exported here. What stays is [`load_carry_view`], which
-//! reads pandect's public carry lane into a [`CarryView`].
-
 use std::io;
 use std::path::Path;
 
@@ -18,10 +6,8 @@ use sporran::{
     load_identity_wallet, load_wrapped_epoch_record, requires_epoch_material,
 };
 
-// The view types, at their old paths (dramatis repo plan, ruling D27).
 pub use dramatis::view::*;
 
-/// Load the public carry lane. Secret seed and epoch bridge APIs are not used.
 pub fn load_carry_view(data_root: &Path) -> io::Result<CarryView> {
     let mut view = CarryView::default();
     let Some(wallet) = load_identity_wallet(data_root)? else {
@@ -56,15 +42,9 @@ pub fn load_carry_view(data_root: &Path) -> io::Result<CarryView> {
                 grant_ref: grant_ref.clone(),
             });
 
-            // A grant is a set now, so the projection summarises across its
-            // members: the union of every certificate's actions, the personas
-            // that issued one each, and the earliest expiry, which is the one
-            // that actually ends the device's authority.
             let grant = load_device_grant_set(data_root, device.device_id)?;
             match grant.is_empty() {
                 false => {
-                    // A report of the checks' outcome for display: the view is
-                    // serialized, so it carries the verdict, never a conclusion.
                     let signature_valid = Some(
                         grant
                             .certificates()
@@ -105,8 +85,6 @@ pub fn load_carry_view(data_root: &Path) -> io::Result<CarryView> {
                             .map(|persona| persona.as_uuid().to_string())
                             .collect(),
                         scopes,
-                        // `no-subdelegation` is no longer an atom carried in a
-                        // list nobody read; depth 0 in the grammar is the fact.
                         attenuations: grant
                             .certificates()
                             .all(|c| c.certificate.remaining_delegation_depth == 0)

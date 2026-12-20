@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Owner-editable policy state.
-//!
-//! Admission conclusions are live connection state. This document contains
-//! only what the owner chose: networks, accepted profiles and roots, service
-//! rules, handshake bounds, discovery, transit, and verified revocations.
-//! Hosts may persist it; [`crate::SessionFacts`],
-//! [`crate::AdmittedPrincipal`], and [`crate::AdmittedSession`] cannot enter
-//! it by construction.
-
 use insigne::CheckedRevocation;
 use serde::{Deserialize, Deserializer, Serialize, de::Error as _};
 
@@ -21,13 +6,10 @@ use crate::{
     RevocationLedger, ServiceRule, TransitPolicy, TrustedRoot,
 };
 
-/// Serialized owner-policy document version.
 pub const OWNER_POLICY_VERSION: u16 = 2;
 
-/// Every network policy owned by one persona.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct OwnerPolicySet {
-    /// Serialized document version.
     pub version: u16,
     networks: Vec<OwnerNetworkPolicy>,
 }
@@ -63,17 +45,14 @@ impl Default for OwnerPolicySet {
 }
 
 impl OwnerPolicySet {
-    /// An empty, current-version owner document.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// All configured networks, in deterministic id order.
     pub fn networks(&self) -> &[OwnerNetworkPolicy] {
         &self.networks
     }
 
-    /// Validate serialized versions and the deterministic network ordering.
     pub fn validate(&self) -> Result<(), OwnerPolicyValidationError> {
         if self.version != OWNER_POLICY_VERSION {
             return Err(OwnerPolicyValidationError::DocumentVersion(self.version));
@@ -97,7 +76,6 @@ impl OwnerPolicySet {
         Ok(())
     }
 
-    /// The settings for one network.
     pub fn network(&self, id: NetworkId) -> Option<&OwnerNetworkPolicy> {
         self.networks
             .binary_search_by_key(&id, |entry| entry.policy.network)
@@ -105,7 +83,6 @@ impl OwnerPolicySet {
             .map(|index| &self.networks[index])
     }
 
-    /// Mutable settings for one network.
     pub fn network_mut(&mut self, id: NetworkId) -> Option<&mut OwnerNetworkPolicy> {
         self.networks
             .binary_search_by_key(&id, |entry| entry.policy.network)
@@ -113,7 +90,6 @@ impl OwnerPolicySet {
             .map(|index| &mut self.networks[index])
     }
 
-    /// Insert or replace one network's owner settings.
     pub fn upsert(&mut self, settings: OwnerNetworkPolicy) {
         let id = settings.policy.network;
         match self
@@ -125,7 +101,6 @@ impl OwnerPolicySet {
         }
     }
 
-    /// Remove one network from the owner's accepted set.
     pub fn remove(&mut self, id: NetworkId) -> Option<OwnerNetworkPolicy> {
         self.networks
             .binary_search_by_key(&id, |entry| entry.policy.network)
@@ -134,32 +109,23 @@ impl OwnerPolicySet {
     }
 }
 
-/// A persisted owner-policy document cannot be interpreted safely.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum OwnerPolicyValidationError {
-    /// The outer document uses an unsupported version.
     #[error("unsupported owner-policy document version {0}")]
     DocumentVersion(u16),
-    /// A contained network policy uses an unsupported version.
     #[error("unsupported local-network policy version {0}")]
     NetworkVersion(u16),
-    /// Network ids are duplicated or not in deterministic order.
     #[error("owner-policy networks are duplicated or out of order")]
     NetworkOrder,
 }
 
-/// Persistable owner settings and revocations for one network.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OwnerNetworkPolicy {
-    /// The admission, discovery, transit, and resource bounds chosen by the
-    /// owner.
     pub policy: LocalNetworkPolicy,
-    /// Verified revocations folded for this network.
     pub revocations: RevocationLedger,
 }
 
 impl OwnerNetworkPolicy {
-    /// Start with a closed network. Every axis opens through an explicit edit.
     pub fn closed(network: NetworkId) -> Self {
         Self {
             policy: LocalNetworkPolicy::closed(network),
@@ -167,7 +133,6 @@ impl OwnerNetworkPolicy {
         }
     }
 
-    /// Apply one independent owner setting.
     pub fn apply(&mut self, edit: OwnerPolicyEdit) {
         match edit {
             OwnerPolicyEdit::AcceptedProfiles(profiles) => {
@@ -194,36 +159,24 @@ impl OwnerNetworkPolicy {
         }
     }
 
-    /// Retain one checked revocation statement.
     pub fn fold_revocation(&mut self, revocation: CheckedRevocation<'_>) {
         self.revocations.fold(revocation);
     }
 }
 
-/// One host-originated edit to the owner document.
 #[derive(Clone, Debug, PartialEq)]
 pub enum OwnerPolicyEdit {
-    /// Replace the accepted profile revisions for this network.
     AcceptedProfiles(Vec<ProfileRef>),
-    /// Replace the trusted Personae roots for this network.
     TrustedRoots(Vec<TrustedRoot>),
-    /// Insert or replace one service's independent rule.
     Service {
-        /// Structural service path.
         path: String,
-        /// Owner-selected access, transport requirement, and capacity.
         rule: ServiceRule,
     },
-    /// Stop offering one service.
     RemoveService {
-        /// Structural service path.
         path: String,
     },
-    /// Replace the bounded handshake settings.
     HandshakeLimits(HandshakeLimits),
-    /// Change discovery without changing service or transit policy.
     Discovery(bool),
-    /// Change transit without changing discovery or service policy.
     Transit(bool),
 }
 

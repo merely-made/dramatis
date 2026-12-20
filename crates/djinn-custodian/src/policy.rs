@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The installed custody policy (§5.3): which OS principals exist, what
-//! each may ask for, under which profile and namespace, and whether the
-//! custodian's own consent mechanism must approve. It is read once from the
-//! owner's configuration file, never from a client. Grants are
-//! deny-by-default and per principal; there is no global releasable-salt
-//! list. A principal matched only by the desktop user's uid or SID is an
-//! ordinary same-user requester: loading refuses an unattended signing or
-//! release grant for it unless the configuration declares development mode,
-//! which every status then reports.
-
 use custody_wire::Peer;
 use serde::Deserialize;
 
@@ -25,29 +9,18 @@ pub use djinn::{NAME as DJINN, djinn_grants};
 pub use platform::{ConsentMode, EnvelopeConfig, Owner, polkit_declared};
 pub use salt_rule::{SaltRule, door_salts};
 
-/// The whole installed configuration.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub vault: VaultConfig,
-    /// Absolute unlocked lifetime. Activity and reconnect do not renew it.
-    /// `null` explicitly selects an indefinite lifetime in the owner policy.
     #[serde(default = "default_max_unlocked_seconds")]
     pub max_unlocked_seconds: Option<u64>,
     pub principals: Vec<PrincipalRule>,
-    /// How petitions reach the owner. Read from the host at start
-    /// ([`ConsentMode::for_host`]); an installed file never states it.
     #[serde(default)]
     pub consent: ConsentMode,
-    /// macOS: the wallet's sealing root lives in a data-protection Keychain
-    /// item. Absent elsewhere; a protected macOS custodian needs it.
     #[serde(default)]
     pub envelope: Option<EnvelopeConfig>,
-    /// The desktop account whose vault this is. Its uid or SID identifies
-    /// only "some process of that user".
     pub owner: Owner,
-    /// Same-user principals may hold unattended grants. Never for a
-    /// protected deployment; reported in every status.
     #[serde(default)]
     pub development: bool,
 }
@@ -56,25 +29,18 @@ fn default_max_unlocked_seconds() -> Option<u64> {
     Some(7 * 24 * 60 * 60)
 }
 
-/// Where the vault lives, in the custodian's own state directory.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VaultConfig {
     pub directory: std::path::PathBuf,
-    /// The profile to open; absent, the remembered choice or the sole one.
     #[serde(default)]
     pub profile: Option<String>,
-    /// The wallet (`identity/`) in Djinn's layout. Absent, wallet
-    /// operations refuse.
     #[serde(default)]
     pub data_root: Option<std::path::PathBuf>,
-    /// Old wallet directories a persona may be carried from into the wallet
-    /// beside the vault (persona document D25). Each is only read.
     #[serde(default)]
     pub old_wallets: Vec<std::path::PathBuf>,
 }
 
-/// One principal, matched on an OS fact.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PrincipalRule {
@@ -85,7 +51,6 @@ pub struct PrincipalRule {
     pub grants: Vec<Grant>,
 }
 
-/// The OS fact a principal is matched on.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Matcher {
@@ -119,7 +84,6 @@ impl Matcher {
     }
 }
 
-/// One granted operation.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "operation", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Grant {
@@ -129,7 +93,6 @@ pub enum Grant {
     Revoke {
         consent: Consent,
     },
-    /// Release derived keys of `source` for salts the rules admit.
     Release {
         profile: ProfileScope,
         salts: Vec<SaltRule>,
@@ -137,7 +100,6 @@ pub enum Grant {
         #[serde(default)]
         source: SourceRule,
     },
-    /// Attest derived keys of `source` for salts the rules admit.
     Attest {
         profile: ProfileScope,
         salts: Vec<SaltRule>,
@@ -150,33 +112,25 @@ pub enum Grant {
         purpose: PurposeRule,
         consent: Consent,
     },
-    /// The public read model.
     Snapshot,
-    /// Profile intents, vault commands, passphrase change and SSH import.
     Manage {
         consent: Consent,
     },
-    /// Wallet epochs, station grants and device revocation.
     Wallet {
         consent: Consent,
     },
-    /// Retained-payload sealing under the open persona's epoch.
     Payload {
         consent: Consent,
     },
-    /// Create, sign with and release unassociated keys (release log D3).
     Unassociated {
         consent: Consent,
     },
-    /// Mint user SSH certificates with the open persona's authority key,
-    /// which is derived inside the custodian and never released.
     SshCertificate {
         profile: ProfileScope,
         consent: Consent,
     },
 }
 
-/// Which root a release or attestation grant draws from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SourceRule {
@@ -194,15 +148,11 @@ impl SourceRule {
     }
 }
 
-/// Which profile a grant covers.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ProfileScope {
-    /// Whichever profile the custodian has open.
     Current,
     Named(String),
-    /// Any profile the vault holds, open or not (an application's own
-    /// adopted persona, D13).
     Any,
 }
 
@@ -216,12 +166,10 @@ impl ProfileScope {
     }
 }
 
-/// When the owner must approve.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Consent {
     None,
-    /// Once per lock generation for this principal and grant.
     PerGeneration,
     PerOperation,
 }
@@ -236,37 +184,26 @@ impl Consent {
     }
 }
 
-/// What a signing grant is for.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "purpose", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum PurposeRule {
-    /// Delegation statements in exactly this domain.
     Delegation { audience: String },
-    /// The profile master itself.
     Root,
-    /// Arbitrary bytes under derived keys the rules admit: an application's
-    /// own scoped act signed inside custody (D11), never the master.
     Derived {
         #[serde(default)]
         source: SourceRule,
         salts: Vec<SaltRule>,
     },
-    /// This machine's device keys under the labels the rules admit: the
-    /// carrier key, the author public key and author signatures alike
-    /// (persona document D6).
     Device { labels: Vec<SaltRule> },
 }
 
-/// A principal selected for a connection.
 #[derive(Clone, Debug)]
 pub struct Principal {
     pub name: String,
     pub grants: Vec<Grant>,
-    /// Matched only by the owner's desktop account.
     pub same_user: bool,
 }
 
-/// Why a configuration was refused.
 #[derive(Debug, PartialEq, Eq)]
 pub struct PolicyError(pub String);
 
@@ -277,9 +214,6 @@ impl std::fmt::Display for PolicyError {
 }
 
 impl Config {
-    /// Parse and validate an installed configuration. The principal named
-    /// `djinn` that states no grants takes the built-in ones; with no such
-    /// entry and no Keychain envelope it is implied from `owner`.
     pub fn parse(bytes: &[u8]) -> Result<Self, PolicyError> {
         let mut value: serde_json::Value =
             serde_json::from_slice(bytes).map_err(|e| PolicyError(format!("configuration: {e}")))?;
@@ -371,7 +305,6 @@ impl Config {
         Ok(())
     }
 
-    /// Every signed identity a principal is matched on.
     pub fn signed_identities(&self) -> Vec<custody_wire::SignedIdentity> {
         self.principals
             .iter()
@@ -386,7 +319,6 @@ impl Config {
             .collect()
     }
 
-    /// The principal a peer is, if any. The first matching rule wins.
     pub fn principal(&self, peer: &Peer) -> Option<Principal> {
         self.principals
             .iter()
@@ -400,7 +332,6 @@ impl Config {
 }
 
 impl Principal {
-    /// The scopes a session reports.
     pub fn scopes(&self) -> Vec<custody_wire::contract::Scope> {
         self.grants
             .iter()
@@ -468,8 +399,6 @@ fn profile_name(scope: &ProfileScope) -> String {
     }
 }
 
-/// Give the `djinn` entry the binary's grants, or imply it from `owner`
-/// where no signed matcher is installed (macOS names one).
 fn install_djinn(value: &mut serde_json::Value) {
     use serde_json::json;
     let grants = || djinn_grants("per-generation", "per-operation");

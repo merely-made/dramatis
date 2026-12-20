@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Portable, signed capability delegation: issuing.
-//!
-//! Import statements and their checks from insigne. Issuing stays here
-//! because it needs a persona's keys: bring [`Issue`] into scope to call
-//! `SignedDelegationCertificate::issue` and `SignedDelegationRevocation::issue`.
-
 use insigne::delegation::{
     CapabilityScope, DelegationCertificate, DelegationRevocation, SignedDelegationCertificate,
     SignedDelegationRevocation, delegation_signing_salt,
@@ -18,13 +6,9 @@ use thiserror::Error;
 
 use crate::IdentityProvider;
 
-/// Sign a delegation statement with the key derived for its scope, attested
-/// by the provider's master.
 pub trait Issue: Sized {
-    /// The statement this signs.
     type Statement;
 
-    /// Sign `statement` with `provider`'s keys.
     fn issue<P: IdentityProvider>(
         provider: &P,
         statement: Self::Statement,
@@ -69,7 +53,6 @@ impl Issue for SignedDelegationRevocation {
     }
 }
 
-/// Attest the scope's derived key and sign `message` with it.
 fn sign_scoped<P: IdentityProvider>(
     provider: &P,
     scope: &CapabilityScope,
@@ -79,7 +62,6 @@ fn sign_scoped<P: IdentityProvider>(
     let signer = provider
         .attest_derived_key(&salt)
         .map_err(|_| DelegationError::Identity)?;
-    // Signed where the provider keeps the key (persona document D92).
     let (public_key, signature) = provider
         .sign_derived(&salt, message)
         .map_err(|_| DelegationError::Identity)?;
@@ -90,18 +72,13 @@ fn sign_scoped<P: IdentityProvider>(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
-/// Failure while issuing a signed delegation statement.
 pub enum DelegationError {
-    /// Required certificate fields or time bounds are invalid.
     #[error("delegation certificate is malformed")]
     MalformedCertificate,
-    /// Required revocation fields are invalid.
     #[error("delegation revocation is malformed")]
     MalformedRevocation,
-    /// The supplied identity is not the statement's declared issuer.
     #[error("signing identity does not match delegation issuer")]
     WrongIssuer,
-    /// The identity provider could not produce its scoped signing proof.
     #[error("identity provider could not derive delegation signer")]
     Identity,
 }

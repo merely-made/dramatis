@@ -1,29 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The no-residue instrument (vault lock plan, ruling 6).
-//!
-//! A tracking global allocator, test-only, owns this binary's heap. Canary
-//! keys are planted in a profile; while armed, every freed block is scanned
-//! before it reaches the system allocator, and at each scenario's end every
-//! block still live is scanned too. A hit is a canary (any 16-byte window of
-//! it, raw or as serde_json's decimal array) left in memory nobody owns.
-//!
-//! The positive control runs first in the same process: an uncleared Vec
-//! must be found, a `Zeroizing` one must not. Stack copies and memory the OS
-//! allocates (DPAPI's `LocalAlloc`) are outside what this can see.
-//!
-//! The lock scenarios scan what a locked vault keeps live, with the vault
-//! still alive: no seed, payload or storage key may remain. The passphrase
-//! one also plants a window of Argon2's final memory block, which with the
-//! salt recomputes the passphrase key (ruling 33).
-//!
-//! No libtest harness: the allocator is process-wide, and one thread keeps
-//! the scan free of races.
-
 mod residue;
 
 use castellan::custody::sealed_profile_storage::PASSPHRASE_ROOT_FILE;
@@ -37,8 +11,6 @@ use personae::{
 use zeroize::Zeroizing;
 
 use residue::*;
-
-// ─── Scenarios ────────────────────────────────────────────────────────────
 
 fn canary_profile(seed: [u8; 32], payload: &[u8]) -> Profile {
     let mut profile = Profile::new(
@@ -60,7 +32,6 @@ fn canary_profile(seed: [u8; 32], payload: &[u8]) -> Profile {
 
 const STORAGE_PHASES: [&str; 6] = ["setup", "save", "open", "switch", "list", "drop"];
 
-/// Save, load, switch and list through one backend, then drop everything.
 fn storage_round_trip<S: IdentityStorage>(storage: S, seed: [u8; 32], payload: &[u8]) {
     let profile = canary_profile(seed, payload);
     phase(1);
@@ -90,12 +61,10 @@ fn main() {
     let seed: [u8; 32] = canary_bytes(0);
     let payload: [u8; 48] = canary_bytes(32);
 
-    // Positive control: the instrument must see what it claims to see.
     positive_control(&seed);
 
     plant(1, "slot payload", &payload, true);
 
-    // SealedProfileStorage, the AutoOs desktop backend (fixed root here).
     let dir = tempfile::tempdir().unwrap();
     let sealed = SealedProfileStorage::open_with_key(dir.path().join("sealed"), [0x51; 32]);
     arm();
@@ -103,8 +72,6 @@ fn main() {
     let (hits, overflow) = disarm();
     report.check("sealed profile storage", &STORAGE_PHASES, &hits, overflow);
 
-    // PassphraseEncryptedStorage, the portable passphrase vault. Reopening
-    // checks the passphrase by decrypting a stored profile.
     let path = dir.path().join("vault.json");
     let pass = PassphraseEncryptedStorage::open(&path, b"canary").unwrap();
     arm();
@@ -119,7 +86,6 @@ fn main() {
     passphrase_lock(&mut report, dir.path(), seed, &payload);
     authoritative_lock(&mut report, dir.path());
 
-    // The DPAPI-held AutoOs root, read back from disk.
     #[cfg(windows)]
     {
         let path = dir.path().join("auto-unlock-root.json");
@@ -142,7 +108,6 @@ fn main() {
         report.check("DPAPI root", &["setup", "load"], &hits, overflow);
         forget_canary(2);
     }
-    // Certificate minting, which derives the CA from the master.
     #[cfg(feature = "ssh-ca")]
     certificate_minting(&mut report, &seed, &payload);
 
@@ -157,9 +122,6 @@ fn main() {
     println!("no-residue: ok");
 }
 
-/// A sealed vault, its root enrolled under a passphrase, opened and locked
-/// with everything allocated while armed; the live scan runs with the
-/// locked vault still alive.
 fn sealed_lock(report: &mut Report, root: &std::path::Path, seed: [u8; 32], payload: &[u8]) {
     let dir = root.join("sealed-lock");
     std::fs::create_dir_all(&dir).unwrap();
@@ -167,8 +129,6 @@ fn sealed_lock(report: &mut Report, root: &std::path::Path, seed: [u8; 32], payl
     castellan::custody::save_passphrase_root(dir.join(PASSPHRASE_ROOT_FILE), &key, b"lock")
         .unwrap();
     plant(2, "sealed root key", &key, false);
-    // The fixture is built unarmed and dropped after disarming, so the scan
-    // measures personae and not the test's own profile (ruling 72).
     let profile = canary_profile(seed, payload);
     arm();
     phase(1);
@@ -192,8 +152,6 @@ fn sealed_lock(report: &mut Report, root: &std::path::Path, seed: [u8; 32], payl
     forget_canary(2);
 }
 
-/// A passphrase vault reopened (Argon2 runs) and locked while armed. The
-/// test derives the same key and final block first, unarmed, to plant them.
 fn passphrase_lock(report: &mut Report, root: &std::path::Path, seed: [u8; 32], payload: &[u8]) {
     let path = root.join("lock-vault.json");
     PassphraseEncryptedStorage::open(&path, b"lock")
@@ -257,8 +215,6 @@ fn passphrase_lock(report: &mut Report, root: &std::path::Path, seed: [u8; 32], 
     );
     phase(5);
     vault.lock().unwrap();
-    // Public snapshots must preserve None/Some metadata without carrying a
-    // stale seed in inactive representation bytes, live or after being freed.
     let kept_snapshot = vault.public_profile().clone();
     let temporary_snapshot = kept_snapshot.clone();
     label_allocation(
@@ -290,8 +246,6 @@ fn passphrase_lock(report: &mut Report, root: &std::path::Path, seed: [u8; 32], 
     forget_canary(3);
 }
 
-/// Castellan's shape: an authoritative record store with its own
-/// freshness key (ruling 1). After a lock, neither key may stay live.
 fn authoritative_lock(report: &mut Report, root: &std::path::Path) {
     let record_key: [u8; 32] = canary_bytes(128);
     let freshness_key: [u8; 32] = canary_bytes(160);
@@ -324,11 +278,8 @@ fn authoritative_lock(report: &mut Report, root: &std::path::Path) {
     forget_canary(3);
 }
 
-/// Minting a user certificate derives the CA from the master inside one
-/// call; neither the master nor the CA seed may stay live afterwards.
 #[cfg(feature = "ssh-ca")]
 fn certificate_minting(report: &mut Report, seed: &[u8; 32], payload: &[u8]) {
-    // Built unarmed, so the scan measures the mint and not the fixture.
     let profile = canary_profile(*seed, payload);
     let subject = ssh_key::PrivateKey::from(ssh_key::private::Ed25519Keypair::from_seed(&[0x33; 32]))
         .public_key()

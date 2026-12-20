@@ -1,7 +1,3 @@
-// SPDX-License-Identifier: MPL-2.0
-//! One same-directory replacement for encrypted authentication files.
-//! Syncs the complete file before rename. Cold-reopen safety is qualified;
-//! this does not promise survival of directory-metadata loss after power failure.
 use personae::IdentityError;
 use std::{io::Write, path::Path};
 

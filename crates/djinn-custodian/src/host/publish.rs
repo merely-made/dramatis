@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The open persona's documents in custody (persona document plan, phase
-//! Pub): the host lends its master to `wallet::publish` and never returns
-//! it. Unlock brings both documents up to date unprompted (D37).
-
 use custody_wire::contract::DeviceEntry;
 use personae::{IdentityProvider as _, PersonaId};
 
@@ -16,8 +6,6 @@ use crate::wallet::documents::{self, Published, system_clock};
 use crate::wallet::publish::{self, Documents, Master, Signer};
 
 impl HostCustody {
-    /// Run `with` over whoever stands behind the open persona here: its
-    /// master, lent for the call, or the master's public key alone (D41).
     pub(super) fn with_signer<T>(&self, with: impl FnOnce(&Signer<'_>) -> T) -> Result<T, Refusal> {
         let host = self.unlocked()?;
         let public_key = host.master_public_key().to_bytes();
@@ -34,8 +22,6 @@ impl HostCustody {
         })))
     }
 
-    /// At unlock (D37). Unlock never waits on this; what was signed or
-    /// refused is one line on stderr.
     pub(super) fn publish_at_unlock(&self) {
         let outcome = self
             .with_signer(|signer| publish::at_unlock(&self.wallet, signer, &system_clock))
@@ -56,9 +42,6 @@ impl HostCustody {
         }
     }
 
-    /// After a revocation (D50): sign the open persona's document without
-    /// the revoked device, now. What that did, by name; a revocation never
-    /// fails on it, and another persona's document follows at its unlock.
     pub(super) fn publish_after_revoke(&self) -> &'static str {
         let outcome = self
             .with_signer(|signer| publish::at_unlock(&self.wallet, signer, &system_clock))
@@ -71,13 +54,6 @@ impl HostCustody {
         }
     }
 
-    /// The stored documents of wallet `persona`; absent, the open persona,
-    /// or the wallet's only one before the first unlock. Answerable locked.
-    ///
-    /// # Errors
-    ///
-    /// `operation-or-scope` for a malformed persona, `persona-unresolved`
-    /// when none is named and none is implied, or a storage refusal.
     pub fn documents(&self, persona: Option<&str>) -> Result<Documents, Refusal> {
         let root = self.wallet()?;
         let persona = match (persona, self.known_master) {
@@ -94,13 +70,6 @@ impl HostCustody {
         publish::read(root, persona, !self.is_locked())
     }
 
-    /// Take a persona document an app carried (P3c): whether it replaced
-    /// the one held, and whether the one that stands lists this machine
-    /// (unknown while locked). Answerable locked.
-    ///
-    /// # Errors
-    ///
-    /// As [`documents::take_persona`].
     pub fn take_persona_document(&self, text: &str) -> Result<(bool, Option<bool>), Refusal> {
         let root = self.wallet()?;
         let (master, stored) = documents::take_persona(root, text)?;
@@ -111,12 +80,6 @@ impl HostCustody {
         Ok((stored, listed))
     }
 
-    /// Set this machine's entries in its device document for the open
-    /// persona (D34) and answer the documents as they then stand.
-    ///
-    /// # Errors
-    ///
-    /// `locked`, then as [`publish::entries`].
     pub fn publish_device_entries(
         &self,
         persona: &str,

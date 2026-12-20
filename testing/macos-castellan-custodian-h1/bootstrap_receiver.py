@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-"""Unprivileged bootstrap/export for the dedicated synthetic receiving account."""
 import argparse
 import hashlib
 import json
@@ -15,6 +9,8 @@ import shutil
 import stat
 import subprocess
 import sys
+
+CLI_DESCRIPTION = """Unprivileged bootstrap/export for the dedicated synthetic receiving account."""
 
 
 def sha(data):return hashlib.sha256(data).hexdigest()
@@ -28,7 +24,6 @@ def artifact_parts(relative):
 
 
 def protected_path(path, *, directory=False):
-    """Check each real root-owned component, including the leaf."""
     if not path.is_absolute() or '..' in path.parts:raise RuntimeError('Noncanonical protected path')
     current=Path('/')
     for part in path.parts[1:]:
@@ -77,8 +72,6 @@ def bootstrap(package,m):
     receiver=m['receiver'];destination=Path(receiver['fixture'])
     expected=Path(receiver['home'])/'Library/Application Support/Djinn H1 Fixtures'/m['runID']
     if destination!=expected:raise RuntimeError('Receiving destination mismatch')
-    # This program always runs as the standard receiver, never with root rights.
-    # Refuse redirection through a preexisting symlink or an existing run folder.
     current=Path(receiver['home'])
     for part in ['Library','Application Support','Djinn H1 Fixtures']:
         current=current/part
@@ -108,7 +101,6 @@ def export_result(m):
     result=json.loads(source.read_text())
     if not result.get('syntheticOnly') or result.get('uid')!=os.getuid():raise RuntimeError('Not this receiver synthetic result')
     target=Path('/Users/Shared')/('djinn-h1-'+m['runID']+'-results.json')
-    # Exact public result only; never copy state, a Keychain, or a private seed.
     fd=os.open(target,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o644)
     with os.fdopen(fd,'w') as f:json.dump(result,f,indent=2);f.write('\n')
     target.chmod(0o644)
@@ -116,7 +108,7 @@ def export_result(m):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__)
+    p=argparse.ArgumentParser(description=CLI_DESCRIPTION)
     p.add_argument('--package',type=Path,required=True);p.add_argument('--manifest-sha256',required=True)
     p.add_argument('--export-result',action='store_true');args=p.parse_args()
     if os.geteuid()==0:raise RuntimeError('Receiving tools must never run as root')

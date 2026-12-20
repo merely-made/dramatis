@@ -1,22 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The wallet's local root under the padlock (custody D8, D9 step one).
-//!
-//! The 32-byte root that keys the wallet's local sealed store is the
-//! padlock's root, at `<data_root>/identity/wallet-root.padlock`. `AutoOs`
-//! tries the padlock's OS slot at start; `Prompt` and `Locked` open nothing
-//! until the user unlocks, and then the root is held for the session. A
-//! candidate root is accepted only if it opens the wallet's existing sealed
-//! records ("Existing sealed records must open"). A wallet with a legacy
-//! auto-unlock root and no padlock keeps using it until the explicit
-//! [`migrate_wallet_root_to_padlock`].
-//!
-//! The padlock's passphrase is its own: until step two it is not the vault's.
-
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -36,12 +17,10 @@ use crate::custody::padlock::{Argon2Params, NewSlot, Padlock, SlotInfo, SlotInpu
 use crate::custody::startup_unlock::refuse_if_persisted;
 use crate::custody::{auto_unlock_provider, load_existing_auto_unlock_root};
 
-/// The padlock file's name in the wallet's identity directory (OP 15).
 pub const WALLET_PADLOCK_FILENAME: &str = "wallet-root.padlock";
 
 pub(super) type Root = Zeroizing<[u8; 32]>;
 
-/// `<data_root>/identity/wallet-root.padlock`.
 #[must_use]
 pub fn wallet_padlock_path(data_root: &Path) -> PathBuf {
     identity_dir(data_root).join(WALLET_PADLOCK_FILENAME)
@@ -71,17 +50,11 @@ pub(super) fn clear_session(data_root: &Path) {
     }
 }
 
-/// How the owner opens the padlock for an operation.
 pub enum WalletUnlock<'a> {
-    /// The padlock's OS slot for this platform's store.
     Os,
-    /// One of its passphrase slots (normalised to NFC). Not the vault's
-    /// passphrase: step two of custody D9 unifies them.
     Passphrase(&'a str),
 }
 
-/// The binding check: `root` opens the wallet's existing sealed records. A
-/// wallet with none yet has nothing to check.
 pub(super) fn records_open(data_root: &Path, root: &[u8; 32]) -> bool {
     let store = SealedRecordStorage::open_with_key(data_root, *root);
     for path in [
@@ -112,7 +85,6 @@ pub(super) fn os_slots<'a>(
         .filter(move |s| s.kind == SlotKind::Kek && split_kid(&s.kid).0 == store.method())
 }
 
-/// Return the root and the OS slot that actually opened and verified it.
 pub(super) fn open_os_slot(
     data_root: &Path,
     padlock: &Padlock,
@@ -141,7 +113,6 @@ pub(super) fn open_os_slot(
     last.map_or(Ok(None), Err)
 }
 
-/// Open `padlock` with `how`; `None` when it has no slot of that kind.
 pub(super) fn open(
     data_root: &Path,
     padlock: &Padlock,
@@ -160,14 +131,12 @@ pub(super) fn open(
     }
 }
 
-/// Whether a wallet root may be created when none exists.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Access {
     Create,
     Existing,
 }
 
-/// The root that keys the wallet's local sealed store this launch, if any.
 pub(super) fn local_root(data_root: &Path, access: Access) -> io::Result<Option<Root>> {
     if let Some(root) = sessions()
         .lock()
@@ -182,8 +151,6 @@ pub(super) fn local_root(data_root: &Path, access: Access) -> io::Result<Option<
     }
 }
 
-/// The unattended root: the padlock's OS slot, else a legacy auto-unlock
-/// root as before, else (when allowed) a new padlock with one OS slot.
 pub(super) fn auto_root(data_root: &Path, access: Access) -> io::Result<Option<Root>> {
     let path = wallet_padlock_path(data_root);
     refuse_if_persisted(&path).map_err(io_backend_error)?;
@@ -223,8 +190,6 @@ pub(super) fn next_pass_kid(padlock: Option<&Padlock>) -> String {
         .unwrap_or_default()
 }
 
-/// A new padlock around `root` with an OS slot, a passphrase slot or both,
-/// written and verified; a minted OS item is discarded if the write fails.
 fn create_padlock(
     data_root: &Path,
     root: &[u8; 32],
@@ -293,12 +258,6 @@ fn create_padlock(
     result
 }
 
-/// First run in `Prompt` or `Locked`: a new padlock whose one slot is
-/// `passphrase`, held open for this session. Refused if the wallet already
-/// has a root. The passphrase is the padlock's, not the vault's.
-///
-/// # Errors
-/// A root exists already, or the padlock could not be written.
 pub fn create_wallet_padlock_with_passphrase(data_root: &Path, passphrase: &str) -> io::Result<()> {
     let path = wallet_padlock_path(data_root);
     if path.try_exists()?
@@ -322,12 +281,6 @@ pub fn create_wallet_padlock_with_passphrase(data_root: &Path, passphrase: &str)
     Ok(())
 }
 
-/// Unlock the wallet for this session with one of the padlock's passphrase
-/// slots. `Ok(false)` when there is no padlock or no passphrase slot.
-///
-/// # Errors
-/// A wrong passphrase (`PermissionDenied`), a damaged padlock, or a root that
-/// does not open the wallet's records.
 pub fn unlock_wallet_with_passphrase(data_root: &Path, passphrase: &str) -> io::Result<bool> {
     let Some(padlock) = read_padlock(&wallet_padlock_path(data_root))? else {
         return Ok(false);
@@ -344,12 +297,6 @@ pub(super) fn existing_padlock(data_root: &Path) -> io::Result<Padlock> {
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "the wallet has no padlock"))
 }
 
-/// Run `f` with the wallet under `data_root` unlocked through `with` for this
-/// process, then put the session back as it was. `WalletUnlock::Os` may make
-/// a padlock with an OS slot where none exists, as the first AutoOs use does.
-///
-/// # Errors
-/// The padlock does not open that way, or `f` fails.
 pub fn with_wallet_unlocked<T>(
     data_root: &Path,
     with: &WalletUnlock<'_>,
@@ -372,26 +319,10 @@ pub fn with_wallet_unlocked<T>(
     outcome
 }
 
-/// The explicit migration of raw legacy wallet secrets (custody D5) under
-/// the padlock opened with `with`: the command route out for a wallet that
-/// holds raw secrets and has a padlock (or an OS store) now. Returns the
-/// files sealed.
-///
-/// # Errors
-/// As [`with_wallet_unlocked`] and `migrate_legacy_wallet_secrets`.
 pub fn seal_legacy_wallet_secrets(data_root: &Path, with: &WalletUnlock<'_>) -> io::Result<Vec<PathBuf>> {
     with_wallet_unlocked(data_root, with, || super::at_rest::migrate_legacy_wallet_secrets(data_root))
 }
 
-/// The explicit migration (OP 15): the legacy auto-unlock root goes under a
-/// new padlock with this platform's OS slot (and `passphrase`'s slot, if
-/// given); the padlock is verified to open and the wallet's records to open
-/// under it; only then is the legacy root retired. Any failure leaves the
-/// legacy root as it was and no padlock.
-///
-/// # Errors
-/// A padlock exists already, there is no legacy root or no OS store, the root
-/// does not open the records, or a write fails.
 pub fn migrate_wallet_root_to_padlock(
     data_root: &Path,
     passphrase: Option<&str>,
@@ -428,7 +359,6 @@ pub fn migrate_wallet_root_to_padlock(
         ));
     }
     create_padlock(data_root, &root, Some(&*store), passphrase)?;
-    // Through the new padlock, as a reader will open it.
     let check = auto_reopen(data_root, &root);
     let retired = check.and_then(|()| retire_legacy_root(&legacy));
     if let Err(error) = retired {
@@ -453,7 +383,6 @@ fn auto_reopen(data_root: &Path, root: &[u8; 32]) -> io::Result<()> {
     }
 }
 
-/// Remove the legacy root file, and the provider item its marker names.
 fn retire_legacy_root(legacy: &Path) -> io::Result<()> {
     #[derive(serde::Deserialize)]
     struct Marker {

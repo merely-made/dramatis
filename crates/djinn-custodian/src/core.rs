@@ -1,22 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The custodian's state machine, without I/O. Every transport and launcher
-//! drives this one implementation of §5.3 to §5.6: the socket service on
-//! Linux, macOS and Windows, and the signed macOS host through its C ABI.
-//!
-//! A session is opened for an OS peer the transport established; the
-//! policy, not the hello, selects its principal. Each request is checked
-//! for instance, generation, grant, profile, namespace and lock before it
-//! runs or becomes a consent petition. A petition carries a digest the
-//! custodian derived and is decided only by the custodian's own prompt for
-//! that digest, request and generation; the operation is rechecked when the
-//! decision arrives. Lock, unlock and revocation advance one monotonic
-//! generation, cancel every pending petition and broadcast a fact.
-
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -34,37 +15,25 @@ use crate::Refusal;
 use crate::host::{CommandOutput, HostCustody};
 use crate::policy::{Config, Consent, ConsentMode, Grant, Principal, PurposeRule};
 
-/// A session handle, unique per custodian start.
 pub type SessionId = u64;
 
-/// What the driver must do after a call.
 #[derive(Default)]
 pub struct Effects {
-    /// Messages to deliver, in order.
     pub messages: Vec<(SessionId, ServerMessage)>,
-    /// Petitions for a custodian-run consent mechanism (polkit, Windows
-    /// Hello, or macOS LocalAuthentication, or the macOS host's own dialog). Decide them with [`Decider::Mechanism`].
     pub prompts: Vec<Prompt>,
-    /// Sessions to close after delivery.
     pub close: Vec<SessionId>,
 }
 
-/// A petition for a custodian-run consent mechanism.
 #[derive(Clone, Debug)]
 pub struct Prompt {
     pub petition: Petition,
-    /// The OS peer that asked, for the mechanism's own subject.
     pub requester: Peer,
-    /// The session that asked; the driver fills `process` from it.
     pub session: SessionId,
-    /// The requester's process handle, when its connection had one.
     pub process: custody_wire::transport::PeerProcess,
 }
 
-/// Who is deciding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Decider {
-    /// The mechanism the custodian itself ran for a [`Prompt`].
     Mechanism,
 }
 
@@ -80,8 +49,6 @@ enum Deferred {
     },
 }
 
-/// What a consent petition shows: operation, profile, namespace and the
-/// digest of the bytes or salts involved.
 type Summary = (&'static str, String, String, String);
 
 struct Pending {
@@ -98,7 +65,6 @@ struct Pending {
     deferred: Deferred,
 }
 
-/// The custodian.
 pub struct Core {
     config: Config,
     vault: HostCustody,
@@ -119,7 +85,6 @@ pub(crate) const MAX_SIGNED_BYTES: usize = 64 * 1024;
 const MAX_PETITIONS_PER_SESSION: usize = 4;
 
 impl Core {
-    /// Start locked, with a fresh instance id.
     pub fn start(config: Config) -> Result<Self, Refusal> {
         let instance = crate::nonce()?;
         let vault = HostCustody::locked(
@@ -155,7 +120,6 @@ impl Core {
         self.config.consent
     }
 
-    /// Public status.
     pub fn status(&self) -> Status {
         let mut protection = self.vault.protection();
         if self.config.development {
@@ -174,12 +138,10 @@ impl Core {
         }
     }
 
-    /// The vault.
     pub fn custody(&self) -> &HostCustody {
         &self.vault
     }
 
-    /// Admit a session for `peer`. The first message must be a hello.
     pub fn open(
         &mut self,
         peer: Peer,
@@ -205,8 +167,6 @@ impl Core {
         if self.sessions.len() >= limits::MAX_CONNECTIONS {
             return Err(refuse("connection-capacity"));
         }
-        // By principal, not by OS account: on Windows the consent helper and
-        // Djinn are one SID and must not share a budget.
         if self
             .sessions
             .values()
@@ -238,7 +198,6 @@ impl Core {
         Ok((id, ServerMessage::Opened(session)))
     }
 
-    /// A session ended. Its pending petitions are withdrawn.
     pub fn close(&mut self, session: SessionId) -> Effects {
         self.sessions.remove(&session);
         let mut effects = Effects::default();
@@ -257,7 +216,6 @@ impl Core {
         effects
     }
 
-    /// Handle one message from an open session.
     pub fn handle(&mut self, session: SessionId, message: ClientMessage, now: Instant) -> Effects {
         let mut effects = self.expire(now);
         match message {
@@ -294,7 +252,6 @@ impl Core {
         effects
     }
 
-    /// A decision from the custodian's own consent mechanism.
     pub fn decide(
         &mut self,
         decider: Decider,
@@ -317,19 +274,16 @@ impl Core {
         (recorded, effects)
     }
 
-    /// Expire petitions past their deadline.
     pub fn tick(&mut self, now: Instant) -> Effects {
         self.expire(now)
     }
 
-    /// Lock from inside the custodian (a service stop or a platform event).
     pub fn lock_now(&mut self) -> (LockReport, Effects) {
         let mut effects = Effects::default();
         let report = self.lock(&mut effects);
         (report, effects)
     }
 
-    /// Show the head of the queue if nothing is active.
     fn promote(&mut self, effects: &mut Effects) {
         if self.active.is_some() {
             return;
@@ -349,7 +303,6 @@ impl Core {
         }
     }
 
-    /// Answer the session that asked.
     fn settle(&self, session: SessionId, request: u64, outcome: Outcome, effects: &mut Effects) {
         effects.messages.push((
             session,
@@ -413,7 +366,6 @@ impl Core {
         effects
     }
 
-    /// The next petition or absolute unlock deadline, for a driver's timer.
     pub fn next_deadline(&self) -> Option<Instant> {
         self.queue.iter().map(|p| p.deadline).chain(self.unlock_deadline.map(|deadline| deadline.instant)).min()
     }
@@ -432,7 +384,6 @@ fn lock_outcome(report: LockReport) -> Outcome {
     }
 }
 
-/// How long a driver may sleep before the next expiry check.
 pub fn tick_interval(core: &Core, now: Instant) -> Duration {
     core.next_deadline()
         .map(|d| d.saturating_duration_since(now))

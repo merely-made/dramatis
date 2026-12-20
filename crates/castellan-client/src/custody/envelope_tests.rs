@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-// Moved from the door envelope's tests (djinn-slimming S2): custody
-// answers inside `ostiary::wire`'s envelope keep their wire shape.
 use ostiary::wire::AppHostMessage;
 
 #[test]

@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# castellan-client's two tiers: the types alone, and the clients
-# (djinn-slimming S3). Neither may reach Djinn, Armillary's serving crates,
-# castellan or a product crate.
 cd "$(dirname "$0")"
 metadata_dir="${CASTELLAN_CLIENT_METADATA_DIR:-${TMPDIR:-/tmp}/castellan-client-fixture-metadata}"
 mkdir -p "$metadata_dir"

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! The custodian mints SSH user certificates with the persona's authority
-//! key, inside custody (custody D20): limits, the face's principals, grants.
-
 use ssh_key::certificate::Certificate;
 use ssh_key::private::{Ed25519Keypair, PrivateKey};
 use ssh_key::public::PublicKey;
@@ -98,7 +92,6 @@ fn a_principal_without_the_grant_is_refused() {
     assert_eq!(code(&h.outcome(other, mint(&["work"], 60))), "operation-or-scope");
 }
 
-/// A vault with `work` (opened) and `home`.
 fn two_profiles() -> tempfile::TempDir {
     let dir = protected_directory();
     let opened = bootstrap::open_storage(dir.path(), Unlock::passphrase(PASSPHRASE)).unwrap();

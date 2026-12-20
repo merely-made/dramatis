@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Supplied WebFinger results become unverified Gaz address claims.
-//!
-//! The queried account selects the contact. Returned aliases never select or
-//! refile a contact, and DID strings remain names rather than key assertions.
-//! This bounded adapter refuses account migration expressed only by a changed
-//! JRD subject. RFC 7033 permits such subjects; admitting a migration needs a
-//! separate checked identity path.
-
 use std::fmt;
 
 use gaz::intake::{AddressIntake, EndpointClaim, HandleClaim, IntakeError, normalize_acct_handle};
@@ -20,12 +6,6 @@ use iri_string::types::UriStr;
 
 use crate::WebFingerImport;
 
-/// An account-bound projection together with the resolver result it came from.
-///
-/// Gaz stores address claims, not resolver provenance. A host that retains the
-/// resolution must keep this source alongside its own intake receipt. The
-/// existing resolver's classified representation is preserved unchanged;
-/// this is not a lossless archive of the original JRD response.
 #[derive(Clone, Debug)]
 pub struct WebFingerIntake {
     resource: String,
@@ -33,18 +13,12 @@ pub struct WebFingerIntake {
     addresses: AddressIntake,
 }
 
-/// Why a supplied resolution cannot be attached to the queried account.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WebFingerIntakeError {
-    /// The query or returned subject is not a valid account handle.
     InvalidAccount(IntakeError),
-    /// The returned JRD subject is not an explicit `acct:` URI.
     SubjectNotAccount,
-    /// The returned subject identifies a different account.
     SubjectMismatch {
-        /// The normalized account requested by the host.
         requested: String,
-        /// The normalized account named by the resolver.
         returned: String,
     },
 }
@@ -68,11 +42,6 @@ impl fmt::Display for WebFingerIntakeError {
 impl std::error::Error for WebFingerIntakeError {}
 
 impl WebFingerIntake {
-    /// Project an already-resolved account without fetching or mutating a book.
-    ///
-    /// Only valid account/DID aliases and URI endpoint targets are projected.
-    /// Unmapped or malformed targets remain in [`Self::source`]. All projected
-    /// fields are claims: this adapter supplies neither keys nor trust state.
     pub fn from_import(
         resource: &str,
         source: WebFingerImport,
@@ -147,17 +116,14 @@ impl WebFingerIntake {
         })
     }
 
-    /// The normalized account query that selected these claims.
     pub fn resource(&self) -> &str {
         &self.resource
     }
 
-    /// The resolver result, including aliases and catch-all link metadata.
     pub fn source(&self) -> &WebFingerImport {
         &self.source
     }
 
-    /// Unverified claims for [`gaz::ContactBook::intake_addresses`].
     pub fn addresses(&self) -> &AddressIntake {
         &self.addresses
     }

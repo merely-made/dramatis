@@ -1,14 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// Borrowed storage delegates, so a vault can be opened over a backend
-/// the caller keeps (`IdentityVault<&dyn IdentityStorage>`) without
-/// giving up ownership.
 impl<T: IdentityStorage + ?Sized> IdentityStorage for &T {
     fn load_profile(&self, id: &ProfileId) -> Result<Profile, IdentityError> {
         (**self).load_profile(id)
@@ -55,8 +46,6 @@ impl<T: IdentityStorage + ?Sized> IdentityStorage for &T {
     }
 }
 
-/// Boxed storage delegates, so callers can pick a backend at runtime
-/// (`IdentityVault<Box<dyn IdentityStorage>>`).
 impl<T: IdentityStorage + ?Sized> IdentityStorage for Box<T> {
     fn load_profile(&self, id: &ProfileId) -> Result<Profile, IdentityError> {
         (**self).load_profile(id)

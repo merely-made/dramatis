@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The V5 policy matrix: deterministic admission decisions over real
-//! personae delegation statements, exercising the crate's public surface.
-
 use personae::delegation::Issue;
 use std::collections::BTreeMap;
 
@@ -73,7 +64,6 @@ fn grant(
     .expect("issue certificate")
 }
 
-/// One certificate straight from the root authority to the member.
 fn member_grant() -> SignedDelegationCertificate {
     grant(
         &root(),
@@ -86,7 +76,6 @@ fn member_grant() -> SignedDelegationCertificate {
     )
 }
 
-/// Root grants `/services` to the intermediate, which narrows to the member.
 fn two_step_chain() -> Vec<SignedDelegationCertificate> {
     let mid = intermediate();
     let parent = grant(
@@ -134,7 +123,6 @@ fn member_only_rule() -> ServiceRule {
     )
 }
 
-/// Carrier facts for an authenticating carrier that proved the member.
 fn facts() -> SessionFacts {
     SessionFacts::authenticated(
         b"mere/murm/v1".to_vec(),
@@ -292,7 +280,6 @@ fn revoking_a_parent_cascades_to_its_child() {
     let chain = two_step_chain();
     let mut ledger = RevocationLedger::new();
 
-    // The chain is good until the root withdraws the intermediate's grant.
     assert!(
         policy
             .evaluate(&facts(), &request(chain.clone()), &ledger, NOW_MS, 0)
@@ -402,11 +389,8 @@ fn capacity_refuses_after_otherwise_valid_authority() {
 
 #[test]
 fn a_subject_that_is_not_the_authenticated_peer_is_refused() {
-    // D6, at the policy layer: holding valid authority does not let you use it
-    // over a connection the transport proved belongs to someone else.
     let policy = policy_with(member_only_rule());
     let ledger = RevocationLedger::new();
-    // The carrier proved somebody else; the claim cannot talk its way past it.
     let stranger_carrier =
         SessionFacts::authenticated(b"mere/murm/v1".to_vec(), CarrierKind::Memory, [0xcd; 32]);
     assert_eq!(

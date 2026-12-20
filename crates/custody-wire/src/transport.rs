@@ -1,31 +1,12 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The transport trait the contract runs over, and its two OS transports:
-//! a Unix-domain socket (0600, owned by the vault owner) and a Windows named pipe whose DACL admits only
-//! the vault owner and whose peers are checked by token SID. Each accepted
-//! or connected stream carries its OS-established [`Peer`]. Blocking I/O
-//! with a watchdog that shuts the stream down replaces read timeouts, so
-//! one deadline mechanism serves both platforms.
-
 use std::io::{Read, Write};
 
 use crate::peer::Peer;
 
-/// One full-duplex local stream.
 pub trait Duplex: Read + Write + Send + Sync {
-    /// A second handle on the same stream, for a reader thread.
     fn try_clone_duplex(&self) -> std::io::Result<Box<dyn Duplex>>;
-    /// End both directions now; a blocked read on any handle returns.
     fn shutdown_both(&self);
 }
 
-/// The process behind an accepted socket, as a handle the kernel made at
-/// connect time (Linux `SO_PEERPIDFD`). Unlike a pid it cannot be reused by
-/// another process. Empty where the OS gives none.
 #[derive(Clone, Debug, Default)]
 pub struct PeerProcess {
     #[cfg(unix)]
@@ -34,24 +15,20 @@ pub struct PeerProcess {
 
 #[cfg(unix)]
 impl PeerProcess {
-    /// The handle, if the socket's peer had one.
     #[must_use]
     pub fn fd(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
         use std::os::fd::AsFd;
         self.fd.as_ref().map(|fd| fd.as_fd())
     }
 
-    /// Ask the kernel for the peer's process handle (Linux 6.5 and later).
     #[cfg(target_os = "linux")]
     fn of(stream: &std::os::unix::net::UnixStream) -> Self {
         use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
         let mut fd: libc::c_int = -1;
         let mut len = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
-        // SAFETY: an int-sized out parameter for SO_PEERPIDFD on a live socket.
         let rc = unsafe {
             libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERPIDFD, (&raw mut fd).cast(), &raw mut len)
         };
-        // SAFETY: on success the kernel returned a new descriptor we now own.
         let fd = (rc == 0 && fd >= 0).then(|| std::sync::Arc::new(unsafe { OwnedFd::from_raw_fd(fd) }));
         Self { fd }
     }
@@ -62,20 +39,16 @@ impl PeerProcess {
     }
 }
 
-/// An accepted or connected stream and who is on the other end.
 pub struct Connection {
     pub stream: Box<dyn Duplex>,
     pub peer: Peer,
-    /// The peer's process handle, taken at accept (server side only).
     pub process: PeerProcess,
 }
 
-/// The server side: accept one connection at a time.
 pub trait Listener: Send {
     fn accept(&self) -> std::io::Result<Connection>;
 }
 
-/// The client side: connect, reporting the server's OS identity.
 pub trait Connector: Send + Sync {
     fn connect(&self) -> std::io::Result<Connection>;
 }
@@ -103,7 +76,6 @@ mod unix {
         }
     }
 
-    /// A Unix-domain listener at an owner-only path.
     pub struct UnixSocketListener {
         listener: UnixListener,
         path: Option<PathBuf>,
@@ -111,9 +83,6 @@ mod unix {
     }
 
     impl UnixSocketListener {
-        /// Bind `path` at 0600. A stale socket owned by this user with no
-        /// listener is replaced; anything else at the path is refused, so a
-        /// second custodian fails loudly instead of orphaning the first.
         pub fn bind(path: &Path) -> std::io::Result<Self> {
             if let Some(parent) = path.parent() {
                 let meta = std::fs::metadata(parent)?;
@@ -148,8 +117,6 @@ mod unix {
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
                 Err(error) => return Err(error),
             }
-            // Bind under a 0177 umask so the socket is never visible at a looser mode.
-            // SAFETY: umask only swaps the process mask; the previous one is restored.
             let before = unsafe { libc::umask(0o177) };
             let bound = UnixListener::bind(path);
             unsafe { libc::umask(before) };
@@ -162,14 +129,11 @@ mod unix {
             })
         }
 
-        /// On macOS, report a peer satisfying one of these signing
-        /// requirements as that signed identity rather than its uid.
         pub fn with_signed(mut self, signed: Vec<crate::peer::SignedIdentity>) -> Self {
             self.signed = signed;
             self
         }
 
-        /// Wrap an already-bound listener (tests).
         pub fn from_listener(listener: UnixListener) -> Self {
             Self {
                 listener,
@@ -191,7 +155,6 @@ mod unix {
         fn accept(&self) -> std::io::Result<Connection> {
             loop {
                 let (stream, _) = self.listener.accept()?;
-                // A client that cannot be identified is dropped, not the listener.
                 match identify(stream.as_raw_fd(), &self.signed) {
                     Ok(peer) => {
                         let process = super::PeerProcess::of(&stream);
@@ -216,7 +179,6 @@ mod unix {
         unix_peer(fd)
     }
 
-    /// Connect to a custodian's Unix-domain socket.
     pub struct UnixSocketConnector {
         path: PathBuf,
         signed: Vec<crate::peer::SignedIdentity>,
@@ -230,8 +192,6 @@ mod unix {
             }
         }
 
-        /// On macOS, identify a server satisfying one of these signing
-        /// requirements by that identity.
         pub fn with_signed(mut self, signed: Vec<crate::peer::SignedIdentity>) -> Self {
             self.signed = signed;
             self

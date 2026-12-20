@@ -1,17 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-// Moved from the door client's tests (djinn-slimming S2): a custody
-// release in an unexpected or mismatched answer leaks nothing.
 use ostiary::app_admission::{AppHello, AppId};
 use ostiary::app_client::{AppClientError, AppConnection};
 use ostiary::frame::{read_cbor_message_async, write_cbor_message_async};
 use ostiary::wire::{AppHostMessage, AppMessage, BrowserChallenge};
 
-/// The host's side of the handshake, run before a test host's exchange.
 async fn admit(server: &mut tokio::io::DuplexStream) {
     let hello: AppHello = read_cbor_message_async(server).await.unwrap().unwrap();
     let challenge = AppHostMessage::<(), (), ()>::Challenge {

@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Taking a newer persona document on an enrolled machine (persona document
-//! plan, P3c): the later one stands, a refused one writes nothing, and a
-//! machine the newer one drops is told so.
-
 use std::convert::Infallible;
 
 use custody_wire::Operation;
@@ -36,7 +26,6 @@ fn take(h: &mut Harness, session: SessionId, text: &str) -> Outcome {
     h.outcome(session, Operation::TakePersonaDocument { document })
 }
 
-/// Whether a taken document was stored, and whether this machine is listed.
 fn taken(outcome: Outcome) -> (bool, Option<bool>) {
     match answer(outcome) {
         Answer::DocumentTaken { stored, listed } => (stored, listed),
@@ -44,14 +33,12 @@ fn taken(outcome: Outcome) -> (bool, Option<bool>) {
     }
 }
 
-/// `listing`, signed by `master` at `created`.
 fn signed(listing: &PersonaDocument, master: [u8; 32], created: &str) -> String {
     let master = Ed25519Keypair::from_seed(master);
     let sign = |hash: &[u8; 64]| Ok::<_, Infallible>(master.sign(hash).to_bytes());
     serde_json::Value::Object(listing.sign(created, sign).unwrap()).to_string()
 }
 
-/// The listing of `text` with `change` applied to its devices.
 fn relisted(
     text: &str,
     keep: impl Fn(&str) -> bool,
@@ -89,8 +76,6 @@ fn an_enrolled_machine_takes_a_newer_persona_document_and_is_told_when_dropped()
     let (paired, devices, tag) = held(&mut second, b, &persona);
     let root = wallet(&second_dir);
 
-    // Refused, each with nothing written: a changed document and one for
-    // a persona whose document is not held.
     let before = files(&root);
     let with_third = relisted(&paired, |_| true, Some((THIRD, [7; 32])));
     let newer = signed(&with_third, WORK, LATER);
@@ -103,13 +88,10 @@ fn an_enrolled_machine_takes_a_newer_persona_document_and_is_told_when_dropped()
     );
     let unknown = signed(&stranger, [0x56; 32], LATER);
     assert_eq!(code(&take(&mut second, b, &unknown)), "persona-not-held");
-    // An earlier one is left out.
     let earlier = signed(&with_third, WORK, EARLIER);
     assert_eq!(taken(take(&mut second, b, &earlier)), (false, Some(true)));
     assert_eq!(changed(&root, &before), Vec::<std::path::PathBuf>::new());
 
-    // The newer one stands (the control: it writes), and this machine's
-    // device document still verifies under it.
     assert_eq!(taken(take(&mut second, b, &newer)), (true, Some(true)));
     assert_eq!(changed(&root, &before).len(), 1);
     let (standing, _, _) = held(&mut second, b, &persona);
@@ -122,12 +104,9 @@ fn an_enrolled_machine_takes_a_newer_persona_document_and_is_told_when_dropped()
         .iter()
         .find_map(|text| DeviceDocument::parse_signed(&listed, text).ok());
     assert_eq!(own.expect("its device document").document().tag(), tag);
-    // Taken again, it is the one held.
     assert_eq!(taken(take(&mut second, b, &newer)), (false, Some(true)));
     assert_eq!(taken(take(&mut second, b, &paired)), (false, Some(true)));
 
-    // A later one without this machine stands too, and says so; this
-    // machine then signs no device document under it.
     let without = relisted(&newer, |listed| listed != tag, None);
     let dropped = signed(&without, WORK, LATER_STILL);
     assert_eq!(taken(take(&mut second, b, &dropped)), (true, Some(false)));
@@ -144,14 +123,11 @@ fn an_enrolled_machine_takes_a_newer_persona_document_and_is_told_when_dropped()
     };
     assert_eq!(code(&second.outcome(b, entries)), "device-not-listed");
 
-    // Locked, a later one is still taken; whether it lists this machine is
-    // not known until unlock.
     answer(second.outcome(b, Operation::Lock {}));
     let relisting = signed(&relisted(&newer, |_| true, None), WORK, LAST);
     assert_eq!(taken(take(&mut second, b, &relisting)), (true, None));
     assert_eq!(taken(take(&mut second, b, &dropped)), (false, None));
 
-    // The machine that holds the master takes it as any other does.
     assert_eq!(taken(take(&mut first, a, &relisting)), (true, Some(true)));
 }
 

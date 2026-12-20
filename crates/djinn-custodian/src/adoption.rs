@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Adopting Djinn's existing vault into the custodian's passphrase vault.
-//! A passphrase vault is one file and is copied as it is (the `adopt`
-//! command). Djinn's Windows vault is different: sealed records under a root
-//! key the OS holds for the owner's logon, which only the owner can open
-//! and which the custodian's virtual account never can. This module copies
-//! such a vault's profiles, in the owner's own process, into a new
-//! passphrase vault; the copy is portable and tested on every OS.
-
 use std::path::Path;
 
 use castellan::custody::bootstrap::PASSPHRASE_VAULT_FILE;
@@ -21,16 +7,12 @@ use castellan::custody::{
 };
 use personae::{IdentityError, ProfileId};
 
-/// What a source directory holds.
 #[derive(Debug, PartialEq, Eq)]
 pub enum VaultKind {
-    /// `vault.json`: copied as one file.
     Passphrase,
-    /// Sealed records under `auto-unlock-root.json`, no `vault.json`.
     OsRooted,
 }
 
-/// Which kind of vault `from` is.
 pub fn kind(from: &Path) -> Result<VaultKind, String> {
     if from.join(PASSPHRASE_VAULT_FILE).is_file() {
         Ok(VaultKind::Passphrase)
@@ -44,8 +26,6 @@ pub fn kind(from: &Path) -> Result<VaultKind, String> {
     }
 }
 
-/// Open the OS-rooted vault in `from` with the key the OS holds for this
-/// user. It fails for any other account and where the OS has no such root.
 pub fn open_os_rooted(from: &Path) -> Result<SealedProfileStorage, String> {
     match SealedProfileStorage::open_existing_auto_os(from) {
         Ok(Some(storage)) => Ok(storage),
@@ -55,7 +35,6 @@ pub fn open_os_rooted(from: &Path) -> Result<SealedProfileStorage, String> {
     }
 }
 
-/// Save every profile of `source` into `target`, whole, with its slots.
 pub fn copy_profiles(
     source: &dyn IdentityStorage,
     target: &dyn IdentityStorage,
@@ -79,10 +58,6 @@ pub fn copy_profiles(
     Ok(copied)
 }
 
-/// Create the passphrase vault `directory/vault.json` from `source`, and
-/// carry the roster's choice file from `from`. The file is staged beside its
-/// name and moved into place only when complete; a vault already there is
-/// never replaced.
 pub fn into_passphrase_vault(
     source: &dyn IdentityStorage,
     from: &Path,

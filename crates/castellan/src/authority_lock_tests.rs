@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Vault lock, L2: castellan obeys (rulings 1, 10, 11, 13, 14, 27, 31).
-//!
-//! Every host here sits over a lockable temp vault, a sealed storage with a
-//! passphrase enrolled, since `InMemoryStorage` cannot lock.
-
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -21,7 +10,6 @@ use super::*;
 
 const PASSPHRASE: &[u8] = b"castellan lock";
 const ROOT: [u8; 32] = [0x5d; 32];
-/// A holder of one vault-derived key, as any keeper of stored secrets is.
 struct Holder(Mutex<Option<[u8; 32]>>);
 
 impl Holder {
@@ -57,8 +45,6 @@ impl VaultLockHolder for Holder {
     }
 }
 
-/// A host over a lockable temp vault holding `research` (one Ed25519 key)
-/// and `personal`, plus a holder registered with it.
 struct Locked {
     host: PersonaeHost<SealedProfileStorage>,
     resident: Arc<Holder>,
@@ -95,8 +81,6 @@ fn unlock(host: &PersonaeHost<SealedProfileStorage>) {
         .unwrap();
 }
 
-// ─── Ruling 1: the holder hook drops castellan's keys ─────────────────────
-
 #[test]
 fn a_lock_drops_the_holders_keys_and_unlock_derives_them_again() {
     let dir = tempdir().unwrap();
@@ -115,7 +99,6 @@ fn a_lock_drops_the_holders_keys_and_unlock_derives_them_again() {
     assert_eq!(fixture.resident.key(), Some(key), "the same key comes back");
 }
 
-/// A holder that cannot re-derive leaves nothing half unlocked.
 #[test]
 fn a_holder_that_cannot_rederive_relocks_everything() {
     struct Refuses;
@@ -143,8 +126,6 @@ fn a_holder_that_cannot_rederive_relocks_everything() {
     assert_eq!(*fixture.host.lock_state().borrow(), VaultLockView::Locked);
 }
 
-// ─── Ruling 27: no lock nobody can undo ───────────────────────────────────
-
 #[test]
 fn a_refused_lock_leaves_the_holders_their_keys() {
     let _dir = tempdir().unwrap();
@@ -167,8 +148,6 @@ fn a_refused_lock_leaves_the_holders_their_keys() {
     assert!(!resident.is_locked());
     assert_eq!(*host.lock_state().borrow(), VaultLockView::Unlocked);
 }
-
-// ─── Ruling 31: the watch channel ─────────────────────────────────────────
 
 #[test]
 fn observers_see_every_change() {
@@ -231,7 +210,6 @@ fn failure_to_clear_the_restart_barrier_relocks_every_holder() {
     );
 }
 
-/// A holder registered while locked drops its keys at once.
 #[test]
 fn a_holder_joining_a_locked_vault_locks() {
     let dir = tempdir().unwrap();
@@ -241,8 +219,6 @@ fn a_holder_joining_a_locked_vault_locks() {
     fixture.host.register_lock_holder(late.clone());
     assert!(late.is_locked());
 }
-
-// ─── Rulings 10, 11, 14: the surfaces ─────────────────────────────────────
 
 #[test]
 fn the_snapshot_reports_locked_with_the_view_kept_at_lock_time() {
@@ -262,8 +238,6 @@ fn the_snapshot_reports_locked_with_the_view_kept_at_lock_time() {
 fn the_lock_intent_works_from_any_surface_and_unlock_is_native_only() {
     let dir = tempdir().unwrap();
     let fixture = lockable(dir.path());
-    // The payload is canonical CBOR only (Mere engine split D231): JSON and a
-    // non-canonical empty map are refused, and nothing locks.
     for refused in [&b"{}"[..], &[0xb8, 0x00][..]] {
         assert!(matches!(
             fixture.host.apply_intent(VAULT_LOCK_INTENT, refused),
@@ -274,7 +248,6 @@ fn the_lock_intent_works_from_any_surface_and_unlock_is_native_only() {
     let outcome = fixture.host.apply_intent(VAULT_LOCK_INTENT, &dramatis::intents::encode_payload(&dramatis::intents::LockVaultIntentV1 {}).unwrap()).unwrap();
     assert_eq!(outcome, IdentityIntentOutcome::VaultLocked);
     assert!(fixture.host.is_locked());
-    // Locking a locked vault through the intent is harmless.
     fixture.host.apply_intent(VAULT_LOCK_INTENT, &dramatis::intents::encode_payload(&dramatis::intents::LockVaultIntentV1 {}).unwrap()).unwrap();
 
     let passphrase =
@@ -340,8 +313,6 @@ fn creation_is_refused_while_locked() {
     unlock(&fixture.host);
 }
 
-/// pandect's wallet is not relocked yet (ruling 15 is a fork), so castellan
-/// refuses to reach it while locked.
 #[test]
 fn revocation_and_the_wallet_sealer_are_refused_while_locked() {
     let dir = tempdir().unwrap();
@@ -360,8 +331,6 @@ fn revocation_and_the_wallet_sealer_are_refused_while_locked() {
     ));
 }
 
-/// The persisted lock (rulings 5, 80): with it kept, a lock writes the
-/// vault's marker and an unlock clears it; without it, nothing is written.
 #[test]
 fn a_kept_persisted_lock_follows_lock_and_unlock() {
     let dir = tempdir().unwrap();

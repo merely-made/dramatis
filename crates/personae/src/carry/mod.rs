@@ -1,29 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The carry model: the wallet record types a persona travels with.
-//!
-//! Folded in from mere's `pandect::wallet_store` per the 2026-07-08
-//! founding ruling (executed 2026-08-10; see mere's wallet carry fold-in
-//! plan). This module is the *model* only: record types, content refs, and
-//! derivation. It knows no filesystem, reads no policy, and holds no seal
-//! seam; mere's `pandect` keeps the store adapter (paths, sealed
-//! records, bootstrap), and the epoch seal seam stays there because it
-//! implements eidetic's `PayloadSealer`.
-//!
-//! # Content refs
-//!
-//! Wallet manifests address grants, rosters, and eidetic roots by content
-//! hash. Here that is [`CarryRef`], a self-contained multihash-display
-//! newtype (`blake3:<hex>`) whose serialized form is byte-identical to the
-//! `eidetic::Hash` string form these records historically stored. The digest
-//! is BLAKE3-256 computed by [`CarryRef::of`]; nothing on disk changed in the
-//! fold-in, and a pinned-vector test on the mere side keeps the two reprs
-//! honest.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -33,7 +7,6 @@ use crate::{
     Ed25519Keypair, Ed25519PublicKey, IdentityError, PersonaId,
 };
 
-/// Wallet schema version stamped into every carry record.
 pub const WALLET_SCHEMA_VERSION: u32 = 1;
 
 mod grant;
@@ -53,40 +26,27 @@ pub use scope::{
 
 use insigne::delegation::SignedDelegationRevocation;
 
-/// Summary of one remote-auth device revocation. Serializable since DR-C,
-/// because a revocation djinn performs is answered to the app that asked.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RemoteAuthRevocationOutcome {
     pub device_id: DeviceId,
     pub already_revoked: bool,
     pub rotated_personas: Vec<PersonaId>,
     pub refreshed_devices: Vec<DeviceId>,
-    /// The signed statements withdrawing every certificate the device held.
-    ///
-    /// Returned rather than only filed, because these are what travels: a
-    /// caller hands them to peers, or to the radio itself if it can still be
-    /// reached. The wallet's own copy is already folded into its ledger.
     pub statements: Vec<SignedDelegationRevocation>,
 }
 
-// ── Identity-level records ───────────────────────────────────────────────────
-
-/// Stable device id within the identity-level roster.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct DeviceId(pub Uuid);
 
 impl DeviceId {
-    /// Mint a fresh device id.
     pub fn new() -> Self {
         Self(Uuid::new_v4())
     }
 
-    /// Wrap an existing uuid.
     pub fn from_uuid(uuid: Uuid) -> Self {
         Self(uuid)
     }
 
-    /// Borrow the underlying uuid.
     pub fn as_uuid(&self) -> &Uuid {
         &self.0
     }
@@ -98,12 +58,10 @@ impl Default for DeviceId {
     }
 }
 
-/// Opaque key-epoch id for persona-private material.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct KeyEpochId(pub Uuid);
 
 impl KeyEpochId {
-    /// Mint a fresh epoch id.
     pub fn new() -> Self {
         Self(Uuid::new_v4())
     }
@@ -115,13 +73,11 @@ impl Default for KeyEpochId {
     }
 }
 
-/// Stored public key bytes for a device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct DevicePublicKey(pub [u8; 32]);
 
 impl DevicePublicKey {
-    /// Convert to the runtime identity type.
     pub fn to_public_key(self) -> Result<Ed25519PublicKey, IdentityError> {
         Ed25519PublicKey::from_bytes(&self.0)
     }
@@ -133,110 +89,68 @@ impl From<Ed25519PublicKey> for DevicePublicKey {
     }
 }
 
-/// Stored chain-root bytes for a persona's standing lineage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct PersonaChainRoot(pub [u8; 32]);
 
 impl PersonaChainRoot {
-    /// The persona this root is the master of (persona document D23).
     pub fn persona_id(&self) -> PersonaId {
         PersonaId::for_master(&self.0)
     }
 }
 
-/// How a device was enrolled.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DeviceMode {
-    /// Full seed copy. Revocation means master rotation.
     Copy,
-    /// Delegated device with wrapped private-lane epoch material.
     #[default]
     RemoteAuth,
 }
 
-/// Whether this device's epoch carriage may replicate, and on what lease.
-///
-/// The per-device knob from the retention ruling (leased slots, 2026-08-14,
-/// amended 2026-08-18): carriage replicates only as a leased slot, and the
-/// lease ceiling is per device because the wrapping key is per device.
-/// `None` is the default so an unconsidered device is un-replicated by
-/// construction; opting in is a commissioning-time decision, made where
-/// `mode` and `exposure` already are.
-///
-/// The graph lives inside the leased variant rather than beside it because
-/// nothing in a certificate implies a graph: the carriage topic is derived
-/// from a graph the issuing wallet must *choose* (lane grammar, 2026-08-18),
-/// and a leased policy with no chosen lane would be unpublishable. Making the
-/// pair one variant keeps that state unrepresentable.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CarriagePolicy {
-    /// Never replicated. The default.
     #[default]
     None,
-    /// Replicated on the named graph's carriage topic, with a lease of at
-    /// most `max_ttl_ms`.
     Leased {
-        /// This device's exposure budget: no lease it holds may last longer.
         max_ttl_ms: u64,
-        /// The personal graph whose carriage topic carries this device's
-        /// slots. Chosen at commissioning, not derived.
         graph: [u8; 32],
     },
 }
 
-/// Whether a device is hidden behind another egress or intentionally exposed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DeviceExposure {
-    /// No public listener; dials outward only.
     #[default]
     HiddenClient,
-    /// Reachable and allowed to serve as egress/availability anchor.
     ExposedEgress,
 }
 
-/// How identity recovery is expected to work for this wallet root.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecoveryPolicy {
-    /// Seed recovery plus device handover are both valid v1 flows.
     #[default]
     SeedAndDeviceHandover,
-    /// Seed phrase only; device handover disabled.
     SeedPhraseOnly,
 }
 
-/// One persona known to the identity-level wallet root.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PersonaWalletRef {
-    /// The persona this wallet ref points at.
     pub persona_id: PersonaId,
 }
 
-/// One device grant tracked from the identity-level wallet root.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeviceGrantRef {
-    /// The granted device.
     pub device_id: DeviceId,
-    /// Content ref of the stored signed grant, when one exists.
     #[serde(default)]
     pub grant_ref: Option<CarryRef>,
 }
 
-/// Identity-level wallet manifest: device fabric, recovery posture, and the known personas.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IdentityWalletManifest {
-    /// Wallet schema version stamped at write time.
     pub schema_version: u32,
-    /// Content ref of the current device roster, when one exists.
     #[serde(default)]
     pub device_roster_ref: Option<CarryRef>,
-    /// The recovery posture for this wallet root.
     #[serde(default)]
     pub recovery_policy: RecoveryPolicy,
-    /// The personas known to this wallet root.
     #[serde(default)]
     pub personas: Vec<PersonaWalletRef>,
-    /// Grant refs indexed by device.
     #[serde(default)]
     pub grant_index: Vec<DeviceGrantRef>,
 }
@@ -253,74 +167,50 @@ impl Default for IdentityWalletManifest {
     }
 }
 
-// ── Persona-level records ────────────────────────────────────────────────────
-
-/// References into the encrypted lane for one persona.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PrivateRoots {
-    /// The primary private eidetic root, when one exists.
     #[serde(default)]
     pub primary_root: Option<CarryRef>,
-    /// Additional typed roots keyed by their logical role.
     #[serde(default)]
     pub typed_roots: BTreeMap<String, CarryRef>,
-    /// Optional restore cursor / checkpoint for faster restore.
     #[serde(default)]
     pub restore_cursor: Option<CarryRef>,
 }
 
-/// References into the cleartext / public lane for one persona.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PublicRoots {
-    /// The primary public eidetic root, when one exists.
     #[serde(default)]
     pub primary_root: Option<CarryRef>,
-    /// Additional typed roots keyed by their logical role.
     #[serde(default)]
     pub typed_roots: BTreeMap<String, CarryRef>,
 }
 
-/// One persona-scoped capability slot.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CapabilitySlotRef {
-    /// Stable slot identifier within the persona.
     pub slot_id: String,
-    /// Content ref of the slot's grant, when one exists.
     #[serde(default)]
     pub grant_ref: Option<CarryRef>,
 }
 
-/// Persona-level wallet manifest: refs and epoch history for one persona.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PersonaWalletManifest {
-    /// Wallet schema version stamped at write time.
     pub schema_version: u32,
-    /// The persona this manifest belongs to.
     pub persona_id: PersonaId,
-    /// The persona's standing chain root.
     pub chain_root: PersonaChainRoot,
-    /// The current private key epoch.
     pub private_epoch_head: KeyEpochId,
-    /// How many times the epoch has rotated. An enrolled machine takes a
-    /// newer head only with a count above its own (persona document D48).
     #[serde(default)]
     pub rotation: u64,
-    /// Content ref of the sealed epoch history, when one exists.
     #[serde(default)]
     pub epoch_history_ref: Option<CarryRef>,
-    /// References into the encrypted lane.
     #[serde(default)]
     pub private_roots: PrivateRoots,
-    /// References into the cleartext / public lane.
     #[serde(default)]
     pub public_roots: PublicRoots,
-    /// Persona-scoped capability slots.
     #[serde(default)]
     pub capability_slots: Vec<CapabilitySlotRef>,
 }
 
 impl PersonaWalletManifest {
-    /// Build a new persona wallet manifest with empty refs and slots.
     pub fn new(
         persona_id: PersonaId,
         chain_root: PersonaChainRoot,
@@ -340,29 +230,21 @@ impl PersonaWalletManifest {
     }
 }
 
-/// One plaintext private epoch currently staged in the temporary host bridge.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PrivateEpochRecord {
-    /// The epoch this secret belongs to.
     pub epoch_id: KeyEpochId,
-    /// The staged plaintext epoch secret.
     pub epoch_secret: Vec<u8>,
 }
 
-/// Transitional per-persona plaintext epoch bridge for pairing-time wrapping.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PersonaEpochBridge {
-    /// Wallet schema version stamped at write time.
     pub schema_version: u32,
-    /// The persona whose epochs are staged here.
     pub persona_id: PersonaId,
-    /// The staged epochs, oldest first.
     #[serde(default)]
     pub epochs: Vec<PrivateEpochRecord>,
 }
 
 impl PersonaEpochBridge {
-    /// Build an empty bridge for one persona under the current schema.
     pub fn new(persona_id: PersonaId) -> Self {
         Self {
             schema_version: WALLET_SCHEMA_VERSION,
@@ -372,23 +254,16 @@ impl PersonaEpochBridge {
     }
 }
 
-// ── Device fabric ────────────────────────────────────────────────────────────
-
-/// Identity-wide device roster.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeviceRoster {
-    /// Wallet schema version stamped at write time.
     pub schema_version: u32,
-    /// The enrolled devices.
     #[serde(default)]
     pub devices: Vec<DeviceRecord>,
-    /// Devices revoked from the fabric.
     #[serde(default)]
     pub revoked: Vec<DeviceId>,
 }
 
 impl DeviceRoster {
-    /// Build an empty roster under the current schema.
     pub fn new() -> Self {
         Self {
             schema_version: WALLET_SCHEMA_VERSION,
@@ -398,48 +273,30 @@ impl DeviceRoster {
     }
 }
 
-/// One enrolled device.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeviceRecord {
-    /// The device's stable roster id.
     pub device_id: DeviceId,
-    /// The device's public key.
     pub device_pubkey: DevicePublicKey,
-    /// Human-readable device label.
     pub label: String,
-    /// How the device was enrolled.
     pub mode: DeviceMode,
-    /// The device's exposure posture.
     pub exposure: DeviceExposure,
-    /// Whether this device's epoch carriage replicates. Defaults to
-    /// [`CarriagePolicy::None`], so existing roster records read unchanged
-    /// and a fresh device replicates nothing.
     #[serde(default)]
     pub carriage: CarriagePolicy,
-    /// Content ref of the device's stored grant, when one exists.
     #[serde(default)]
     pub grant_ref: Option<CarryRef>,
-    /// The device's tag in each persona's document that lists it, so
-    /// revoking the device can unlist it (persona document D50).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub document_tags: BTreeMap<PersonaId, String>,
 }
 
-/// The local host's delegated-device identity bridge.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LocalDeviceIdentity {
-    /// Wallet schema version stamped at write time.
     pub schema_version: u32,
-    /// This host's device id.
     pub device_id: DeviceId,
-    /// The delegated device's key seed.
     pub device_seed: [u8; 32],
-    /// Human-readable device label.
     pub label: String,
 }
 
 impl LocalDeviceIdentity {
-    /// Build a new local delegated-device identity from a fresh device id and seed.
     pub fn new(device_id: DeviceId, device_seed: [u8; 32], label: String) -> Self {
         Self {
             schema_version: WALLET_SCHEMA_VERSION,
@@ -449,41 +306,31 @@ impl LocalDeviceIdentity {
         }
     }
 
-    /// Reconstruct the delegated device's keypair from the stored seed.
     pub fn keypair(&self) -> Ed25519Keypair {
         Ed25519Keypair::from_seed(self.device_seed)
     }
 
-    /// The delegated device's public key.
     pub fn public_key(&self) -> DevicePublicKey {
         DevicePublicKey::from(self.keypair().public_key())
     }
 }
 
-/// One retained remote-auth wrapping key keyed by delegated device id.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RemoteAuthWrappingKeyRecord {
-    /// The delegated device this wrapping key serves.
     pub device_id: DeviceId,
-    /// The pairing ticket that minted the key, when known.
     #[serde(default)]
     pub ticket_id: Option<Uuid>,
-    /// The retained wrapping key.
     pub wrapping_key: [u8; 32],
 }
 
-/// Transitional identity-level bridge of remote-auth wrapping keys.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RemoteAuthWrappingKeyBridge {
-    /// Wallet schema version stamped at write time.
     pub schema_version: u32,
-    /// The retained wrapping keys.
     #[serde(default)]
     pub keys: Vec<RemoteAuthWrappingKeyRecord>,
 }
 
 impl RemoteAuthWrappingKeyBridge {
-    /// Build an empty bridge under the current schema.
     pub fn new() -> Self {
         Self {
             schema_version: WALLET_SCHEMA_VERSION,

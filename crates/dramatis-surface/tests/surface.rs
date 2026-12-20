@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The surface as a host sees it: snapshot, resolved cards, advertised actions
-//! and the requests an intent queues.
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -85,7 +77,6 @@ impl Host {
         let request = self.surface.request();
         self.surface.snapshot(request).unwrap()
     }
-    /// Every card with its instance, resolved the way a host does.
     fn cards(&mut self) -> Vec<(InstanceId, PortableCardV1, Vec<AdvertisedAction>)> {
         let snapshot = self.read();
         let mut out = Vec::new();
@@ -206,8 +197,6 @@ fn choosing_queues_exactly_one_request_and_busy_blocks_the_next() {
         IntentResult::Accepted
     );
     assert!(matches!(&host.sent()[..], [Request::Select(p)] if p.0 == "work"));
-    // While Djinn may be at a prompt the controls keep their place and the
-    // status card says it is waiting; the next intent is refused.
     let (_, status, _) = host.find("Status");
     assert!(status.badges.contains(&"busy".to_string()));
     assert_eq!(value(&status, "Request"), "Waiting for Djinn.");
@@ -218,7 +207,6 @@ fn choosing_queues_exactly_one_request_and_busy_blocks_the_next() {
         }
     );
     assert_eq!(host.sent().len(), 1);
-    // The answer returns, with its notice, and actions come back.
     host.fake.replies.borrow_mut().push((
         Reply {
             snapshot: Some(snapshot(false)),
@@ -340,7 +328,6 @@ fn a_profile_mismatch_names_both_personae_and_the_switch() {
     assert!(value(&vault, "Switch").contains("Choose Work"));
     let (_, _, work_actions) = host.find("Work");
     assert_eq!(intents(&work_actions), [CHOOSE_PERSONA_INTENT]);
-    // No mismatch, no extra rows.
     let mut host = Host::new(Some(snapshot(false)), "");
     let (_, vault, _) = host.find("Vault");
     assert_eq!(vault.values.len(), 2);

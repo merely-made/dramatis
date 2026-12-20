@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::path::PathBuf;
 
 use super::*;
@@ -45,7 +39,6 @@ fn vault_provides_master_public_key_and_derives() {
     assert_eq!(vault.master_public_key().to_bytes(), expected_pk.to_bytes());
 
     let derived = vault.derive_keypair(b"some-cabal-salt").unwrap();
-    // Same vault + same salt → same derived public key (determinism).
     let again = vault.derive_keypair(b"some-cabal-salt").unwrap();
     assert_eq!(
         derived.public_key().to_bytes(),
@@ -141,7 +134,6 @@ fn remove_slot_returns_true_when_present_and_persists() {
     assert!(vault.remove_slot(&key).unwrap());
     assert!(!vault.remove_slot(&key).unwrap());
 
-    // Storage reflects the removal too.
     let summary = storage.list_profiles().unwrap();
     assert_eq!(summary.len(), 1);
     assert_eq!(summary[0].slot_count, 0);
@@ -187,16 +179,12 @@ fn switching_profiles_is_live_and_a_failed_switch_changes_nothing() {
         "everything reading this vault now speaks as the new persona"
     );
 
-    // A profile that will not load leaves the current one untouched rather
-    // than half-switched.
     assert!(vault.switch_profile(&ProfileId("absent".into())).is_err());
     assert_eq!(vault.current_profile().unwrap().id, personal.id);
 }
 
 #[test]
 fn missing_profile_returns_backend_error() {
-    // Profile doesn't impl Debug (master keypair is secret material),
-    // so we match on the Result rather than expect_err().
     let storage = InMemoryStorage::new();
     match storage.load_profile(&ProfileId("nope".into())) {
         Err(IdentityError::Backend(_)) => {},

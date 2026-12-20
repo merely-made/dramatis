@@ -1,49 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Identity-level and persona-level wallet storage for the carry layer.
-//!
-//! This is the first storage slice of the persona wallet plan:
-//!
-//! ```text
-//! <data_root>/
-//! ├── identity/
-//! │   ├── wallet.json
-//! │   ├── device-roster.json
-//! │   └── grants/
-//! │       └── <device_id>.cbor
-//! └── personas/
-//!     └── <persona_id>/
-//!         ├── persona.json
-//!         ├── wallet.json
-//!         ├── vault/
-//!         ├── settings/
-//!         └── engine-profiles/
-//! ```
-//!
-//! The split is deliberate:
-//!
-//! - `identity/` owns the one device fabric authored once for all personas.
-//! - `personas/<id>/wallet.json` owns only persona-scoped refs and epoch history.
-//!
-//! This module owns the file layout and typed serde shapes. Pairing, wrapped-key
-//! semantics, and transport resolution layer on top.
-//!
-//! The secret half (the identity seed and the unlock ladder that opens it, this
-//! host's delegated-device identity, the remote-auth wrapping keys, the
-//! private-epoch bridge, and the first-launch bootstrap that mints them) moved
-//! to castellan in the dramatis repo plan's DR-B (ruling D8). This tree keeps
-//! the public manifests, the roster, the grant bytes and the path layout.
-
-//!
-//! Split 2026-08-10 (wallet carry fold-in plan, W2): the carry *model* now
-//! lives in `personae::carry` and this tree is the store adapter, one module
-//! per concern. The re-exports below keep every existing consumer path
-//! (`pandect::wallet_store::*`) spelled the same.
-
 mod devices;
 mod documents;
 mod io;
@@ -52,54 +6,16 @@ mod paths;
 #[cfg(test)]
 mod test_support;
 
-/// Top-level directory holding identity-scoped wallet state.
 pub const IDENTITY_DIR: &str = "identity";
-/// Identity-level wallet manifest filename under [`IDENTITY_DIR`].
 pub const IDENTITY_WALLET_FILENAME: &str = "wallet.json";
-/// Persona-level wallet manifest filename under `personas/<id>/`.
 pub const PERSONA_WALLET_FILENAME: &str = "wallet.json";
-/// Device roster filename under [`IDENTITY_DIR`].
 pub const DEVICE_ROSTER_FILENAME: &str = "device-roster.json";
-/// Directory under [`IDENTITY_DIR`] holding per-device grant payloads.
 pub const IDENTITY_GRANTS_DIR: &str = "grants";
-/// Transitional master-seed bridge under [`IDENTITY_DIR`].
-///
-/// This keeps the host on one identity root until the passphrase-encrypted
-/// vault handoff replaces the raw 32-byte seed file with a sealed local record.
 pub const IDENTITY_SEED_FILENAME: &str = "master.seed";
-/// Local auto-unlock root under [`IDENTITY_DIR`].
-///
-/// `StartupUnlockMode::AutoOs` uses this OS-protected local root to unlock
-/// device-local sealed records such as `identity/master.seed`.
 pub const IDENTITY_AUTO_UNLOCK_ROOT_FILENAME: &str = "vault-root.auto.json";
-/// Transitional delegated-device identity bridge under [`IDENTITY_DIR`].
-///
-/// Remote-auth pairing needs a stable device id + keypair before the OS-keychain
-/// backend exists. This file is still the typed host seam, but the local secret
-/// bytes now ride the same sealed-record backend as the local seed.
 pub const LOCAL_DEVICE_IDENTITY_FILENAME: &str = "local-device.json";
-/// Transitional remote-auth wrapping-key bridge under [`IDENTITY_DIR`].
-///
-/// Pairing-backed delegated devices need a retained per-device wrapping key so
-/// later private-epoch rotation can refresh their signed grant without rerunning
-/// the whole pairing ceremony. This file is a temporary host seam that later
-/// encrypted key history should replace.
 pub const REMOTE_AUTH_WRAPPING_KEYS_FILENAME: &str = "remote-auth-wrapping-keys.json";
-/// Transitional per-persona private-epoch bridge under `personas/<id>/`.
-///
-/// Remote-auth pairing needs plaintext private-epoch material to wrap into a
-/// `private.read` grant before the encrypted-at-rest lane exists. This file is
-/// still the typed host seam, but the secret bytes now migrate behind the
-/// sealed-record backend while epoch-history storage remains in transition.
 pub const PERSONA_EPOCH_BRIDGE_FILENAME: &str = "private-epoch-bridge.json";
-// ── Carry model (moved to personae 2026-08-10) ───────────────────────────────
-//
-// The wallet record types, content refs, and derivation live in
-// `personae::carry` (the fold-in the 2026-07-08 personae founding promised;
-// see design_docs/mere_docs/implementation_strategy/
-// 2026-08-10_wallet_carry_foldin_plan.md). This module keeps the store
-// adapter: path layout, device-settings policy, sealed-record wiring, and
-// bootstrap. DeviceId belongs to the carry model and is imported privately.
 use personae::carry::DeviceId;
 
 pub use personae::carry::{
@@ -132,9 +48,6 @@ mod tests {
     use super::*;
     use personae::{IdentityProvider, InMemoryProvider};
 
-    /// The fold-in's disk-format invariant: `CarryRef` must serialize exactly
-    /// as `eidetic::Hash` always did, digest and framing both, or every
-    /// stored manifest ref on every machine silently stops resolving.
     #[test]
     fn carry_ref_repr_matches_eidetic_hash_repr() {
         for input in [b"".as_slice(), b"roster bytes", b"grant envelope"] {

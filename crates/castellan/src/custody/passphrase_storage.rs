@@ -1,45 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! [`PassphraseEncryptedStorage`] — passphrase-encrypted on-disk vault.
-//!
-//! Phase 2C v0 production-grade backend per
-//! [`mere/design_docs/mere_docs/implementation_strategy/2026-05-05_protocol_architecture_plan.md`](../../../../../design_docs/archive_docs/2026-10-28/2026-05-05_protocol_architecture_plan.md)
-//! §3.2.
-//!
-//! ## Wire format
-//!
-//! All profiles for one user live in a single JSON file. The file is
-//! serde-shaped JSON of `EncryptedFile`: per-profile records with
-//! ChaCha20-Poly1305 ciphertext + nonce + Argon2id parameters.
-//!
-//! ## Crypto
-//!
-//! - **Argon2id** derives a 32-byte KEK from passphrase + per-file salt.
-//!   Memory-hard; resists GPU-accelerated brute-force.
-//! - **ChaCha20-Poly1305** authenticated encryption per profile. A
-//!   per-profile nonce is generated at save-time. The plaintext is the
-//!   serde JSON of the in-memory profile shape. Version 2 binds the profile id
-//!   as associated data. Version 1 is readable for existing vaults and upgraded
-//!   on the next profile save.
-//! - **The passphrase derives a *KEK* (key-encryption key); all profiles
-//!   in the same file share the KEK.** Using a per-profile passphrase
-//!   would force the user to remember N passphrases — bad UX. If a user
-//!   wants partitioned profiles (work / personal), they can use two
-//!   different files.
-//!
-//! ## Limitations (v0)
-//!
-//! - **Single file per backend instance.** Multi-file vaults are out of
-//!   scope here; the user can construct multiple `PassphraseEncryptedStorage`
-//!   over different paths to partition.
-//! - **Whole-file rewrites on every save.** Atomic writes via tempfile
-//!   + rename. Acceptable for the expected vault sizes (kilobytes).
-//! Passphrase changes authenticate every profile and atomically replace the entire encrypted file.
-
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -63,42 +21,25 @@ const ARGON2_SALT_LEN: usize = 16;
 const NONCE_LEN: usize = 12;
 const FILE_VERSION: u8 = 2;
 
-/// On-disk file format. JSON-shaped.
 #[derive(Debug, Serialize, Deserialize)]
 struct EncryptedFile {
-    /// File-format version. Bump if the wire shape changes.
     version: u8,
-    /// Argon2id salt — single salt per file, since all profiles share
-    /// the same KEK derived from the passphrase.
     salt: Vec<u8>,
-    /// Per-profile encrypted records.
     profiles: HashMap<String, EncryptedProfile>,
 }
 
-/// One profile's encrypted record.
 #[derive(Debug, Serialize, Deserialize)]
 struct EncryptedProfile {
-    /// Per-profile ChaCha20-Poly1305 nonce.
     nonce: Vec<u8>,
-    /// Authenticated ciphertext.
     ciphertext: Vec<u8>,
 }
 
-/// Argon2id-derived KEK.
-///
-/// Shared with [`crate::custody::passphrase_root`] so the passphrase profile vault and
-/// the passphrase-wrapped vault root derive their key-encryption keys through
-/// one KDF configuration (the "one unlock ladder" rule): same Argon2id
-/// parameters, same zeroize discipline.
 pub(crate) fn derive_kek(
     passphrase: &[u8],
     salt: &[u8],
 ) -> Result<Zeroizing<[u8; 32]>, IdentityError> {
     let argon = Argon2::default();
     let mut kek = Zeroizing::new([0u8; 32]);
-    // argon2's own `hash_password_into` frees its working memory uncleared,
-    // and the last blocks recompute the KEK; this buffer zeroizes on drop
-    // (ruling 33).
     let mut blocks = Zeroizing::new(vec![Block::default(); argon.params().block_count()]);
     argon
         .hash_password_into_with_memory(passphrase, salt, kek.as_mut(), &mut blocks[..])
@@ -112,11 +53,6 @@ fn random_bytes(n: usize) -> Vec<u8> {
     buf
 }
 
-/// Passphrase-encrypted on-disk storage backend.
-///
-/// Holds the file path + the in-memory KEK derived from the user's
-/// passphrase at construction time. KEK lives in a [`Zeroizing<[u8; 32]>`]
-/// and zeros on drop.
 pub struct PassphraseEncryptedStorage {
     path: PathBuf,
     inner: Arc<Mutex<Inner>>,
@@ -124,27 +60,11 @@ pub struct PassphraseEncryptedStorage {
 }
 
 struct Inner {
-    /// Argon2 salt for this file. Reused across saves of the same file
-    /// (re-rolling would force a re-derive on every save).
     salt: Vec<u8>,
-    /// Cached KEK; the file's salt + the original passphrase produced it.
-    /// `None` while locked.
     kek: Option<Zeroizing<[u8; 32]>>,
 }
 
 impl PassphraseEncryptedStorage {
-    /// Open or create a passphrase-encrypted vault file at `path`.
-    ///
-    /// If the file does not exist, a fresh random salt is held in memory;
-    /// the first save creates the file. If the file exists, the salt is read
-    /// from it and the supplied passphrase is verified by attempting
-    /// to decrypt one of the profiles (or trusted-empty if no
-    /// profiles).
-    ///
-    /// **Note**: with zero profiles, an incorrect passphrase is
-    /// indistinguishable from a correct one — the file just appears
-    /// empty. The first `save_profile` call commits the KEK to a
-    /// decryption-checkable state.
     #[tracing::instrument(level = "info", skip_all, name = "passphrase_storage.open")]
     pub fn open(path: impl Into<PathBuf>, passphrase: &[u8]) -> Result<Self, IdentityError> {
         let path: PathBuf = path.into();
@@ -178,10 +98,6 @@ impl PassphraseEncryptedStorage {
         })
     }
 
-    /// Run `f` with the AEAD for the cached KEK, or [`IdentityError::Locked`].
-    ///
-    /// The key is borrowed where it lives, never copied out, so no stack
-    /// copy of it outlives the call (see the no-residue test).
     fn with_cipher<R>(&self, f: impl FnOnce(&ChaCha20Poly1305) -> R) -> Result<R, IdentityError> {
         let inner = self.inner.lock().unwrap();
         let kek = inner.kek.as_ref().ok_or(IdentityError::Locked)?;
@@ -227,8 +143,6 @@ impl PassphraseEncryptedStorage {
     }
 }
 
-/// Verify a KEK against one stored profile, if any; with none stored, any
-/// passphrase is indistinguishable (see [`PassphraseEncryptedStorage::open`]).
 fn check_kek(kek: &[u8; 32], file: &EncryptedFile) -> Result<(), IdentityError> {
     if let Some((id, p)) = file.profiles.iter().next() {
         let cipher =
@@ -361,9 +275,6 @@ impl IdentityStorage for PassphraseEncryptedStorage {
         let file = self.load_file()?;
         let mut out = Vec::with_capacity(file.profiles.len());
         for (id_str, entry) in &file.profiles {
-            // Decrypt to get display_name + slot count. This is N
-            // decrypts per list call, fine for the expected profile
-            // counts (handful) but worth caching if it ever matters.
             let bytes =
                 self.with_cipher(|cipher| decrypt_profile(cipher, file.version, id_str, entry))??;
             let mut plain: PlaintextProfile = serde_json::from_slice(&bytes)
@@ -437,8 +348,6 @@ impl IdentityStorage for PassphraseEncryptedStorage {
         self.inner.lock().unwrap().kek.is_none()
     }
 
-    /// Re-derives the KEK (Argon2id's cost is the only throttle, ruling 19)
-    /// and checks it against a stored profile before keeping it.
     fn unlock(&self, method: UnlockMethod<'_>) -> Result<(), IdentityError> {
         let _operation = self.operations.lock().unwrap();
         let UnlockMethod::Passphrase(passphrase) = method else {

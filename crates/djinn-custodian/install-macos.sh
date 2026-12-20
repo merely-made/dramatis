@@ -1,31 +1,4 @@
 #!/bin/sh
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-#
-# Install a signed djinn-custodian into the vault owner's own login (custody
-# D11). It runs as that owner, needs no elevation and registers nothing with
-# launchd by itself: Djinn starts the custodian when none answers. The inputs
-# are already signed by the release publisher; the installer does not need a
-# release signing key.
-#
-#   install-macos.sh SIGNED-APP TEAM-ID DJINN-TEAM-ID SERVER-CERT-SHA1 DJINN-CERT-SHA1
-#
-# SIGNED-APP is djinn-custodian.app, built and signed by build-macos.sh: the
-# bundle carries the hardened runtime, identifier com.merely.djinn.custodian,
-# no get-task-allow, and the keychain-access-groups entitlement with its
-# embedded provisioning profile, which is what opens the data-protection
-# Keychain envelope for the wallet's sealing root. The custodian asks the
-# owner itself, through LocalAuthentication. Djinn must be signed as
-# com.merely.djinn by DJINN-TEAM-ID.
-#
-# Everything lands under ~/Library/Application Support/Merely/djinn-custodian,
-# the place `custody_wire::place` names. An existing configuration or client
-# file is left as it is. This installs and writes configuration only. It moves
-# no data and starts no vault: run `adopt` or `init` yourself afterwards (the
-# commands are printed), because the Keychain item belongs to this login.
 set -eu
 
 [ "$(id -u)" != 0 ] || { echo 'Run as the vault owner, not as root.' >&2; exit 2; }
@@ -59,13 +32,10 @@ codesign -d --entitlements - "$app" 2>/dev/null | grep -q "$group" || { echo "Th
 user_root="$HOME/Library/Application Support/Merely"
 [ ! -L "$user_root" ] || { echo 'The Merely data directory must not be a link.' >&2; exit 2; }
 install -d -m 0700 "$user_root" "$root" "$state" "$state/vault" "$state/data"
-# A copy replaces the previous bundle whole.
 rm -rf "$root/djinn-custodian.app"
 ditto "$app" "$root/djinn-custodian.app"
 chmod -R go-w "$root/djinn-custodian.app"
 
-# Djinn's grants live in the binary: the djinn entry names only the signature
-# it is matched by, and the consent mode is read from the host at start.
 if [ -e "$root/custodian.json" ]; then
     echo "Kept $root/custodian.json"
 else
@@ -91,7 +61,6 @@ EOT
     chmod 0600 "$root/client.json"
 fi
 
-# Optional: start the custodian at login. Djinn starts it on demand without this.
 agents="$HOME/Library/LaunchAgents"
 install -d -m 0755 "$agents"
 name=com.merely.djinn.custodian

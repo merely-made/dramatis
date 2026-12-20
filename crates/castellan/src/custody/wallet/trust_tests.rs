@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! pandect's `wallet_grant::trust` tests. They issue grants with the
-//! wallet's seed, custody since the dramatis repo plan's DR-B, so they moved
-//! with it.
-
 mod tests {
     use personae::IdentityProvider;
 
@@ -15,7 +5,6 @@ mod tests {
     use super::super::*;
     use notochord::{ChainFault, TrustedRoot, validate_chain};
 
-    /// pandect's `wallet_grant::trust` depth for a device grant.
     const DEVICE_GRANT_DEPTH: u16 = 1;
 
     const NOW_MS: u64 = 1_750_000_000_000;
@@ -35,8 +24,6 @@ mod tests {
         DevicePublicKey::from(delegatee().public_key())
     }
 
-    /// The headline consequence: a verifier needs one root per persona, not
-    /// one master key. This asserts the set actually grows with them.
     #[test]
     fn the_trusted_set_carries_one_root_per_persona() {
         let (root, _seed, master) = seeded("m5-roots");
@@ -97,9 +84,6 @@ mod tests {
         assert!(!standing.holds_any_authority());
     }
 
-    /// A certificate is bound to the device that holds it. Presenting one from
-    /// a different holder must fail even though its signature is perfectly
-    /// good.
     #[test]
     fn a_certificate_does_not_travel_to_another_holder() {
         let (root, _seed, master) = seeded("m5-holder");
@@ -120,9 +104,6 @@ mod tests {
         assert!(!standing.holds_any_authority());
     }
 
-    /// Without the persona's root in the trusted set, its certificate is a
-    /// well-signed statement from a stranger. This is the failure mode the
-    /// per-persona root exists to make possible.
     #[test]
     fn a_persona_certificate_needs_its_own_root_to_be_trusted() {
         let (root, _seed, master) = seeded("m5-untrusted");

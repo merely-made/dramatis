@@ -1,85 +1,38 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Why a document was not signed or did not check.
-
 use std::fmt;
 
-/// Why a document, its proof, or a `did:key` was refused.
-///
-/// A check runs its steps in a fixed order and reports the first that fails.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DocumentError {
-    /// The text is not JSON. Holds the parser's message.
     Json(String),
-    /// An object in the input text names the same key twice. Holds the key.
     DuplicateKey(String),
-    /// The document is not a JSON object.
     NotAnObject,
-    /// A JSON number appears somewhere in the document or its proof.
     NumberPresent,
-    /// The document has no `proof`.
     ProofMissing,
-    /// The `proof` is an array: proof sets are not accepted.
     ProofIsArray,
-    /// The `proof` is neither an object nor an array.
     ProofNotObject,
-    /// A document handed to `sign` already carries a `proof`.
     AlreadySigned,
-    /// The proof names a `previousProof`: proof chains are not accepted.
     PreviousProof,
-    /// The proof's `type` is missing or not `DataIntegrityProof`.
     WrongProofType,
-    /// The proof's `cryptosuite` is missing or not `eddsa-jcs-2022`.
     WrongCryptosuite,
-    /// The proof has no `verificationMethod`.
     MissingVerificationMethod,
-    /// The proof has no `proofPurpose`.
     MissingProofPurpose,
-    /// A proof field that must be a string is not one. Holds its name.
     FieldNotString(&'static str),
-    /// The proof's purpose is not the one the caller expects.
     WrongPurpose,
-    /// The proof's `domain` is not the one the caller expects, or is present
-    /// when none is expected.
     WrongDomain,
-    /// The proof's `challenge` is not the one the caller expects, or is
-    /// present when none is expected.
     WrongChallenge,
-    /// The proof's `created` is not an XML Schema `dateTimeStamp`.
     InvalidCreated,
-    /// The document's `@context` does not begin with the proof's `@context`
-    /// values in order.
     ContextMismatch,
-    /// The proof has no `proofValue`.
     MissingProofValue,
-    /// The `proofValue` is not base58-btc multibase (`z…`).
     ProofValueEncoding,
-    /// The `proofValue` does not decode to 64 bytes.
     ProofValueLength,
-    /// The verification method is not a `did:key` URL whose fragment repeats
-    /// its multibase value.
     NotDidKey,
-    /// A Multikey value is not base58-btc multibase (`z…`).
     MultikeyEncoding,
-    /// A Multikey value does not begin with the Ed25519 prefix `0xed01`.
     MultikeyPrefix,
-    /// A Multikey value is not exactly 34 bytes.
     MultikeyLength,
-    /// The caller's resolver found no key for the verification method.
     UnresolvedVerificationMethod,
-    /// The 32 key bytes are not an Ed25519 point.
     BadPublicKey,
-    /// The signature returned by the signing function does not check under
-    /// the key the verification method names.
     SignerKeyMismatch,
-    /// The signature does not check under the verification method's key.
     BadSignature,
-    /// JCS refused a value. Holds the canonicalizer's message.
     Canonicalization(String),
 }
 
@@ -129,13 +82,9 @@ impl fmt::Display for DocumentError {
 
 impl std::error::Error for DocumentError {}
 
-/// Why `sign` produced no proof: the document or options were refused, or the
-/// caller's signing function failed.
 #[derive(Debug)]
 pub enum SignError<E> {
-    /// The document or the proof options were refused.
     Document(DocumentError),
-    /// The signing function returned an error.
     Signer(E),
 }
 

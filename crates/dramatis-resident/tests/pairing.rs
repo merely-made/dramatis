@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Enrolling a second machine through two residents, each to its own served
-//! custodian (persona document plan, E6; D40, D43): the application's
-//! declaration admits each step, each custodian's own prompt names the
-//! code, and the bytes the test carries enrol the second machine. Then a
-//! revocation on the first reaches the machine that stays as a refresh the
-//! test carries (D47 to D50).
-
 #![cfg(all(any(unix, windows), feature = "in-process-custody"))]
 
 use std::sync::{Arc, Mutex};
@@ -49,7 +36,6 @@ const SECOND: &[CustodyOperation] = &[
     CustodyOperation::Documents,
 ];
 
-/// A custodian's consent mechanism that approves and keeps what it showed.
 #[derive(Default)]
 struct Shown(Mutex<Vec<String>>);
 
@@ -60,8 +46,6 @@ impl Mechanism for Shown {
     }
 }
 
-/// A resident and the served custodian it reaches, unlocked, whose one
-/// profile holds the master of `seed`.
 fn machine(root: &std::path::Path, seed: [u8; 32]) -> (Arc<Keeper>, Arc<Shown>, fixture::Fixture) {
     let shown = Arc::new(Shown::default());
     let profiles = [("owner", "Owner", seed)];
@@ -82,7 +66,6 @@ fn machine(root: &std::path::Path, seed: [u8; 32]) -> (Arc<Keeper>, Arc<Shown>, 
     (Arc::new(Keeper::new(remote)), shown, served)
 }
 
-/// An application that declared `operations` and was granted them all.
 fn authority(operations: &[CustodyOperation]) -> AppAuthority {
     let usage = CustodyUse {
         operations: operations.iter().copied().collect(),
@@ -134,7 +117,6 @@ async fn two_residents_carry_an_enrolment_between_their_custodians() {
     let persona =
         PersonaId::for_master(&Ed25519Keypair::from_seed([7; 32]).public_key().to_bytes());
 
-    // A step the application did not declare is refused before custody.
     let undeclared = ask(&second, &enrolling, CustodyCall::Pairing(open())).await;
     assert!(
         matches!(undeclared, Err(CustodyRefusal::Undeclared { .. })),
@@ -154,7 +136,6 @@ async fn two_residents_carry_an_enrolment_between_their_custodians() {
     assert_eq!(accepted.code, revealed.code);
     let code = accepted.code.expect("a code to compare");
 
-    // A custodian's refusal reaches the application by name.
     let wrong = PairingCall::Confirm {
         code: "0000-0000-0000".into(),
     };
@@ -174,7 +155,6 @@ async fn two_residents_carry_an_enrolment_between_their_custodians() {
         step(&second, &enrolling, confirm()).await,
         PairingMade::default()
     );
-    // Each custodian asked its own owner once, naming the code (D43).
     for shown in [&first_shown, &second_shown] {
         let shown = shown.0.lock().unwrap();
         let [asked] = shown.as_slice() else {
@@ -196,8 +176,6 @@ async fn two_residents_carry_an_enrolment_between_their_custodians() {
         PairingMade::default()
     );
 
-    // The second machine holds the persona's document, which lists it, and
-    // its own device document under it.
     let documents = CustodyCall::Documents {
         persona: Some(*persona.as_uuid()),
     };
@@ -223,7 +201,6 @@ async fn two_residents_carry_an_enrolment_between_their_custodians() {
             .tag(),
         tag
     );
-    // The enrolled profile is there, beside the machine's own.
     assert!(
         second
             .host()
@@ -232,7 +209,6 @@ async fn two_residents_carry_an_enrolment_between_their_custodians() {
     );
 }
 
-/// Enrol the machine behind `other` from `first`.
 async fn enrol(
     first: &Arc<Keeper>,
     issuing: &AppAuthority,
@@ -261,8 +237,6 @@ async fn enrol(
     step(other, enrolling, install).await;
 }
 
-/// The persona document a machine holds, and its own tag under it when it
-/// has one.
 async fn held(
     keeper: &Arc<Keeper>,
     authority: &AppAuthority,
@@ -317,7 +291,6 @@ async fn a_revocation_reaches_the_machine_that_stays_as_a_carried_refresh() {
     let (before, _) = held(&first, &issuing, persona).await;
     assert!(lists(&before, &second_tag) && lists(&before, &third_tag));
 
-    // A call the application did not declare is refused before custody.
     let make = |device_id| CustodyCall::MakeRefresh { device_id };
     let undeclared = ask(&second, &enrolled, make(stays)).await;
     assert!(
@@ -325,7 +298,6 @@ async fn a_revocation_reaches_the_machine_that_stays_as_a_carried_refresh() {
         "{undeclared:?}"
     );
 
-    // Revoking the third drops it from the first machine's document.
     let revoke = CustodyCall::RevokeDevice { device_id: gone };
     let revoked = ask(&first, &issuing, revoke).await;
     assert!(
@@ -337,8 +309,6 @@ async fn a_revocation_reaches_the_machine_that_stays_as_a_carried_refresh() {
     let for_gone = ask(&first, &issuing, make(gone)).await;
     assert!(refused_as(&for_gone, "device-revoked"), "{for_gone:?}");
 
-    // The first makes the refresh; the test carries it; the second takes
-    // it once, and the third cannot open it.
     let Ok(CustodyAnswer::Refresh { message }) = ask(&first, &issuing, make(stays)).await else {
         panic!("no refresh for the machine that stays")
     };

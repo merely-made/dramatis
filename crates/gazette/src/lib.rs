@@ -1,73 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! **Gazette**, the Mere platform's directory port: who someone is, where
-//! they can be reached, and what they publish.
-//!
-//! Named for the official gazette, and the name carries the whole roadmap in
-//! its three senses. A *gazetteer* is an index. To be *gazetted* is to be
-//! officially announced, and thereby resolvable. And a *gazette* is the paper
-//! you read. The crate began as `gazette`, spent a year as `gazetteer`, and
-//! returned to the original when the bare `gazetteer` crates.io name turned
-//! out to be taken and `gazette` free (2026-08-10); it was promoted from the
-//! dramatis tier to a port on 2026-08-23, because those three senses were
-//! never three crates.
-//!
-//! Like `castellan`, the port splits in two. The **embeddable half** is what
-//! any host composes: contact cards, and the one recipient picker Knot, Moot,
-//! and Signalman all draw instead of three private lists. The **authority
-//! half** is a service djinn composes, since djinn is the always-on party:
-//! resolution, feed fetching, contact intake, and announcing. Reading a
-//! friend's feed reveals your interest to their host, so which persona's
-//! network face does the fetching is a first-class setting, not an
-//! afterthought.
-//!
-//! **Built today:** contact Ledger projection, WebFinger resolution and supplied
-//! WebFinger address intake into Gaz. The Ledger reads contacts × selected facets,
-//! keeps contributor provenance and repeated instance addresses, composes
-//! coordinated selection, emits a semantic table, and cites both authorities.
-//!
-//! WebFinger resolution
-//! ([RFC 7033](https://www.rfc-editor.org/rfc/rfc7033)) — an `acct:user@host`
-//! handle to its JRD document, with the document's aliases and links
-//! classified into typed peer-discovery endpoints (gemini capsules, gopher
-//! resources, misfin mailboxes, ActivityPub actors, HTTP profile pages, and a
-//! typed catch-all). The other resolvers land beside it behind the same
-//! facade: key-rooted NIP-05 (`/.well-known/nostr.json`) and atproto-did
-//! lookups, and the moot web-of-trust directory (member lists as vouched
-//! handle-to-key bindings).
-//!
-//! [`intake::WebFingerIntake`] retains a supplied resolver result and projects
-//! unverified address claims for Gaz. The queried account selects the contact;
-//! aliases supply names and never anchors or keys. The adapter deliberately
-//! refuses a differing normalized subject, even though RFC 7033 permits account
-//! migration in that field. It does not fetch or mutate a contact book.
-//!
-//! **Unbuilt:** feed polling. The blocking `reqwest` fetch below gives way to
-//! `finger-protocol`'s sans-io WebFinger, with the caller supplying HTTP.
-//!
-//! The contact ledger projection and the reading room moved to mere's
-//! `gazette-ledger` when gazette came to dramatis (2026-11-03); this crate keeps
-//! the directory domain, which links nothing from mere.
-//!
-//! The boundaries are the point:
-//!
-//! - **Not `castellan`.** Castellan guards and presents *you*; gazette finds
-//!   *the other players* and hands what it learns to `gaz`, which keeps them.
-//!   The dramatis tier's two ports, pointing opposite ways; gazette faces
-//!   outward only to announce what castellan has issued.
-//! - **Not `gaz`.** Gaz is the contact store — your records about other
-//!   people, petnames, per-endpoint trust, kith and kin. This port composes
-//!   it; it does not replace it.
-//! - **Not a delivery layer.** Private grants, cross-service posting, and
-//!   inbox implementations are moot and murm territory. Gazette reads what is
-//!   already public.
-//! - **Not the highlights.** What you keep from what you read is Knot's, and
-//!   what memory makes of it is `alembic`'s.
-
 use std::time::Duration;
 
 pub mod intake;
@@ -283,8 +213,6 @@ pub fn with_test_fetch_import_override<T>(
 }
 
 fn fetch_document_from_endpoint(endpoint: &url::Url) -> Result<WebFingerDocument, String> {
-    // reqwest's `rustls-no-provider` needs a process-wide provider; ring is the
-    // stack's only one. Already-installed is fine.
     let _ = rustls::crypto::ring::default_provider().install_default();
     let client = reqwest::blocking::Client::builder()
         .timeout(WEBFINGER_TIMEOUT)

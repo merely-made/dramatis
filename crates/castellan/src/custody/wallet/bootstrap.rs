@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! First-launch bootstrap: seed a copy-style root, or preserve whatever a
-//! delegated device already installed.
-
 use std::io;
 use std::path::Path;
 
@@ -30,33 +21,14 @@ use sporran::wallet_store::{
     save_device_roster, save_identity_wallet, save_persona_wallet,
 };
 
-/// Which wallet bootstrap posture the current data root resolved to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WalletBootstrapMode {
-    /// A copy-style wallet root with a shared identity seed is live.
     CopySeeded,
-    /// A sealed local secret exists, but the current startup-unlock mode left it
-    /// locked at launch, so copy/delegated state must not be clobbered.
     Locked,
-    /// A delegated-device identity exists locally, but enrollment has not yet
-    /// installed persona wallet state.
     DelegatedPending,
-    /// Delegated-device wallet state is already installed and must not be
-    /// overwritten by copy-style seed bootstrap.
     DelegatedEnrolled,
 }
 
-/// Bootstrap wallet state without clobbering a delegated-device install.
-///
-/// Fresh roots still seed the copy-style identity bridge. Once a delegated
-/// device has either minted its local identity or installed a remote-auth
-/// enrollment bundle, startup must preserve that state instead of creating
-/// `identity/master.seed` and a copy-mode roster entry.
-///
-/// A fresh root whose startup policy is Prompt or Locked has no sealed store
-/// this launch, so it reports [`WalletBootstrapMode::Locked`] and writes
-/// nothing. In AutoOs mode a missing store stays the `NoSealedStore` refusal
-/// (custody D5).
 pub fn bootstrap_wallet_state(
     data_root: &Path,
     chain_root: PersonaChainRoot,
@@ -85,14 +57,6 @@ pub fn bootstrap_wallet_state(
     Ok(WalletBootstrapMode::CopySeeded)
 }
 
-/// Ensure the shared identity root and one persona wallet exist, seeding the
-/// minimal carry-layer files on first launch.
-///
-/// The persona is the profile master whose public key is `chain_root`
-/// (persona document D21); its id is computed from that key (D23).
-///
-/// The seed is a sealed record under `identity/`; with no sealed store this
-/// is refused and nothing is written (custody D5).
 pub fn ensure_wallet_state(
     data_root: &Path,
     chain_root: PersonaChainRoot,
@@ -157,14 +121,6 @@ pub fn ensure_wallet_state(
     Ok(seed)
 }
 
-/// Make a profile's wallet persona record, and the wallet if absent, in the
-/// wallet directory `wallet_dir` (persona document D22, D24). The record's
-/// chain root is the profile master's public key; doing it twice changes
-/// nothing.
-///
-/// # Errors
-///
-/// The wallet store's refusal: no sealed store, or a locked wallet.
 pub fn ensure_profile_record(
     wallet_dir: &Path,
     master: &personae::Ed25519PublicKey,
@@ -174,7 +130,6 @@ pub fn ensure_profile_record(
     Ok(chain_root)
 }
 
-/// The roster label a wallet made here starts with: the machine's name.
 fn this_device_label() -> String {
     ["COMPUTERNAME", "HOSTNAME"]
         .iter()
@@ -368,9 +323,6 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
-    // Test builds pick no implicit OS store, so a root with none installed is
-    // the same on every platform. The lock keeps another test's process-wide
-    // provider (the seam the macOS envelope uses) from standing in.
     #[test]
     fn a_fresh_auto_os_install_without_a_store_is_still_no_sealed_store() {
         let _serial = crate::custody::auto_unlock_provider::tests::SERIAL

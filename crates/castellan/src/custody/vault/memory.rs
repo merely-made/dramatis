@@ -1,27 +1,10 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// In-memory [`IdentityStorage`] for tests and ephemeral runs.
-///
-/// Profiles are held in a `Mutex<HashMap>`; a clone of the storage shares
-/// the same backing map so multiple consumers can see each other's
-/// profile updates. Not for production — see plan §3.2 for the production
-/// backends to come.
 #[derive(Default, Clone)]
 pub struct InMemoryStorage {
     inner: std::sync::Arc<std::sync::Mutex<HashMap<ProfileId, ProfileBytes>>>,
 }
 
-/// Wire-shaped representation of a profile for in-memory storage.
-///
-/// In a real backend this would be the at-rest encrypted form. Here we
-/// keep it as a structural clone so tests can round-trip without
-/// implementing serde plumbing yet.
 struct ProfileBytes {
     display_name: String,
     master_seed: Option<[u8; 32]>,
@@ -29,8 +12,6 @@ struct ProfileBytes {
     slots: HashMap<ProtocolKey, SerializedSlot>,
 }
 
-/// Storage-shaped slot — same shape as [`IdentitySlot`] but with cloneable
-/// payload bytes (so the storage map can hold and re-issue them).
 struct SerializedSlot {
     kind: String,
     payload: Vec<u8>,
@@ -41,7 +22,6 @@ struct SerializedSlot {
 }
 
 impl InMemoryStorage {
-    /// Construct an empty in-memory storage.
     pub fn new() -> Self {
         Self::default()
     }
@@ -155,8 +135,6 @@ impl IdentityStorage for InMemoryStorage {
             .collect())
     }
 
-    /// None: the fixture holds plaintext and has no key to forget, so a
-    /// vault over it refuses to lock.
     fn unlock_methods(&self) -> UnlockMethods {
         UnlockMethods::default()
     }

@@ -1,21 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The owner's client file and configuration as the custodian reads them.
-//! Forms an earlier build wrote (a service install's) are refused by name
-//! and left where they are.
-
 use std::path::Path;
 
 use custody_wire::{ServerExpectation, place::old_form};
 use serde::Deserialize;
 use serde_json::Value;
 
-/// The client file Djinn reads (`dramatis_resident::custodian::InstalledCustodian`),
-/// found under [`custody_wire::place`].
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClientFile {
@@ -38,8 +26,6 @@ impl ClientFile {
     }
 }
 
-/// Refuse a configuration written for a service install, a consent channel,
-/// or from before Djinn's grants and the consent mode left the file.
 pub fn check_config(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
         return Ok(());

@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One serial client worker; never block the UI while Djinn asks for consent.
 use crate::state::{Reply, Request, execute_at};
 use std::sync::{Arc, mpsc};
 use std::thread;
@@ -62,8 +55,6 @@ impl Worker {
 impl Drop for Worker {
     fn drop(&mut self) {
         self.tx.take();
-        // A native prompt belongs to Djinn, so closing this app must not wait
-        // for its dialog. The client thread owns no application state on disk.
         self.join.take();
     }
 }

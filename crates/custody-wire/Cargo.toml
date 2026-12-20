@@ -7,16 +7,12 @@ license.workspace = true
 repository.workspace = true
 description = "The custody contract between Djinn and its independently launched custodian: typed operations, zeroizing frames, OS-derived peer principals and the client"
 
-# No custody implementation lives here: a client links this crate, never
-# castellan. The custodian links both.
 [dependencies]
 base64.workspace = true
 blake3.workspace = true
-# The public identity views and intents (secret-free; personae, gaz, serde).
 dramatis.workspace = true
 insigne = { workspace = true, features = ["digest"] }
 serde = { workspace = true, features = ["derive"] }
-# What the OS says about a peer; this crate keeps the custodian policy over it.
 peer-facts.workspace = true
 serde_json.workspace = true
 zeroize = "1"

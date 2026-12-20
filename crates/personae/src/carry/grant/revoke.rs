@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Withdrawing a device grant, as statements that travel.
-//!
-//! The wallet's old `revoked` list was local: it answered "is this device
-//! revoked?" for the machine holding it and for nobody else. These statements
-//! are the portable form, verifiable by anyone holding the issuer's public
-//! key, which is what revoking a stolen station has to mean.
-
 use crate::delegation::DelegationError;
 use crate::delegation::Issue;
 use crate::IdentityProvider;
@@ -20,18 +7,6 @@ use insigne::delegation::{
 
 use super::DeviceGrantSet;
 
-/// Withdraw every certificate in a grant set, as portable signed statements.
-///
-/// Each statement is signed by the authority that issued the certificate it
-/// withdraws: `device_authority` for the device-scoped certificate, and each
-/// persona's profile master, from `persona_masters`, for its own (D21). `RevocationLedger::revokes` refuses a statement
-/// whose declared issuer does not match the certificate's, so signing them any
-/// other way would produce statements nobody honours.
-///
-/// This is what a local `revoked` list could never be. A radio, a peer, or a
-/// second device can verify one of these against the issuer's public key
-/// alone, which is what makes revoking a stolen station mean something beyond
-/// the wallet that issued it.
 pub fn revoke_device_grant_set<D: IdentityProvider, P: IdentityProvider>(
     device_authority: &D,
     mut persona_masters: impl FnMut(crate::PersonaId) -> Result<P, DelegationError>,
@@ -125,9 +100,6 @@ mod tests {
         }
     }
 
-    /// The ledger refuses a statement whose declared issuer does not match the
-    /// certificate's, so each statement has to be signed by the authority that
-    /// granted it. This asserts the pairing rather than trusting it.
     #[test]
     fn a_revocation_is_signed_by_the_authority_that_granted_it() {
         let set = set(

@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A start with no native box and no terminal waits with identity pending
-//! (custody D20): `open_custody` returns the locked host inside
-//! `limits::NONINTERACTIVE`, and an `Operation::Unlock` sent over
-//! custody-wire by another process, which stands in for Djinn's own unlock
-//! command, opens it. A local pipe or socket only.
-
 #![cfg(all(any(unix, windows), not(feature = "passphrase-fd")))]
 
 use std::io::{Read, Write};
@@ -30,7 +18,6 @@ use dramatis_resident::startup_vault::{self, Answer, Ask, Prompt};
 const PASSPHRASE: &str = "fixture-passphrase";
 const CLIENT_FILE: &str = "D14_UNLOCK_CLIENT_FILE";
 
-/// Nothing to ask with: no native box, no terminal.
 struct NothingToAskWith;
 
 impl Prompt for NothingToAskWith {
@@ -48,8 +35,6 @@ fn client(file: &Path) -> Client {
     Client::open(&connector, &installed.server).unwrap()
 }
 
-/// The second process: it reads the passphrase on stdin and unlocks the
-/// custodian named by the client file. It does nothing in an ordinary run.
 #[test]
 fn unlock_client_process() {
     let Some(file) = std::env::var_os(CLIENT_FILE) else {
@@ -66,7 +51,6 @@ fn unlock_client_process() {
     assert!(matches!(outcome, Outcome::Success { answer: WireAnswer::Unlocked { .. } }), "{outcome:?}");
 }
 
-/// Serve a locked custodian where the resident derives its endpoint.
 fn serve_locked(root: &Path, profiles: &[(&str, &str, [u8; 32])]) -> fixture::Fixture {
     let served = fixture::start(
         &root.join("custodian"),
@@ -79,14 +63,10 @@ fn serve_locked(root: &Path, profiles: &[(&str, &str, [u8; 32])]) -> fixture::Fi
         },
     )
     .unwrap();
-    // The resident derives the endpoint from the root the fixture serves at.
-    // SAFETY: the tests in this file take ENV_LOCK, and nothing else here
-    // reads the variable concurrently.
     unsafe { std::env::set_var(custody_wire::place::HOME_ENV, root.join("custodian")) };
     served
 }
 
-/// The second process unlocks the custodian with the passphrase.
 fn unlock_from_another_process(client_file: &Path) {
     let mut child = Command::new(std::env::current_exe().unwrap())
         .args(["unlock_client_process", "--exact", "--nocapture", "--test-threads=1"])
@@ -178,13 +158,11 @@ fn a_late_unlock_holding_another_profile_keeps_identity_pending_and_names_both()
     assert!(status.persona_public_key.is_none(), "identity stays pending");
     assert_eq!(status.profile_mismatch.as_ref(), Some(&mismatch), "the status carries it for the surface");
 
-    // Key calls refuse and name both profiles, though the custodian is unlocked.
     let refused = format!("{:?}", custody.host.derive_secret(b"salt").err().expect("a release refuses"));
     assert!(refused.contains("identity is pending") && refused.contains("owner") && refused.contains("other"), "{refused}");
     let signed = custody.host.sign(KeySource::Persona, None, b"salt", b"message");
     assert!(format!("{signed:?}").contains("identity is pending"), "{signed:?}");
     assert!(custody.host.retained_keys(&[b"salt".to_vec()]).is_err());
-    // Device revoke acts on the held profile, so its intent waits too.
     let revoked = custody.host.apply_intent(dramatis::intents::DEVICE_REVOKE_INTENT, b"");
     assert!(format!("{revoked:?}").contains("identity is pending"), "{revoked:?}");
 }

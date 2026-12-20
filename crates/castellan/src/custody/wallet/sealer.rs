@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The wallet's codicil sealer for a persona's current private epoch: the
-//! loader half of pandect's `WalletEpochSealer`, moved with the epoch bridge
-//! (dramatis repo plan, DR-B, D8). pandect keeps the sealer itself, built from
-//! an epoch its caller holds.
-
 use std::io;
 use std::path::Path;
 
@@ -17,9 +6,6 @@ use sporran::WalletEpochSealer;
 
 use super::load_persona_epoch_bridge;
 
-/// Build a sealer from a persona's current private epoch, or `None` when the
-/// persona has no staged epoch yet. The caller chooses the refusal policy;
-/// private retained-content custody requires a sealer and refuses `None`.
 pub fn epoch_sealer_for_persona(
     data_root: &Path,
     persona: PersonaId,
@@ -27,8 +13,6 @@ pub fn epoch_sealer_for_persona(
     sealer_at_epoch(data_root, persona, None)
 }
 
-/// Read one retained epoch without choosing it as the wallet's writing head.
-/// The caller still owns vault-lock and profile admission.
 pub fn unseal_persona_payload(
     data_root: &Path,
     persona: PersonaId,
@@ -95,7 +79,6 @@ mod tests {
 
     #[test]
     fn for_persona_is_none_without_a_staged_epoch() {
-        // No wallet state on this path, so there is no epoch to seal under.
         let dir = std::env::temp_dir().join("mere-codicil-seal-none-probe");
         let _ = std::fs::remove_dir_all(&dir);
         let sealer = epoch_sealer_for_persona(&dir, PersonaId::new()).unwrap();
@@ -104,8 +87,6 @@ mod tests {
 
     #[test]
     fn for_persona_builds_a_working_sealer_from_a_staged_epoch() {
-        // The path the meerkat wiring relies on: real wallet state -> for_persona
-        // -> a sealer that actually seals and unseals.
         use crate::custody::wallet::{
             ensure_wallet_state, load_persona_wallet, stage_persona_private_epoch,
         };

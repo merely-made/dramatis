@@ -1,37 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Revocation: closing a machine's access without visiting it.
-//!
-//! Two layers, because they answer different questions.
-//!
-//! 1. **The ledger stops minting.** A revoked device gets no new
-//!    certificates from this vault, so its reach ends when the last one it
-//!    holds expires — at most [`crate::ssh_ca::MAX_CERT_TTL_MS`]. This needs
-//!    no contact with any host at all, which is the point: the machines
-//!    that must forget a stolen laptop are exactly the ones you may not be
-//!    able to reach in the minutes that matter.
-//! 2. **The KRL closes it now.** OpenSSH's Key Revocation List, named by
-//!    `RevokedKeys` in `sshd_config`, refuses matching certificates at
-//!    once. It costs a root-side deploy per host, so it is the second line
-//!    rather than the first.
-//!
-//! Revocation is keyed by **device serial**, not by grant id. A self-grant
-//! is re-issued on each mint and its id is new every time, so revoking an
-//! id closes one certificate and nothing else; the serial is derived from
-//! the device and is stable across every certificate that device carries.
-//! Grant ids are still recorded, and still emitted as `id:` lines, because
-//! they are what `sshd` logs and what an auditor reads back.
-//!
-//! This module renders a KRL *specification*: the text
-//! `ssh-keygen -k -s <ca> -f <krl>` compiles into the binary format. It
-//! does not shell out; the ceremony belongs to the CLI.
-//!
-//! Feature `ssh`.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -40,45 +6,30 @@ use crate::ssh_ca::{device_serial, key_id_for};
 use crate::vault::ProtocolKey;
 use insigne::delegation::{DelegationId, SignedDelegationRevocation};
 
-/// The `mod_id` the revocation ledger is stored under.
 pub const REVOCATION_MOD_ID: &str = "ssh-revocations";
 
-/// One revoked device, and what is known about why.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RevokedDevice {
-    /// The certificate serial every certificate for this device carries.
     pub serial: u64,
-    /// Human-readable name, for the operator reading a ledger back.
     pub label: String,
-    /// When the revocation was authored.
     pub at_ms: u64,
-    /// Grant ids revoked along the way, newest last.
     pub grants: Vec<DelegationId>,
 }
 
-/// The vault's record of what it will no longer certify.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RevocationLedger {
     devices: BTreeMap<u64, RevokedDevice>,
-    /// Days a host certificate lives when the command names none; absent,
-    /// [`DEFAULT_HOST_CERT_DAYS`]. One per persona CA, set with `ca --host-days`.
     #[serde(default)]
     host_cert_days: Option<u64>,
 }
 
-/// The host-certificate lifetime when the persona sets none.
 pub const DEFAULT_HOST_CERT_DAYS: u64 = 365;
 
 impl RevocationLedger {
-    /// An empty ledger.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Record a signed revocation, returning whether it was accepted.
-    ///
-    /// The signature is checked here rather than trusted: a ledger that
-    /// folds unchecked statements is a ledger anyone can write to.
     pub fn fold(&mut self, revocation: &SignedDelegationRevocation, label: &str) -> bool {
         let Ok(checked) = revocation.check() else {
             return false;
@@ -98,12 +49,10 @@ impl RevocationLedger {
         true
     }
 
-    /// Days a host certificate lives by default for this CA.
     pub fn host_cert_days(&self) -> u64 {
         self.host_cert_days.unwrap_or(DEFAULT_HOST_CERT_DAYS)
     }
 
-    /// Set the default host-certificate days; zero is refused.
     pub fn set_host_cert_days(&mut self, days: u64) -> bool {
         if days == 0 {
             return false;
@@ -112,26 +61,18 @@ impl RevocationLedger {
         true
     }
 
-    /// Whether this device may still be certified.
     pub fn is_revoked(&self, serial: u64) -> bool {
         self.devices.contains_key(&serial)
     }
 
-    /// Every revoked device, by serial.
     pub fn devices(&self) -> impl Iterator<Item = &RevokedDevice> {
         self.devices.values()
     }
 
-    /// Whether anything is revoked at all.
     pub fn is_empty(&self) -> bool {
         self.devices.is_empty()
     }
 
-    /// Render the KRL specification `ssh-keygen -k` compiles.
-    ///
-    /// One `serial:` line per revoked device closes every certificate that
-    /// device carries; the `id:` lines beneath it name the specific grants,
-    /// which is redundant for enforcement and useful for reading.
     pub fn krl_spec(&self) -> String {
         let mut out = String::from("# personae revocation list\n");
         for device in self.devices.values() {
@@ -148,7 +89,6 @@ impl RevocationLedger {
     }
 }
 
-/// The protocol key the ledger stores under.
 pub fn ledger_key() -> ProtocolKey {
     ProtocolKey::new(REVOCATION_MOD_ID, None)
 }
@@ -198,9 +138,6 @@ mod tests {
         assert!(!ledger.is_revoked(serial_for_device(device(2))));
     }
 
-    /// The whole reason revocation is keyed by device: a self-grant is
-    /// re-issued per mint, so two mints from one machine carry two ids and
-    /// one serial. Revoking either id must close both.
     #[test]
     fn two_grants_from_one_device_share_one_serial() {
         let provider = InMemoryProvider::from_seed([1; 32]);
@@ -225,7 +162,6 @@ mod tests {
             &revocation(&provider, device(1), first.certificate.id()),
             "laptop",
         );
-        // The second grant was never named, and is closed anyway.
         assert!(ledger.is_revoked(device_serial(&second.certificate.scope.resource)));
     }
 

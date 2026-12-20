@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The retained per-device wrapping keys that let a later epoch rotation
-//! refresh a grant without rerunning the pairing ceremony.
-
 use std::io;
 use std::path::Path;
 
@@ -18,11 +9,8 @@ use uuid::Uuid;
 use super::secrets::{io_backend_error, wallet_local_secret_store};
 use super::*;
 
-/// Where an enrolled machine keeps the wrapping keys of its own pairings.
 const KEPT_WRAPPING_KEYS_FILENAME: &str = "kept-wrapping-keys.json";
 
-/// The wrapping keys this machine kept from being enrolled, by persona
-/// (persona document D47).
 #[derive(Default, Serialize, Deserialize)]
 struct KeptWrappingKeys {
     schema_version: u32,
@@ -48,8 +36,6 @@ fn kept_wrapping_keys(data_root: &Path) -> io::Result<Option<KeptWrappingKeys>> 
     store.load_record(relative).map_err(io_backend_error)
 }
 
-/// Keep the wrapping key of the pairing that enrolled this machine for
-/// `persona`, sealed under this machine's own store.
 pub(crate) fn keep_wrapping_key(
     data_root: &Path,
     persona: PersonaId,
@@ -73,7 +59,6 @@ pub(crate) fn keep_wrapping_key(
     store.save_record(relative, &kept).map_err(io_backend_error)
 }
 
-/// The wrapping key this machine kept for `persona`, if any.
 pub(crate) fn load_kept_wrapping_key(
     data_root: &Path,
     persona: PersonaId,

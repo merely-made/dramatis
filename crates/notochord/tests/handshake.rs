@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! V6/N0: the bounded session handshake, and the attacks it must refuse.
-//!
-//! Note the two-role shape throughout: the responder passes [`SessionFacts`]
-//! (what its carrier observed), while the initiator signs against a
-//! [`ProofBinding`] built from its *own* transport identity. The proof
-//! verifies only when the two independently derive the same bytes.
-
 use personae::delegation::Issue;
 use std::collections::BTreeMap;
 
@@ -111,17 +98,14 @@ fn hello_from(
     .expect("issue hello")
 }
 
-/// An iroh-shaped connection, as the responder observes it.
 fn carrier_authenticating(initiator: [u8; 32]) -> SessionFacts {
     SessionFacts::authenticated(PROTOCOL, CarrierKind::Iroh, initiator)
 }
 
-/// The same connection as the initiator signs it: from its own identity.
 fn initiator_binding(own_identity: [u8; 32]) -> ProofBinding {
     ProofBinding::initiator(PROTOCOL, Some(own_identity), None)
 }
 
-/// A Reticulum-shaped connection: no carrier identity, but a shared link.
 fn reticulum_facts(link: [u8; 16]) -> SessionFacts {
     SessionFacts::new(PROTOCOL, CarrierKind::Reticulum).with_ingress(Some(3), Some(link))
 }
@@ -178,17 +162,12 @@ fn an_authorized_hello_is_admitted_and_the_reply_decodes() {
 
 #[test]
 fn a_valid_certificate_presented_by_the_wrong_carrier_peer_is_rejected() {
-    // The iroh property the plan names: a stranger holds a perfectly good
-    // certificate issued to the member, and replays that authority over their
-    // own authenticated connection.
     let policy = policy(ServiceAccess::MemberOnly);
     let ledger = RevocationLedger::new();
     let stranger_key = stranger().master_public_key().to_bytes();
 
-    // The carrier authenticated the stranger, not the member.
     let facts = carrier_authenticating(stranger_key);
     let binding = initiator_binding(stranger_key);
-    // The stranger signs honestly, for themself, but presents the member grant.
     let hello = hello_from(&stranger(), &binding, vec![member_grant_to(member_key())]);
     let bytes = hello.encode(&policy.limits).expect("encode");
 
@@ -202,8 +181,6 @@ fn a_valid_certificate_presented_by_the_wrong_carrier_peer_is_rejected() {
 
 #[test]
 fn a_claimed_subject_cannot_overwrite_a_carrier_authenticated_peer() {
-    // N0 receipt. The carrier proved the stranger; the hello claims to be the
-    // member and carries the member's grant. The fact must win over the claim.
     let policy = policy(ServiceAccess::Public);
     let ledger = RevocationLedger::new();
     let stranger_key = stranger().master_public_key().to_bytes();
@@ -215,15 +192,11 @@ fn a_claimed_subject_cannot_overwrite_a_carrier_authenticated_peer() {
     let bytes = hello.encode(&policy.limits).expect("encode");
 
     let (_, decision) = respond(&policy, &ledger, &bytes, &facts, NOW_MS, 0);
-    // The forged subject breaks the proof before policy even weighs in, which
-    // is the stronger of the two refusals available here.
     assert_eq!(reason(&decision), DenyReason::SessionProofInvalid);
 }
 
 #[test]
 fn a_hello_claiming_another_identity_fails_its_proof() {
-    // The subject field says "member", but the signer is the stranger. The
-    // attestation binds the derived key to its own master, so this cannot pass.
     let policy = policy(ServiceAccess::MemberOnly);
     let ledger = RevocationLedger::new();
     let binding = initiator_binding(member_key());
@@ -238,8 +211,6 @@ fn a_hello_claiming_another_identity_fails_its_proof() {
 
 #[test]
 fn reticulum_admits_a_proved_subject_with_no_carrier_identity() {
-    // N0 receipt: best-effort acceptance reports no authenticated initiator,
-    // and the session proof alone establishes the subject.
     let policy = policy(ServiceAccess::MemberOnly);
     let ledger = RevocationLedger::new();
     let link = [0xaa; 16];
@@ -259,8 +230,6 @@ fn reticulum_admits_a_proved_subject_with_no_carrier_identity() {
 
 #[test]
 fn a_proof_replayed_on_a_different_link_is_rejected() {
-    // The transcript binds the shared link, so a hello captured on one link
-    // does not verify on another.
     let policy = policy(ServiceAccess::MemberOnly);
     let ledger = RevocationLedger::new();
     let link = [0xaa; 16];
@@ -290,9 +259,6 @@ fn a_proof_replayed_on_a_different_link_is_rejected() {
 
 #[test]
 fn a_differing_local_interface_does_not_break_the_proof() {
-    // N0 receipt, and the deliberate asymmetry: the link is shared and signed,
-    // but the interface id is local to whoever assigned it. Binding it would
-    // reject every honest session.
     let policy = policy(ServiceAccess::MemberOnly);
     let ledger = RevocationLedger::new();
     let link = [0xaa; 16];
@@ -303,7 +269,6 @@ fn a_differing_local_interface_does_not_break_the_proof() {
     );
     let bytes = hello.encode(&policy.limits).expect("encode");
 
-    // The responder saw the same link over a wildly different interface number.
     let responder_facts =
         SessionFacts::new(PROTOCOL, CarrierKind::Reticulum).with_ingress(Some(9_999), Some(link));
     let (_, decision) = respond(&policy, &ledger, &bytes, &responder_facts, NOW_MS, 0);
@@ -352,7 +317,6 @@ fn an_oversized_hello_is_refused_without_being_parsed() {
 
 #[test]
 fn too_many_certificates_are_refused_by_both_sides() {
-    // Roomy byte budget on both sides so the count is the only bound in play.
     let mut policy = policy(ServiceAccess::MemberOnly);
     policy.limits = HandshakeLimits {
         max_hello_bytes: 8_192,
@@ -435,8 +399,6 @@ fn a_good_proof_does_not_open_a_service_the_owner_has_not_offered() {
     assert_eq!(reason(&decision), DenyReason::ServiceNotOffered);
 }
 
-// ─── Vault lock ruling 46: a session signer bound to its network ─────────
-
 const OTHER_NETWORK: NetworkId = NetworkId([9; 32]);
 
 fn bound_hello_from<P: IdentityProvider>(
@@ -468,8 +430,6 @@ fn admitted(hello: &SessionHello) -> bool {
         .is_accept()
 }
 
-/// The global salt still admits (old-style hellos are unchanged), and so
-/// does the signer bound to the hello's own network.
 #[test]
 fn both_signer_salts_are_accepted_for_their_own_network() {
     let binding = initiator_binding(member_key());
@@ -481,8 +441,6 @@ fn both_signer_salts_are_accepted_for_their_own_network() {
     assert_ne!(bound.session_signer, global.session_signer);
 }
 
-/// Answers the salt bound to `NETWORK` with `OTHER_NETWORK`'s key and
-/// attestation: a signer bound to one network presented on another.
 struct Rebound(InMemoryProvider);
 
 impl Rebound {
@@ -524,8 +482,6 @@ fn a_signer_bound_to_another_network_is_refused() {
     assert!(!admitted(&hello));
 }
 
-/// A restricted provider holding only the bound signer opens its own
-/// network, and cannot make a remote-style (global salt) hello.
 #[test]
 fn a_retained_bound_signer_cannot_make_a_global_hello() {
     let binding = initiator_binding(member_key());

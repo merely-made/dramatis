@@ -1,50 +1,29 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Preserved Card JSON, with validation of the mapped RFC 9553 shapes.
-
 use iri_string::types::UriStr;
 use serde_json::{Map, Value};
 
 use super::{ExchangeError, invalid, strict_json};
 
-/// A JSContact Card retaining original map ids and unmapped JSON properties.
-///
-/// Validation covers metadata, name, nicknames, online services, crypto resources,
-/// email and phone shapes. Other standard properties are retained opaquely;
-/// this is not a full RFC 9553 schema validator. Parsing never dereferences URIs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Card(Value);
 
 impl Card {
-    /// Parse one Card, refusing duplicate object names at every depth and
-    /// trailing input. JSON's normal recursion limit remains enabled.
     pub fn parse(bytes: &[u8]) -> Result<Self, ExchangeError> {
         Self::from_value(strict_json::parse(bytes)?)
     }
 
-    /// Validate an already-parsed value. Duplicate names cannot be recovered
-    /// from a Value; prefer `parse` at an untrusted byte boundary.
     pub fn from_value(value: Value) -> Result<Self, ExchangeError> {
         validate(&value)?;
         Ok(Self(value))
     }
 
-    /// Serialize without losing unknown fields or changing original map ids.
-    /// This preserves JSON values, not whitespace or property ordering.
     pub fn to_json(&self) -> Result<Vec<u8>, ExchangeError> {
         serde_json::to_vec(&self.0).map_err(|error| invalid(error.to_string()))
     }
 
-    /// The source exchange object, including properties Gaz does not map.
     pub fn as_value(&self) -> &Value {
         &self.0
     }
 
-    /// The original identifier. JSContact permits URIs and free text here.
     pub fn uid(&self) -> &str {
         self.0["uid"].as_str().expect("validated uid")
     }

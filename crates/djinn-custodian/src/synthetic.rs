@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The 2026-10-22 synthetic custody core linked by the signed macOS
-//! receiving fixture through its C ABI. Kept so that harness still builds;
-//! the portable service is [`crate::core`].
-//!
-//! Uses Castellan's real sealed-profile format and IdentityVault. No keys are
-//! returned to IPC clients. The native host authenticates peers and obtains
-//! the storage key from its own OS group. This first integration accepts only
-//! an explicitly marked synthetic vault; no product consumer is wired to it.
-//! Native confirmation is a separate in-process call, never a client operation.
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use castellan::custody::{IdentityStorage, IdentityVault, Profile, SealedProfileStorage};
 use personae::{Ed25519Keypair, IdentityProvider, ProfileId};
@@ -39,8 +24,6 @@ const MAX_SESSION_USES: u16 = 8;
 const CONFIRMATION_TTL: Duration = Duration::from_secs(120);
 const SESSION_TTL: Duration = Duration::from_secs(60);
 
-/// Immutable native-host configuration, read only after its signed resources
-/// and protected installation location have been validated.
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SyntheticConfig {
@@ -57,8 +40,6 @@ fn storage(_: personae::IdentityError) -> Refusal {
     Refusal("vault-storage")
 }
 
-/// All client operations. There is deliberately no approve/decision/unlock-
-/// credential operation. An extra approved/confirmed field fails decoding.
 #[derive(Deserialize)]
 #[serde(tag = "op", deny_unknown_fields)]
 enum Request {
@@ -114,8 +95,6 @@ struct Session {
     deadline: Instant,
 }
 
-/// Public-only facts shown by the native owner. Tickets cannot be submitted
-/// through dispatch; only the native host can complete a confirmation.
 #[derive(Serialize)]
 pub struct Confirmation {
     pub ticket: String,
@@ -142,16 +121,11 @@ pub struct Custodian {
 }
 
 impl Custodian {
-    /// Reopen only. Missing/corrupt records never regenerate an identity.
-    /// Every existing vault starts locked before any profile is decrypted.
-    /// A same-user app removing the advisory marker cannot authorize unlock.
     pub fn open_synthetic(config: SyntheticConfig, key: Zeroizing<[u8; 32]>) -> Result<Self> {
         drop(key);
         Self::open(config, Zeroizing::new([0; 32]), false)
     }
 
-    /// First-run native composition only: the OS key provider must have just
-    /// created this run's unique item. Never call this for an existing OS key.
     pub fn create_synthetic(config: SyntheticConfig, key: Zeroizing<[u8; 32]>) -> Result<Self> {
         if config.directory.join("profiles").exists() {
             return Err(Refusal("synthetic-vault-already-exists"));
@@ -322,7 +296,6 @@ impl Custodian {
                 Ok(Dispatch::Reply(json!({"ok":true})))
             },
             Request::Lock { instance } => {
-                // Repeating lock retries a failed persisted barrier.
                 if instance != self.instance {
                     return Err(Refusal("stale-instance"));
                 }
@@ -366,7 +339,6 @@ impl Custodian {
         }))
     }
 
-    /// Native host only. There is no serialized client route to this method.
     pub fn complete_confirmation(&mut self, ticket: &str, accepted: bool) -> Result<Value> {
         let pending = self
             .pending
@@ -417,9 +389,6 @@ impl Custodian {
     }
 
     pub fn lock(&mut self) -> Result<()> {
-        // Drop the *whole* owning vault/storage: no retained key/provider clone.
-        // This service owns OS-key retrieval; generic passphrase unlock is not
-        // advertised or fabricated to make IdentityVault::lock accept a lock.
         self.vault.take();
         self.pending.clear();
         self.sessions.clear();
@@ -430,8 +399,6 @@ impl Custodian {
         castellan::custody::persist_lock(&self.config.directory).map_err(storage_error)
     }
 
-    /// Native OS-confirmed key handoff only, never an IPC credential. Failed
-    /// unlock or marker clear leaves every operation locked and grants revoked.
     pub fn unlock_after_native_confirmation(&mut self, key: Zeroizing<[u8; 32]>) -> Result<()> {
         if self.vault.is_some() {
             return Err(Refusal("already-unlocked"));

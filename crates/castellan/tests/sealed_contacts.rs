@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Gaz M1 host receipt: actual wallet epochs, Castellan, and disk reopening.
 #![cfg(all(feature = "keeper", not(target_arch = "wasm32")))]
 
 use std::path::Path;
@@ -35,9 +28,7 @@ fn host(root: Option<&Path>) -> Host {
     )
 }
 
-/// Stage the persona whose profile master is seeded from `n` (D21, D23).
 fn stage(root: &Path, n: u8) -> PersonaId {
-    // One store per data root: a wallet's secrets are never kept raw.
     if castellan::custody::os_kek::os_kek_store(root).is_none() {
         castellan::custody::os_kek::install_memory_os_kek(root);
     }
@@ -51,8 +42,6 @@ fn stage(root: &Path, n: u8) -> PersonaId {
         .unwrap()
         .unwrap()
         .private_epoch_head;
-    // Same fixture secret for both personas: refusal must depend on persona
-    // binding as well as possession of the epoch secret.
     stage_persona_private_epoch(root, persona, epoch, b"receipt-private-epoch").unwrap();
     persona
 }
@@ -115,9 +104,6 @@ fn disk_receipt<C: Codec>() {
         drop(raw);
         drop(keeper);
 
-        // Examine the complete durable file, including redb's old pages, after
-        // all handles close. A JSON *and* binary positive control prevents an
-        // absence assertion from passing just because the petname was encoded.
         let encoded = C::encode(&expected).unwrap();
         assert!(encoded.windows(name.len()).any(|w| w == name.as_bytes()));
         let disk = std::fs::read(&path).unwrap();

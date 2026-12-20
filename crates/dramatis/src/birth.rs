@@ -1,36 +1,16 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Reusable asserted birth facts, independent of credentials and calculations.
-//!
-//! Gregorian civil inputs are preserved as supplied. Unknown time has no clock
-//! value. UTC, timezone resolution and chart results belong to separate derived
-//! resources. The resident personal-facts domain owns revisions and admission;
-//! these plain values confer no access and perform no storage or disclosure.
-
 use serde::{Deserialize, Serialize};
 
 use crate::subject::SubjectRef;
 pub use crate::validation::ValidationError;
 use crate::validation::{nonempty, require, validated_deserialize};
 
-/// Supported original-facts schema; not a calculation schema.
 pub const BIRTH_FACTS_SCHEMA: &str = "dramatis.birth-facts/v1";
-/// Largest supported uncertainty radius for an approximate civil time.
 pub const MAX_BIRTH_TIME_UNCERTAINTY_SECONDS: u32 = 86_400;
 
-/// Original date, interpreted in the proleptic Gregorian calendar.
-/// Other calendars require explicit upstream conversion with separate evidence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct CivilDate {
-    /// Gregorian year, 1 through 9999 (no year zero).
     pub year: i32,
-    /// Month, 1 through 12.
     pub month: u8,
-    /// Day, validated against month and leap year.
     pub day: u8,
 }
 
@@ -41,14 +21,12 @@ validated_deserialize!(CivilDate {
 });
 
 impl CivilDate {
-    /// Construct a valid civil date without timezone interpretation.
     pub fn new(year: i32, month: u8, day: u8) -> Result<Self, ValidationError> {
         let value = Self { year, month, day };
         value.validate()?;
         Ok(value)
     }
 
-    /// Validate Gregorian range and leap-day rules after any mutation.
     pub fn validate(&self) -> Result<(), ValidationError> {
         require(
             (1..=9999).contains(&self.year),
@@ -76,17 +54,11 @@ impl CivilDate {
     }
 }
 
-/// Original local civil time assertion, not a resolved instant.
-/// Serde uses external tags; binary variant order is Unknown, Known, Approximate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "BirthTimeWire")]
 pub enum BirthTime {
-    /// No time was supplied. Never default this to noon or midnight.
     Unknown,
-    /// Reported clock time; even exact civil time may resolve ambiguously.
     Known { hour: u8, minute: u8, second: u8 },
-    /// Estimate with a positive uncertainty radius in seconds on either side.
-    /// This is not a UTC interval; local date boundaries may be crossed.
     Approximate {
         hour: u8,
         minute: u8,
@@ -145,7 +117,6 @@ impl TryFrom<BirthTimeWire> for BirthTime {
 }
 
 impl BirthTime {
-    /// Construct a known local clock time.
     pub fn known(hour: u8, minute: u8, second: u8) -> Result<Self, ValidationError> {
         let value = Self::Known {
             hour,
@@ -156,7 +127,6 @@ impl BirthTime {
         Ok(value)
     }
 
-    /// Construct an approximate local time with a bounded uncertainty radius.
     pub fn approximate(
         hour: u8,
         minute: u8,
@@ -173,7 +143,6 @@ impl BirthTime {
         Ok(value)
     }
 
-    /// Check the supplied clock without inventing or resolving an instant.
     pub fn validate(&self) -> Result<(), ValidationError> {
         let (hour, minute, second) = match *self {
             Self::Unknown => return Ok(()),
@@ -206,17 +175,11 @@ impl BirthTime {
     }
 }
 
-/// Place as supplied, with optional coordinates and explicit stated precision.
-/// The label is not a geocoding or verified identity claim.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct BirthPlace {
-    /// Original supplied place label, without normalization.
     pub label: String,
-    /// Optional signed latitude in millionths of a degree.
     pub latitude_microdegrees: Option<i32>,
-    /// Optional signed longitude, required if latitude is supplied.
     pub longitude_microdegrees: Option<i32>,
-    /// E.g. city, hospital, or a stated uncertainty; preserved verbatim.
     pub precision: String,
 }
 
@@ -226,7 +189,6 @@ validated_deserialize!(BirthPlace {
 });
 
 impl BirthPlace {
-    /// Construct a place; coordinates must be supplied together or both absent.
     pub fn new(
         label: String,
         latitude_microdegrees: Option<i32>,
@@ -243,7 +205,6 @@ impl BirthPlace {
         Ok(value)
     }
 
-    /// Validate text and inclusive coordinate bounds without geocoding.
     pub fn validate(&self) -> Result<(), ValidationError> {
         nonempty(&self.label, "place.label")?;
         nonempty(&self.precision, "place.precision")?;
@@ -270,26 +231,21 @@ impl BirthPlace {
     }
 }
 
-/// Attribution of the asserted facts, not a proof of their truth.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct FactSource {
-    /// Supplied attribution, not an authenticity conclusion.
     pub label: String,
-    /// Optional source locator, interpreted by the receiving data owner.
     pub reference: Option<String>,
 }
 
 validated_deserialize!(FactSource { label: String, reference: Option<String> });
 
 impl FactSource {
-    /// Construct nonempty source attribution with an optional source locator.
     pub fn new(label: String, reference: Option<String>) -> Result<Self, ValidationError> {
         let value = Self { label, reference };
         value.validate()?;
         Ok(value)
     }
 
-    /// Validate the label and any provided locator after mutation.
     pub fn validate(&self) -> Result<(), ValidationError> {
         nonempty(&self.label, "source.label")?;
         if let Some(reference) = &self.reference {
@@ -299,25 +255,14 @@ impl FactSource {
     }
 }
 
-/// Versioned original facts for an explicit subject, independent of the actor.
-/// Mutable callers must revalidate before use/serialization/admission. Durable
-/// revision identity lives in the resident's resource envelope, not this value.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct BirthFacts {
-    /// Exact supported original-facts schema identifier.
     pub schema: String,
-    /// Who these facts concern, independently of the actor recording them.
     pub subject: SubjectRef,
-    /// Original Gregorian civil date, not a UTC date.
     pub date: CivilDate,
-    /// Original reported civil time or explicit absence/uncertainty.
     pub time: BirthTime,
-    /// Optional original place assertion with stated precision.
     pub place: Option<BirthPlace>,
-    /// Supplied IANA identifier text, preserved verbatim. Only nonemptiness is
-    /// checked here; the receiving resolver validates names and historical rules.
     pub timezone: Option<String>,
-    /// Attribution of this assertion; not a permission grant.
     pub source: FactSource,
 }
 
@@ -327,7 +272,6 @@ validated_deserialize!(BirthFacts {
 });
 
 impl BirthFacts {
-    /// Construct supported, validated facts without any UTC/timezone conversion.
     pub fn new(
         subject: SubjectRef,
         date: CivilDate,
@@ -349,8 +293,6 @@ impl BirthFacts {
         Ok(value)
     }
 
-    /// Validate the schema and every nested fact; no subject access or source
-    /// authenticity check is implied. SubjectRef's existing semantics remain.
     pub fn validate(&self) -> Result<(), ValidationError> {
         require(
             self.schema == BIRTH_FACTS_SCHEMA,

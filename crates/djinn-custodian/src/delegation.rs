@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A delegation signature's purpose and audience, checked against the bytes
-//! actually signed (§5.6). The H1 signing consumer is Graphshell's guest
-//! invitation and its withdrawal: insigne delegation certificates and
-//! revocations in the `mere.graphshell` domain, signed by that resource's
-//! scope key. The custodian decodes the canonical statement, rebuilds it
-//! with insigne and requires byte equality, then checks that its domain is
-//! the granted audience, its issuer is the open profile's master and the
-//! salt is exactly that statement's scope key. Anything else is not a
-//! delegation and is refused, so a delegation grant is no signing oracle.
-
 use insigne::delegation::{
     CapabilityScope, DelegationCertificate, DelegationId, DelegationParent, DelegationRevocation,
     delegation_signing_salt,
@@ -25,8 +9,6 @@ const CERTIFICATE_DOMAIN: &[u8] = b"personae/delegation-certificate/v1";
 const REVOCATION_DOMAIN: &[u8] = b"personae/delegation-revocation/v1";
 const MAX_STATEMENT_BYTES: usize = 64 * 1024;
 
-/// Check that `message` is a well-formed delegation statement in
-/// `audience`, issued by `master`, whose scope key is exactly `salt`.
 pub fn check(audience: &str, master: &[u8; 32], salt: &[u8], message: &[u8]) -> Result<(), Refusal> {
     if message.len() > MAX_STATEMENT_BYTES {
         return Err(Refusal("statement-too-large"));

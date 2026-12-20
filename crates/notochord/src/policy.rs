@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The owner's local policy and its deterministic session evaluator.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use insigne::delegation::path_covers;
@@ -18,38 +10,25 @@ use crate::types::{
     SUPPORTED_WIRE_VERSION, SessionClaims, SessionDecision, TrafficClass,
 };
 
-/// Version of the serialized policy shape.
 pub const POLICY_VERSION: u16 = 2;
 
-/// Who may use one service.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ServiceAccess {
-    /// The service is not offered.
     Disabled,
-    /// Anyone the transport delivers may connect; no authority required.
     Public,
-    /// Only subjects presenting a valid delegation chain may connect.
     MemberOnly,
 }
 
-/// The owner's rule for one service path.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServiceRule {
-    /// Who may use the service.
     pub access: ServiceAccess,
-    /// Admission domain this service accepts.
     pub domain: String,
-    /// Admission actions the owner offers at this service path.
     pub actions: BTreeSet<String>,
-    /// Whether a transport-authenticated peer is required (plan D4: this is
-    /// a transport fact; Reticulum best-effort sessions cannot satisfy it).
     pub require_transport_identity: bool,
-    /// Concurrent-session ceiling, when the owner sets one.
     pub max_sessions: Option<u32>,
 }
 
 impl ServiceRule {
-    /// Build one service rule with a deterministic action allow-list.
     pub fn new<I, A>(
         access: ServiceAccess,
         domain: impl Into<String>,
@@ -70,59 +49,34 @@ impl ServiceRule {
         }
     }
 
-    /// Whether the owner offers this admission action at the keyed path.
     pub fn offers(&self, action: &crate::RequestedAction) -> bool {
         self.domain == action.domain && self.actions.contains(&action.action)
     }
 }
 
-/// Whether this node carries Reticulum transit.
-///
-/// Deliberately not consulted by session evaluation: anonymous transit is an
-/// interface policy (plan D7), and keeping the axis independent is what lets
-/// a node publish a service without carrying transit or the reverse (D3).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransitPolicy {
-    /// Whether forwarding for others is offered at all.
     pub enabled: bool,
 }
 
-/// Whether this node announces itself for discovery.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiscoveryPolicy {
-    /// Whether the node announces its presence.
     pub announce: bool,
 }
 
-/// The owner's private network policy: every axis independent (plan D3).
-///
-/// This structure is local state. It is serializable for persistence, and it
-/// is never shared on the wire; signed offers (plan V9) describe current
-/// willingness without exposing it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LocalNetworkPolicy {
-    /// Serialized-shape version.
     pub version: u16,
-    /// The network this policy governs.
     pub network: NetworkId,
-    /// Profiles the owner accepts; each entry's `revision` is the minimum.
     pub accepted_profiles: Vec<ProfileRef>,
-    /// Root authorities the owner accepts delegation chains from.
     pub trusted_roots: Vec<TrustedRoot>,
-    /// Discovery axis.
     pub discovery: DiscoveryPolicy,
-    /// Service rules keyed by service path, e.g. `/services/murm`.
     pub services: BTreeMap<String, ServiceRule>,
-    /// Transit axis.
     pub transit: TransitPolicy,
-    /// Handshake bounds, always clamped to the compile-time ceilings.
     pub limits: HandshakeLimits,
 }
 
 impl LocalNetworkPolicy {
-    /// A closed policy for one network: nothing announced, nothing offered,
-    /// no transit, no trusted roots. Every axis opens by explicit owner
-    /// action.
     pub fn closed(network: NetworkId) -> Self {
         Self {
             version: POLICY_VERSION,
@@ -136,12 +90,10 @@ impl LocalNetworkPolicy {
         }
     }
 
-    /// Whether this node currently offers Reticulum transit.
     pub fn permits_transit(&self) -> bool {
         self.transit.enabled
     }
 
-    /// Whether this node currently announces itself.
     pub fn permits_discovery(&self) -> bool {
         self.discovery.announce
     }
@@ -152,11 +104,6 @@ impl LocalNetworkPolicy {
             .any(|accepted| accepted.id == profile.id && profile.revision >= accepted.revision)
     }
 
-    /// Find the most-specific service rule that structurally owns `path`.
-    ///
-    /// A base service may admit a capability for one owned child resource,
-    /// such as `/services/knot-publish/{publication}`. Exact rules still win
-    /// over their parents, and a shared string prefix is never enough.
     fn service_rule(&self, path: &str) -> Option<&ServiceRule> {
         self.services
             .iter()
@@ -165,19 +112,6 @@ impl LocalNetworkPolicy {
             .map(|(_, rule)| rule)
     }
 
-    /// Decide one incoming session.
-    ///
-    /// Takes the carrier's observations and the initiator's claims as separate
-    /// arguments, which is the whole point of the split: a caller physically
-    /// cannot put an application claim where a carrier fact belongs, because
-    /// [`SessionFacts`] is not decodable (Notochord N0).
-    ///
-    /// Deterministic over its inputs: facts, claims, the caller-supplied clock
-    /// `now_ms`, the revocation ledger, and `active_sessions` (the caller's
-    /// honest count of live sessions already admitted under this action's
-    /// rule). Evaluation order follows the plan: wire version, profile,
-    /// transport identity, delegation chain, action coverage, service rule,
-    /// capacity.
     pub fn evaluate(
         &self,
         facts: &SessionFacts,
@@ -189,8 +123,6 @@ impl LocalNetworkPolicy {
         self.evaluate_inner(facts, claims, ledger, now_ms, active_sessions, false)
     }
 
-    /// Called only after the secure entrypoint verified its transcript and
-    /// proved the channel key's relationship to the claimed subject.
     pub(crate) fn evaluate_secure_proved(
         &self,
         facts: &SessionFacts,
@@ -244,10 +176,6 @@ impl LocalNetworkPolicy {
         if rule.require_transport_identity && facts.authenticated_initiator.is_none() {
             return deny(DenyReason::TransportIdentityRequired);
         }
-        // D6: where the carrier proved the initiator, the claimed subject must
-        // be that initiator. Without this, a valid certificate issued to
-        // someone else could be replayed over an attacker's own authenticated
-        // connection. The fact wins over the claim, always.
         if !secure_subject_proved
             && let Some(initiator) = facts.authenticated_initiator
             && initiator != claims.subject
@@ -295,9 +223,6 @@ fn deny(reason: DenyReason) -> SessionDecision {
     SessionDecision::Deny { reason }
 }
 
-// The chain-shaped cases (expiry, revocation, widening, depth) live in the
-// tests/matrix.rs integration suite, which exercises the public surface end
-// to end with real personae statements.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -346,8 +271,6 @@ mod tests {
 
     #[test]
     fn used_chain_fault_variant_is_reachable_for_empty_chains() {
-        // Guard the mapping the matrix relies on: MemberOnly with no
-        // certificates must surface ChainFault::Empty, not a generic denial.
         assert_eq!(
             format!("{}", DenyReason::Delegation(ChainFault::Empty)),
             "delegation rejected: no delegation presented"

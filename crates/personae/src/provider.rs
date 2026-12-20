@@ -1,25 +1,11 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! [`IdentityProvider`] trait and reference implementations.
-
 use crate::{DerivedKeypair, Ed25519Keypair, Ed25519PublicKey, IdentityError};
 
 use insigne::DerivedKeyAttestation;
 use zeroize::Zeroizing;
 
-/// Read an attestation's keys as personae's key type.
-///
-/// insigne holds them as plain bytes since the 2026-09-24 move; bring this
-/// into scope for the typed accessors callers used before it.
 pub trait AttestationKeys {
-    /// The durable master public key that authorized the derived key.
     fn master_public_key(&self) -> Result<Ed25519PublicKey, IdentityError>;
 
-    /// The derived public key authorized by the master.
     fn derived_public_key(&self) -> Result<Ed25519PublicKey, IdentityError>;
 }
 
@@ -33,58 +19,21 @@ impl AttestationKeys for DerivedKeyAttestation {
     }
 }
 
-/// A source of identity for the Mere browser.
-///
-/// Implementors hold the user's master Ed25519 keypair and derive
-/// per-protocol keypairs deterministically from a master secret + a
-/// protocol-specific salt. **The master secret never leaves the provider.**
-///
-/// [`SealedIdentityProvider`] is the production implementation for hosts that
-/// already have an unlocked [`SealedRecordStorage`]. [`InMemoryProvider`] is
-/// intended for tests, ephemeral runtimes, and standalone use.
-///
-/// ## Why a trait?
-///
-/// Identity has two stable concerns (master public key + per-protocol
-/// derivation) and one platform-specific concern (where the master secret
-/// is stored: keychain, in-memory, hardware token, etc.). The trait
-/// separates them.
 pub trait IdentityProvider: Send + Sync {
-    /// The master public key.
-    ///
-    /// In Mere, the iroh `NodeId` is derived from this (per
-    /// [`transport`](https://crates.io/crates/transport)).
     fn master_public_key(&self) -> Ed25519PublicKey;
 
-    /// Derive a per-protocol keypair from a salt.
-    ///
-    /// Derivation is `BLAKE3-keyed(master_seed, salt)`, the result
-    /// becoming the seed of a new Ed25519 keypair (see
-    /// [`Ed25519Keypair::derive_child`]).
-    ///
-    /// Salts are protocol- or use-case-specific. Typical salts:
-    /// - Cable: the cabal key (32 bytes)
-    /// - MLS: the MLS group identifier
-    /// - Co-op: the session identifier
     fn derive_keypair(&self, salt: &[u8]) -> Result<Ed25519Keypair, IdentityError>;
 
-    /// [`derive_keypair`](Self::derive_keypair), typed as derived, for an API
-    /// that must never receive the master, such as a transport (vault lock
-    /// plan, ruling 96).
     fn derived_keypair(&self, salt: &[u8]) -> Result<DerivedKeypair, IdentityError> {
         self.derive_keypair(salt).map(DerivedKeypair::new)
     }
 
-    /// Certify the key derived from `salt` under this identity's master key.
     fn attest_derived_key(&self, salt: &[u8]) -> Result<DerivedKeyAttestation, IdentityError>;
 
-    /// The public half of `salt`'s key.
     fn derived_public_key(&self, salt: &[u8]) -> Result<Ed25519PublicKey, IdentityError> {
         self.derive_keypair(salt).map(|key| key.public_key())
     }
 
-    /// Sign `message` with `salt`'s key: its public half and the signature.
-    /// Custody signs inside and releases nothing (persona document D92).
     fn sign_derived(
         &self,
         salt: &[u8],
@@ -94,16 +43,12 @@ pub trait IdentityProvider: Send + Sync {
         Ok((key.public_key().to_bytes(), key.sign(message).to_bytes()))
     }
 
-    /// The 32 secret bytes for a salt declared as a secret: the seed
-    /// [`derive_keypair`](Self::derive_keypair) gives, never the keypair
-    /// (persona document D93).
     fn derive_secret(&self, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>, IdentityError> {
         self.derive_keypair(salt)
             .map(|key| Zeroizing::new(key.to_seed()))
     }
 }
 
-/// A shared provider answers as the provider it shares.
 impl<T: IdentityProvider + ?Sized> IdentityProvider for std::sync::Arc<T> {
     fn master_public_key(&self) -> Ed25519PublicKey {
         (**self).master_public_key()
@@ -138,9 +83,6 @@ impl<T: IdentityProvider + ?Sized> IdentityProvider for std::sync::Arc<T> {
     }
 }
 
-/// Certify the key `master` derives from `salt`: the attestation every
-/// provider gives, as a free function so custody's providers (castellan) give
-/// the same one.
 pub fn attest_derived_key(master: &Ed25519Keypair, salt: &[u8]) -> DerivedKeyAttestation {
     let master_key = master.public_key().to_bytes();
     let derived = master.derive_child(salt).public_key().to_bytes();
@@ -151,44 +93,23 @@ pub fn attest_derived_key(master: &Ed25519Keypair, salt: &[u8]) -> DerivedKeyAtt
     DerivedKeyAttestation::from_parts(master_key, derived, signature)
 }
 
-/// In-memory identity provider for tests, standalone runtimes, and ephemeral
-/// uses.
-///
-/// Holds the master keypair in memory; never persisted. Production code
-/// should use a keychain-backed provider implemented by the host (e.g.
-/// `graphshell`'s desktop keychain backend).
-///
-/// **Not intended for production**. The master keypair is lost when the
-/// provider drops; if you need persistent identity across runs you need a
-/// persistent backend.
 pub struct InMemoryProvider {
     master: Ed25519Keypair,
 }
 
 impl InMemoryProvider {
-    /// Create a new provider with a freshly-generated random master keypair.
     pub fn random() -> Self {
         Self {
             master: Ed25519Keypair::generate(),
         }
     }
 
-    /// Create from a 32-byte master seed.
-    ///
-    /// Useful for test reproducibility and for scenarios where the master
-    /// secret is provisioned out-of-band.
     pub fn from_seed(seed: [u8; 32]) -> Self {
         Self {
             master: Ed25519Keypair::from_seed(seed),
         }
     }
 
-    /// Borrow the master keypair.
-    ///
-    /// Exposed for transport-layer use — the iroh QUIC handshake needs the
-    /// master signing key to authenticate the local node. Most consumers
-    /// should use [`derive_keypair`](IdentityProvider::derive_keypair)
-    /// instead; this escape hatch is for transport identity specifically.
     pub fn master_keypair(&self) -> &Ed25519Keypair {
         &self.master
     }
@@ -212,8 +133,6 @@ impl IdentityProvider for InMemoryProvider {
 mod tests {
     use super::*;
 
-    /// The public half, signature and secret answer what the keypair would
-    /// (persona document D92, D93).
     #[test]
     fn derived_keys_sign_and_give_secrets_as_their_keypair_would() {
         let provider = InMemoryProvider::from_seed([0x32; 32]);

@@ -1,42 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Passphrase-wrapped vault root — the cross-platform unlock backend.
-//!
-//! The sealed-record store ([`personae::sealed_record_storage`]) unlocks from an
-//! already-obtained 32-byte vault root. [`crate::custody::startup_unlock`] obtains that
-//! root by wrapping a random key with the OS store (DPAPI today, Windows only).
-//! This module is the second wrapper over the *same kind of root*: an
-//! Argon2id-derived key-encryption key seals the vault root under a user
-//! passphrase, so any platform has a user-held root of trust, and the
-//! declared-but-unimplemented [`StartupUnlockMode::Prompt`] mode has a backend.
-//!
-//! [`StartupUnlockMode::Prompt`]: personae::StartupUnlockMode::Prompt
-//!
-//! ## The dual-wrapper model
-//!
-//! A vault root is a random 32 bytes. The OS-store wrapper and the passphrase
-//! wrapper are two independent seals over that one root, so a device can carry
-//! both: the passphrase as the root of trust, the OS store as silent
-//! convenience. Enrolling a passphrase after the OS store already minted a root
-//! must **re-wrap that existing root**, never mint a new one, or records sealed
-//! under the old root become unreadable. [`save_passphrase_root`] takes the root
-//! as an explicit input for exactly this reason; [`change_passphrase`] re-wraps
-//! in place.
-//!
-//! ## Crypto
-//!
-//! - **Argon2id** derives the KEK from passphrase + per-file salt (the same KDF
-//!   as [`crate::custody::passphrase_storage`], via `derive_kek`).
-//! - **ChaCha20-Poly1305** seals the 32-byte root, with a context string bound
-//!   as associated data so the ciphertext cannot be repurposed as some other
-//!   record.
-//! - The root never touches disk unsealed; intermediate plaintext is held in
-//!   [`Zeroizing`] buffers.
-
 use std::path::Path;
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
@@ -52,19 +13,10 @@ const PASSPHRASE_ROOT_FILE_VERSION: u8 = 1;
 const ARGON2_SALT_LEN: usize = 16;
 const NONCE_LEN: usize = 12;
 
-/// Backend tag stored in the file, mirroring the OS-store wrapper's `backend`
-/// field so a root's provenance is legible on disk.
 pub const PASSPHRASE_ROOT_BACKEND: &str = "argon2id-chacha20poly1305-v1";
 
-/// Associated data binding the seal to its purpose, so a wrapped-root envelope
-/// cannot be swapped in for a different sealed record.
 const PASSPHRASE_ROOT_AAD: &[u8] = b"mere.identity.vault-root.passphrase.v1";
 
-/// A passphrase-sealed vault root, as written to disk.
-///
-/// Fields are private: obtain one from [`wrap_vault_root`] or from disk via
-/// [`load_passphrase_root`]. The wrapped root is opaque ciphertext; the salt and
-/// nonce are public inputs, safe to store in the clear.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PassphraseWrappedRoot {
     version: u8,
@@ -74,7 +26,6 @@ pub struct PassphraseWrappedRoot {
     wrapped_root: Vec<u8>,
 }
 
-/// Seal a 32-byte vault root under `passphrase` with a fresh salt and nonce.
 pub fn wrap_vault_root(
     root: &[u8; 32],
     passphrase: &[u8],
@@ -103,9 +54,6 @@ pub fn wrap_vault_root(
     })
 }
 
-/// Recover the 32-byte vault root from a sealed envelope with the passphrase
-/// that produced it. A wrong passphrase, a tampered envelope, or a corrupt file
-/// all surface as an authentication failure.
 pub fn unwrap_vault_root(
     file: &PassphraseWrappedRoot,
     passphrase: &[u8],
@@ -145,16 +93,10 @@ pub fn unwrap_vault_root(
     Ok(root)
 }
 
-/// Whether a passphrase-wrapped vault root file already exists at `path`.
 pub fn passphrase_root_exists(path: impl AsRef<Path>) -> bool {
     path.as_ref().is_file()
 }
 
-/// Seal `root` under `passphrase` and write it atomically to `path`.
-///
-/// The root is an explicit input so callers re-wrap an existing root (e.g. one
-/// the OS-store wrapper already minted) rather than accidentally minting a new
-/// one and orphaning already-sealed records.
 pub fn save_passphrase_root(
     path: impl AsRef<Path>,
     root: &[u8; 32],
@@ -164,7 +106,6 @@ pub fn save_passphrase_root(
     super::atomic_secret_file::write_json(path.as_ref(), &file)
 }
 
-/// Load and unseal the vault root at `path`, or `None` when the file is absent.
 pub fn load_passphrase_root(
     path: impl AsRef<Path>,
     passphrase: &[u8],
@@ -182,9 +123,6 @@ pub fn load_passphrase_root(
     unwrap_vault_root(&file, passphrase).map(Some)
 }
 
-/// Re-wrap the vault root at `path` from `old_passphrase` to `new_passphrase`,
-/// preserving the root itself (a fresh salt and nonce are minted). Fails if no
-/// wrapped root exists or the old passphrase is wrong.
 pub fn change_passphrase(
     path: impl AsRef<Path>,
     old_passphrase: &[u8],
@@ -259,19 +197,15 @@ mod tests {
 
         change_passphrase(&path, b"old-pass", b"new-pass").unwrap();
 
-        // The same root comes back under the new passphrase...
         assert_eq!(
             load_passphrase_root(&path, b"new-pass").unwrap().unwrap(),
             root
         );
-        // ...and the old passphrase no longer opens it.
         assert!(load_passphrase_root(&path, b"old-pass").is_err());
     }
 
     #[test]
     fn two_passphrases_wrap_the_same_root() {
-        // Models the dual-wrapper design: one root, independently sealed twice
-        // (here two passphrases; in production one is the OS-store wrapper).
         let root = [0xa5u8; 32];
         let a = wrap_vault_root(&root, b"passphrase-a").unwrap();
         let b = wrap_vault_root(&root, b"passphrase-b").unwrap();
@@ -302,8 +236,6 @@ mod tests {
 
     #[test]
     fn passphrase_root_opens_a_sealed_record_store() {
-        // The point of the whole slice: a passphrase-unlocked root is a valid
-        // vault root that the sealed-record store can seal and unseal under.
         let dir = tempdir().unwrap();
         let root_path = dir.path().join("identity/vault-root.pass.json");
         let mut root = [0u8; 32];

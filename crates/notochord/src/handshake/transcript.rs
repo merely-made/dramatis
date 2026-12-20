@@ -1,23 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// Canonical transcript bytes, length-prefixed so no two different field sets
-/// can collide.
-///
-/// Only values **both ends derive independently** may appear here. That is why
-/// a local interface id is absent: it is meaningful only to the node that
-/// assigned it, is not stable across restarts, and never goes on the wire, so
-/// an initiator could not sign it and a responder demanding it would reject
-/// every honest session. It stays on [`SessionFacts`] as policy context and
-/// never reaches a [`ProofBinding`].
-///
-/// A Reticulum link id, by contrast, *is* shared: both ends of a link compute
-/// the same value, which is what lets the transcript pin a proof to one link.
 pub(super) fn transcript(hello: &SessionHello, binding: &ProofBinding) -> Vec<u8> {
     let mut bytes = Vec::new();
     push_bytes(&mut bytes, TRANSCRIPT_DOMAIN);

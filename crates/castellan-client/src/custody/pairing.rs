@@ -1,70 +1,43 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Enrolling a second machine through djinn (persona document D40): one
-//! call per step. Djinn's custodian makes and reads each pairing message
-//! and holds the pairing; the application carries the bytes between
-//! machines and shows the code beside the custodian's own prompt (D43).
-
 use ostiary::declaration::CustodyOperation;
 use personae::ProfileId;
 use serde::{Deserialize, Serialize};
 
 use super::codec::{b64, b64_opt};
 
-/// One step of a pairing. The first machine opens, accepts and confirms;
-/// the second answers, takes the reveal, confirms and installs.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "step", rename_all = "snake_case")]
 pub enum PairingCall {
-    /// Open a pairing for the persona in use; answers the ticket to show
-    /// the second machine. `pair_by_ms` closes the pairing (D42);
-    /// `expires_at_ms` is the expiry of the grant it issues.
     Open {
         pair_by_ms: u64,
         expires_at_ms: u64,
         scopes: Vec<String>,
         attenuations: Vec<String>,
     },
-    /// Read a ticket; answers the response to send back. `device_label`
-    /// mints this machine's device identity when it has none.
     Answer {
         #[serde(with = "b64")]
         ticket: Vec<u8>,
         device_label: Option<String>,
         exposed: bool,
     },
-    /// Take the response; answers the reveal to send back, and the code.
     Accept {
         #[serde(with = "b64")]
         response: Vec<u8>,
     },
-    /// Take the reveal; answers the code.
     Reveal {
         #[serde(with = "b64")]
         reveal: Vec<u8>,
     },
-    /// The owner compared the codes and they are `code`. The custodian asks
-    /// its owner itself, showing the code. The first machine then answers
-    /// the bundle to send.
     Confirm { code: String },
-    /// Install the bundle as persona `profile` here, without switching to
-    /// it (D41).
     Install {
         #[serde(with = "b64")]
         bundle: Vec<u8>,
         profile: ProfileId,
         display_name: String,
     },
-    /// Drop the open pairing.
     Cancel,
 }
 
 impl PairingCall {
-    /// Which operation this step is, for declarations and grants.
     pub fn operation(&self) -> CustodyOperation {
         match self {
             Self::Open { .. } => CustodyOperation::PairingOpen,
@@ -78,16 +51,12 @@ impl PairingCall {
     }
 }
 
-/// The step by name: a ticket holds the pairing's secret and a bundle the
-/// grant, so no message is printed.
 impl std::fmt::Debug for PairingCall {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "PairingCall({})", self.operation().name())
     }
 }
 
-/// What a step made: the message to carry to the other machine, and the
-/// code to compare.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PairingMade {
     #[serde(default, with = "b64_opt")]
@@ -194,8 +163,6 @@ mod tests {
         }
     }
 
-    /// An application that declared only the second machine's steps cannot
-    /// open a pairing, and one whose owner granted fewer cannot run the rest.
     #[test]
     fn a_step_is_admitted_only_when_declared_and_granted() {
         let second = [

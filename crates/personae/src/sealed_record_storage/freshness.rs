@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! External freshness evidence for authoritative sealed-record storage.
-//!
-//! The record directory and this ledger deliberately have different roots.
-//! Restoring an older record directory while preserving the ledger is then
-//! detectable even though every restored ciphertext still authenticates.
-
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
@@ -53,7 +41,6 @@ pub(super) struct FileFreshnessLedger {
 
 struct FileFreshnessLedgerInner {
     root: PathBuf,
-    /// `None` while the store is locked.
     key: RwLock<Option<Zeroizing<[u8; 32]>>>,
 }
 
@@ -70,8 +57,6 @@ impl FileFreshnessLedger {
         })
     }
 
-    /// Forget the evidence key; every check until [`Self::unlock`] fails
-    /// closed with [`IdentityError::Locked`].
     pub(super) fn lock(&self) {
         *self.inner.key.write().unwrap_or_else(|e| e.into_inner()) = None;
     }

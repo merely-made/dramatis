@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: MPL-2.0
 use super::vault::{
     CredentialLineage, IdentitySlot, Profile, ProtocolKey, SecretBytes, UnlockTier,
 };
@@ -85,7 +84,6 @@ fn both_formats_change_all_profiles_preserve_slots_and_reject_old_after_cold_reo
         assert_eq!(identities(&*s), before);
         s.change_passphrase(OLD, NEW).unwrap();
         assert_eq!(identities(&*s), before);
-        // A subsequent ordinary write must use the replacement key.
         let p = s.load_profile(&ProfileId("two".into())).unwrap();
         s.save_profile(&p).unwrap();
         drop(s);

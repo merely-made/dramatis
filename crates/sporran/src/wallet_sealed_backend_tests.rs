@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use muniment::MemoryBackend;
@@ -201,7 +195,6 @@ fn transactions_refuse_caught_authentication_errors_without_any_writes() {
             }
             invalid.push(serde_json::to_vec(&envelope).unwrap());
         }
-        // Even a valid envelope transplanted from a different key is refused.
         for bytes in invalid {
             raw.put("bad", &bytes).await.unwrap();
             assert!(

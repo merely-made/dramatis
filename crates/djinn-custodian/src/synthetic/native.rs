@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Private C ABI linked only into the signed custodian process. This is not
-//! the IPC protocol: native confirmation/key handoff never reach dispatch.
 use super::*;
 use std::{
     panic::{AssertUnwindSafe, catch_unwind},
@@ -45,16 +37,12 @@ fn reply(output: *mut u8, capacity: usize, operation: impl FnOnce() -> Result<Va
     if bytes.len() > capacity {
         return 0;
     }
-    // The native caller owns a writable output allocation of capacity bytes.
     unsafe {
         std::ptr::copy_nonoverlapping(bytes.as_ptr(), output, bytes.len());
     }
     bytes.len()
 }
 
-/// Caller buffers must be valid for the stated lengths and may not alias the
-/// output. Initialization receives the native provider's new-item result;
-/// existing keys may only reopen, never regenerate a missing profile.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn djinn_custodian_initialize(
     config: *const u8,
@@ -109,8 +97,6 @@ pub unsafe extern "C" fn djinn_custodian_dispatch(
     })
 }
 
-/// Only the resident-owned native dialog calls this. No IPC operation routes
-/// client-supplied tickets or acceptance booleans here.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn djinn_custodian_confirm(
     ticket: *const u8,
@@ -130,8 +116,6 @@ pub unsafe extern "C" fn djinn_custodian_confirm(
     })
 }
 
-/// The native host performs OS user verification and retrieves a fresh key
-/// directly from its own data-protection Keychain group before calling here.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn djinn_custodian_unlock(
     root: *const u8,

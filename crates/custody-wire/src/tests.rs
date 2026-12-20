@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::io::Cursor;
 
 use super::*;
@@ -119,9 +113,6 @@ mod unix {
         }
     }
 
-    /// The negative control: this ad-hoc-signed test binary satisfies no
-    /// team requirement, so it stays a plain uid peer. The positive control
-    /// needs a team-signed custodian and runs in the macOS receiving gate.
     #[cfg(target_os = "macos")]
     #[test]
     fn an_unsigned_peer_never_passes_as_a_signed_identity() {
@@ -155,7 +146,6 @@ mod unix {
         };
         let refused = Client::over(connection(client), &expect);
         assert!(matches!(refused, Err(ClientError::WrongServer(_))));
-        // The client shut its end down without writing: end of stream.
         let mut byte = [0u8; 1];
         assert_eq!(std::io::Read::read(&mut server, &mut byte).unwrap_or(0), 0);
     }
@@ -233,7 +223,6 @@ mod unix {
                 }),
             )
             .unwrap();
-            // Drop the connection with the request unanswered.
         });
         let expect = ServerExpectation {
             unix_uids: vec![peer::effective_uid()],
@@ -263,8 +252,6 @@ fn a_client_admits_its_server_to_identify_it_and_can_do_so_again() {
     assert!(crate::transport::admit_identification(&[]).is_ok());
 }
 
-/// A pipe stream reads on one handle while another thread writes on its
-/// clone, as the client's reader thread and its calls do.
 #[cfg(windows)]
 #[test]
 fn a_pipe_writes_while_its_clone_is_blocked_in_a_read() {

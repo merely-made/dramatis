@@ -1,36 +1,15 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Persona-scoped persistence for Notochord owner policy.
-//!
-//! Path: `<settings_dir>/notochord.json`, where the caller supplies the
-//! persona's settings directory (`<data_root>/personas/<persona_id>/settings`
-//! in Graphshell). This module never learns a persona id.
-//! The document contains owner rules and verified revocations. Live carrier
-//! facts, principals, admitted streams, and session counters have no field in
-//! [`OwnerPolicySet`] and therefore cannot survive a restart accidentally.
-
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
 use notochord::OwnerPolicySet;
 
 
-/// Persona-scoped Notochord policy filename.
 pub const NOTOCHORD_POLICY_FILENAME: &str = "notochord.json";
 
-/// Path to one persona's persisted owner policy, in its settings directory.
 pub fn notochord_policy_path(settings_dir: &Path) -> PathBuf {
     settings_dir.join(NOTOCHORD_POLICY_FILENAME)
 }
 
-/// Load the owner's Notochord policy, or `None` for a fresh persona.
-///
-/// Malformed policy is an error. Silently replacing it with a closed default
-/// would hide both owner intent and revocation state.
 pub fn load_notochord_policy(settings_dir: &Path) -> io::Result<Option<OwnerPolicySet>> {
     let path = notochord_policy_path(settings_dir);
     match fs::read_to_string(path) {
@@ -42,10 +21,6 @@ pub fn load_notochord_policy(settings_dir: &Path) -> io::Result<Option<OwnerPoli
     }
 }
 
-/// Persist owner policy beside the persona's other settings.
-///
-/// The temporary file is fully written before it replaces the previous
-/// document through Muniment's recoverable replacement mechanism.
 pub fn save_notochord_policy(settings_dir: &Path, policies: &OwnerPolicySet) -> io::Result<()> {
     policies
         .validate()

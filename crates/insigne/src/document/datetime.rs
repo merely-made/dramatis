@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A strict lexical check of XML Schema 1.1 `dateTimeStamp`.
-//!
-//! XML Schema 1.1 Part 2 §3.4.28 (`dateTimeStamp`: a `dateTime` whose
-//! timezone is required) over §3.3.7's lexical space and the constraints of
-//! §E.2: a day must exist in its month, `24:00:00` only with zero fractional
-//! seconds, and a timezone offset of at most fourteen hours.
-
-/// Whether `text` is in the lexical space of XML Schema 1.1 `dateTimeStamp`.
 pub fn is_date_time_stamp(text: &str) -> bool {
     parse(text.as_bytes()).is_some()
 }
@@ -80,8 +66,6 @@ impl Cursor<'_> {
         Some(u32::from(digits[0] - b'0') * 10 + u32::from(digits[1] - b'0'))
     }
 
-    /// `-?([1-9][0-9]{3,}|0[0-9]{3})`; returns whether the year is a leap
-    /// year (year 0000 is 1 BCE, a leap year, §D.2.1).
     fn year(&mut self) -> Option<bool> {
         if self.peek() == Some(b'-') {
             self.at += 1;
@@ -90,14 +74,12 @@ impl Cursor<'_> {
         if digits.len() < 4 || (digits.len() > 4 && digits[0] == b'0') {
             return None;
         }
-        // 400 divides 10_000, so the last four digits decide.
         let last_four = digits[digits.len() - 4..]
             .iter()
             .fold(0_u32, |value, digit| value * 10 + u32::from(digit - b'0'));
         Some(last_four % 4 == 0 && (last_four % 100 != 0 || last_four % 400 == 0))
     }
 
-    /// `(\.[0-9]+)?`; returns whether every fractional digit is zero.
     fn fraction(&mut self) -> Option<bool> {
         if self.peek() != Some(b'.') {
             return Some(true);
@@ -110,7 +92,6 @@ impl Cursor<'_> {
         Some(digits.iter().all(|digit| *digit == b'0'))
     }
 
-    /// `Z|(\+|-)((0[0-9]|1[0-3]):[0-5][0-9]|14:00)`, required.
     fn timezone(&mut self) -> Option<()> {
         match self.peek()? {
             b'Z' => {

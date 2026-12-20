@@ -1,22 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Startup unlock policy and local auto-unlock root storage.
-//!
-//! The sealed-record backend needs an already-unlocked 32-byte root key. This
-//! module owns the host-startup side of that question: what mode is the app in
-//! at launch, and when `AutoOs` is chosen, how do we obtain a local device-only
-//! root key without inventing a second passphrase flow.
-//!
-//! Today only `AutoOs` has an implementation, and only on Windows. It stores a
-//! random 32-byte local vault root wrapped with DPAPI in a small JSON file.
-//! Other platforms, and the `Prompt` / `Locked` modes, stay declared but
-//! unresolved so callers can surface an honest degraded startup state rather
-//! than silently falling back to plaintext.
-
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -27,21 +8,15 @@ use personae::IdentityError;
 #[cfg(windows)]
 const AUTO_UNLOCK_KEY_FILE_VERSION: u8 = 1;
 
-/// The persisted lock's marker in a vault directory (vault lock rulings 5,
-/// 32, 80). It holds no secret: it says only that this vault was locked.
 pub const PERSISTED_LOCK_FILE: &str = "locked";
 
-/// Whether `vault_dir` carries the persisted lock.
 pub fn lock_persisted(vault_dir: &Path) -> bool {
-    // A malformed or unreadable marker must not turn into unattended unlock.
     match std::fs::symlink_metadata(vault_dir.join(PERSISTED_LOCK_FILE)) {
         Ok(_) => true,
         Err(error) => error.kind() != std::io::ErrorKind::NotFound,
     }
 }
 
-/// Record that `vault_dir` is locked, so no `AutoOs` root beside it loads
-/// unattended after a restart (ruling 5).
 pub fn persist_lock(vault_dir: &Path) -> Result<(), IdentityError> {
     let write = || -> std::io::Result<()> {
         std::fs::create_dir_all(vault_dir)?;
@@ -73,8 +48,6 @@ pub fn persist_lock(vault_dir: &Path) -> Result<(), IdentityError> {
         .map_err(|err| IdentityError::Backend(format!("persist the lock in {vault_dir:?}: {err}")))
 }
 
-/// Unix metadata persistence is requested explicitly. Other platforms retain
-/// their file-sync/rename behavior; power-loss guarantees need platform receipts.
 fn sync_lock_directory(path: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     std::fs::File::open(path)?.sync_all()?;
@@ -83,7 +56,6 @@ fn sync_lock_directory(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Clear the persisted lock after an unlock by a user act.
 pub fn clear_persisted_lock(vault_dir: &Path) -> Result<(), IdentityError> {
     match std::fs::remove_file(vault_dir.join(PERSISTED_LOCK_FILE)) {
         Ok(()) => sync_lock_directory(vault_dir).map_err(|err| {
@@ -96,7 +68,6 @@ pub fn clear_persisted_lock(vault_dir: &Path) -> Result<(), IdentityError> {
     }
 }
 
-/// `Locked` while the root's own directory carries the persisted lock.
 pub(crate) fn refuse_if_persisted(path: &Path) -> Result<(), IdentityError> {
     match path.parent() {
         Some(dir) if lock_persisted(dir) => Err(IdentityError::Locked),
@@ -104,7 +75,6 @@ pub(crate) fn refuse_if_persisted(path: &Path) -> Result<(), IdentityError> {
     }
 }
 
-/// Whether the current build has a real `AutoOs` backend for explicit local unlocks.
 pub fn auto_unlock_backend_available() -> bool {
     cfg!(windows) || super::auto_unlock_provider::installed().is_some()
 }
@@ -117,9 +87,6 @@ struct AutoUnlockKeyFile {
     wrapped_key: Vec<u8>,
 }
 
-/// Load or create the local auto-unlock root key for `StartupUnlockMode::AutoOs`.
-///
-/// Returns `Ok(None)` on platforms where `AutoOs` is not implemented yet.
 pub fn load_or_create_auto_unlock_root(
     path: impl Into<PathBuf>,
 ) -> Result<Option<[u8; 32]>, IdentityError> {
@@ -128,11 +95,6 @@ pub fn load_or_create_auto_unlock_root(
     load_or_create_auto_unlock_root_impl(&path)
 }
 
-/// Load an existing local auto-unlock root without creating a file or directory.
-///
-/// This is for read-only consumers such as inspection and explicit claim setup.
-/// It returns `Ok(None)` when the root has not been initialized or when the
-/// current platform has no AutoOs backend.
 pub fn load_existing_auto_unlock_root(
     path: impl Into<PathBuf>,
 ) -> Result<Option<[u8; 32]>, IdentityError> {
@@ -144,8 +106,6 @@ pub fn load_existing_auto_unlock_root(
     load_existing_auto_unlock_root_impl(&path)
 }
 
-/// Load an existing root after the OS verified the user (Windows Hello): the
-/// user act the persisted lock waits for, so its marker does not refuse it.
 pub fn load_existing_auto_unlock_root_after_presence(
     path: impl Into<PathBuf>,
     _verified: &crate::custody::unlock::OsPresence,
@@ -157,8 +117,6 @@ pub fn load_existing_auto_unlock_root_after_presence(
     load_existing_auto_unlock_root_impl(&path)
 }
 
-// Without Windows' DPAPI, the root lives in the provider the host process
-// installed (the macOS custodian's Keychain item), or nowhere.
 #[cfg(not(windows))]
 fn load_or_create_auto_unlock_root_impl(path: &Path) -> Result<Option<[u8; 32]>, IdentityError> {
     super::auto_unlock_provider::load(path, true)
@@ -320,7 +278,6 @@ pub(super) fn dpapi_unprotect(ciphertext: &[u8]) -> Result<zeroize::Zeroizing<Ve
     if ok == 0 {
         return Err(IdentityError::Backend("dpapi unprotect failed".to_string()));
     }
-    // CryptUnprotectData's documentation: clear the plaintext before LocalFree.
     let plaintext = unsafe {
         let slice = std::slice::from_raw_parts_mut(output.pbData, output.cbData as usize);
         let bytes = zeroize::Zeroizing::new(slice.to_vec());

@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Where wallet state lives under a data root: the filename constants'
-//! composition rules, plus the persona-directory membership test.
-
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
@@ -22,52 +13,42 @@ use super::{
     REMOTE_AUTH_WRAPPING_KEYS_FILENAME,
 };
 
-/// `<data_root>/identity/`
 pub fn identity_dir(data_root: &Path) -> PathBuf {
     data_root.join(IDENTITY_DIR)
 }
 
-/// `<data_root>/identity/wallet.json`
 pub fn identity_wallet_path(data_root: &Path) -> PathBuf {
     identity_dir(data_root).join(IDENTITY_WALLET_FILENAME)
 }
 
-/// `<data_root>/identity/device-roster.json`
 pub fn device_roster_path(data_root: &Path) -> PathBuf {
     identity_dir(data_root).join(DEVICE_ROSTER_FILENAME)
 }
 
-/// `<data_root>/identity/grants/`
 pub fn identity_grants_dir(data_root: &Path) -> PathBuf {
     identity_dir(data_root).join(IDENTITY_GRANTS_DIR)
 }
 
-/// `<data_root>/identity/master.seed`
 pub fn identity_seed_path(data_root: &Path) -> PathBuf {
     identity_dir(data_root).join(IDENTITY_SEED_FILENAME)
 }
 
-/// `<data_root>/identity/local-device.json`
 pub fn local_device_identity_path(data_root: &Path) -> PathBuf {
     identity_dir(data_root).join(LOCAL_DEVICE_IDENTITY_FILENAME)
 }
 
-/// `<data_root>/identity/remote-auth-wrapping-keys.json`
 pub fn remote_auth_wrapping_keys_path(data_root: &Path) -> PathBuf {
     identity_dir(data_root).join(REMOTE_AUTH_WRAPPING_KEYS_FILENAME)
 }
 
-/// `<data_root>/identity/vault-root.auto.json`
 pub fn identity_auto_unlock_root_path(data_root: &Path) -> PathBuf {
     identity_dir(data_root).join(IDENTITY_AUTO_UNLOCK_ROOT_FILENAME)
 }
 
-/// `<data_root>/identity/grants/<device_id>.cbor`
 pub fn device_grant_path(data_root: &Path, device_id: DeviceId) -> PathBuf {
     identity_grants_dir(data_root).join(format!("{}.cbor", device_id.as_uuid()))
 }
 
-/// `<data_root>/personas/<persona_id>/wallet.json`
 pub fn persona_wallet_path(data_root: &Path, persona: PersonaId) -> PathBuf {
     data_root
         .join(PERSONAS_DIR)
@@ -75,19 +56,6 @@ pub fn persona_wallet_path(data_root: &Path, persona: PersonaId) -> PathBuf {
         .join(PERSONA_WALLET_FILENAME)
 }
 
-/// The personas that actually exist under `data_root`: directories named by a
-/// persona UUID that hold a wallet manifest.
-///
-/// The wallet file is the membership test, deliberately. `personas/<uuid>/`
-/// also hosts engine profiles ([`crate::engine_profile_store`]), so a bare
-/// directory does not mean a persona lives there — and a caller resolving
-/// "which persona am I?" against directories alone would happily pick an
-/// engine-profile shell with no keys in it.
-///
-/// Sorted by UUID so the answer is stable across runs. This is the wallet
-/// lane's half of the family "which persona?" question — the vault lane's is
-/// `personae::roster` — and the resolution ladder for this lane grows here
-/// when something exists to write a remembered choice.
 pub fn list_personas(data_root: &Path) -> io::Result<Vec<PersonaId>> {
     let dir = data_root.join(PERSONAS_DIR);
     let entries = match fs::read_dir(&dir) {
@@ -110,14 +78,10 @@ pub fn list_personas(data_root: &Path) -> io::Result<Vec<PersonaId>> {
     Ok(personas)
 }
 
-/// Why no single wallet persona could be chosen under a data root.
 #[derive(Debug)]
 pub enum PersonaResolutionError {
-    /// The personas directory could not be read.
     List { root: PathBuf, error: io::Error },
-    /// No persona wallet exists yet.
     Missing { root: PathBuf },
-    /// Several do, and nothing says which.
     Several {
         root: PathBuf,
         personas: Vec<PersonaId>,
@@ -155,12 +119,6 @@ impl std::fmt::Display for PersonaResolutionError {
 
 impl std::error::Error for PersonaResolutionError {}
 
-/// The wallet persona to act for under `data_root`: `explicit` when given,
-/// otherwise the sole persona wallet. Zero or several wallets are refused with
-/// what exists, because guessing among real cryptographic identities is how a
-/// document gets sealed to somebody else (family shared identity plan,
-/// 2026-08-09). A remembered choice joins this ladder when something exists to
-/// write one.
 pub fn resolve_persona(
     data_root: &Path,
     explicit: Option<PersonaId>,
@@ -184,7 +142,6 @@ pub fn resolve_persona(
     }
 }
 
-/// `<data_root>/personas/<persona_id>/private-epoch-bridge.json`
 pub fn persona_epoch_bridge_path(data_root: &Path, persona: PersonaId) -> PathBuf {
     data_root
         .join(PERSONAS_DIR)
@@ -203,8 +160,6 @@ mod tests {
         let root = temp_data_root("list-personas");
         assert_eq!(list_personas(&root).unwrap(), Vec::new(), "no dir yet");
 
-        // An engine-profile shell: a persona-shaped directory with no wallet.
-        // This is the case the wallet-file membership test exists for.
         let shell = PersonaId::from_uuid(Uuid::from_u128(0xEE));
         fs::create_dir_all(
             root.join(PERSONAS_DIR)
@@ -212,7 +167,6 @@ mod tests {
                 .join("engine-profiles"),
         )
         .unwrap();
-        // Something that is not a persona at all.
         fs::create_dir_all(root.join(PERSONAS_DIR).join("not-a-uuid")).unwrap();
 
         let (real, later) = (manifest_for(0x22), manifest_for(0x11));

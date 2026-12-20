@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Needs features `wallet` (or `keeper`) and `test-support` (Cargo.toml).
-
-/// A temp wallet root with its own in-memory OS-KEK store, so every test here
-/// runs the same on every platform; a forgotten store fails everywhere alike.
 fn store_dir() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     castellan::custody::os_kek::install_memory_os_kek(dir.path());
@@ -12,7 +5,6 @@ fn store_dir() -> tempfile::TempDir {
 }
 
 mod enrollment {
-    //! Regression coverage of public custody flows. All keys are temp fixtures.
     use castellan::custody::wallet::*;
     use sporran::{wallet_grant::*, wallet_store::*};
     use personae::carry::DeviceId;
@@ -155,7 +147,6 @@ mod enrollment {
                 .unwrap()
                 .is_none()
         );
-        // Positive control: supplying the required key finishes the installation.
         install_remote_auth_enrollment_bundle_with_wrapping_key(
             recipient.path(),
             &bundle,
@@ -171,7 +162,6 @@ mod enrollment {
     }
 }
 mod revocation {
-    //! All roots, keys and device records here are isolated fixtures.
     use castellan::custody::wallet::*;
     use sporran::{wallet_grant::*, wallet_store::*};
     use personae::carry::DeviceId;
@@ -293,8 +283,6 @@ mod revocation {
     }
 }
 mod interruptions {
-    //! Interrupted custody and legacy reading. The interrupted write is forced
-    //! with a Windows share mode, so that one test is Windows-only.
     use castellan::custody::wallet::*;
     use sporran::wallet_store::*;
 
@@ -346,10 +334,6 @@ mod interruptions {
         let certificate = set.personas[&persona].certificate.id();
         let path = persona_wallet_path(root.path(), persona);
         let before = std::fs::read(&path).unwrap();
-        // The persona wallet itself is held open with no sharing. Pandect's shared
-        // atomic writer (atomic_file, since fc5d2f7e) renames a fresh temporary
-        // onto the target, so this is refused before any byte lands. The earlier
-        // obstacle, a locked `.json.tmp`, no longer meets that write path.
         let obstacle = std::fs::OpenOptions::new()
             .read(true)
             .share_mode(0)
@@ -364,8 +348,6 @@ mod interruptions {
                 .is_some(),
             "retry trigger survives refused write"
         );
-        // The refused rename leaves its temporary behind; clear it so the retry
-        // meets the directory the way a cleaned-up process would.
         let wallet_name = path.file_name().unwrap().to_os_string();
         for entry in std::fs::read_dir(path.parent().unwrap()).unwrap() {
             let entry = entry.unwrap();

@@ -1,18 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Shared fixtures for the grant modulesّ test suites.
-
 use personae::{Ed25519Keypair, IdentityProvider, InMemoryProvider, PersonaId};
 use uuid::Uuid;
 
 use super::masters::PersonaMasters;
 use super::*;
 
-/// A fresh data root with its own in-memory OS-KEK store installed.
 pub(super) fn temp_data_root(tag: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("mere-wallet-grant-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -20,14 +11,12 @@ pub(super) fn temp_data_root(tag: &str) -> std::path::PathBuf {
     dir
 }
 
-/// The wrapping key the fixtures blind against.
 pub(super) const FIXTURE_WRAPPING_KEY: [u8; 32] = [0x2b; 32];
 
 pub(super) fn fixture_device() -> DeviceId {
     DeviceId::from_uuid(Uuid::from_u128(0xaaa1))
 }
 
-/// The fixture persona's profile master (persona document D21).
 pub(super) fn fixture_master() -> InMemoryProvider {
     InMemoryProvider::from_seed([0xa2; 32])
 }
@@ -40,7 +29,6 @@ pub(super) fn fixture_persona() -> PersonaId {
     fixture_root().persona_id()
 }
 
-/// The personae signers' lookup over [`masters`].
 pub(super) fn lookup(
     persona: PersonaId,
 ) -> Result<InMemoryProvider, personae::delegation::DelegationError> {
@@ -49,7 +37,6 @@ pub(super) fn lookup(
         .map_err(|_| personae::delegation::DelegationError::Identity)
 }
 
-/// Custody's profile masters for both fixture personas.
 pub(super) fn masters() -> Vec<InMemoryProvider> {
     vec![fixture_master(), second_master()]
 }
@@ -109,8 +96,6 @@ pub(super) fn sample_remote_auth_spec() -> RemoteAuthGrantSpec {
 pub(super) fn sample_pairing_ticket_request() -> RemoteAuthPairingTicketRequest {
     RemoteAuthPairingTicketRequest {
         issued_at_ms: 1_700_000_001,
-        // Both run to 2100-01-01: issuing and installing read the real
-        // clock. A test of the deadline sets `pair_by_ms` itself.
         pair_by_ms: 4_102_444_800_000,
         expires_at_ms: Some(4_102_444_800_000),
         personas: vec![fixture_persona()],
@@ -119,7 +104,6 @@ pub(super) fn sample_pairing_ticket_request() -> RemoteAuthPairingTicketRequest 
     }
 }
 
-/// What the fixture device says of itself when it answers a ticket.
 pub(super) fn sample_pairing_claims() -> PairingClaims {
     PairingClaims {
         device_id: fixture_device(),
@@ -130,7 +114,6 @@ pub(super) fn sample_pairing_claims() -> PairingClaims {
     }
 }
 
-/// What a local device identity says of itself when it answers a ticket.
 pub(super) fn claims_of(local: &LocalDeviceIdentity, exposure: DeviceExposure) -> PairingClaims {
     PairingClaims {
         device_id: local.device_id,
@@ -141,8 +124,6 @@ pub(super) fn claims_of(local: &LocalDeviceIdentity, exposure: DeviceExposure) -
     }
 }
 
-/// One whole exchange in memory, the codes compared and confirmed: the first
-/// machine's end, then the second's.
 pub(super) fn confirmed_pairing(
     request: &RemoteAuthPairingTicketRequest,
     claims: PairingClaims,
@@ -156,8 +137,6 @@ pub(super) fn confirmed_pairing(
     (first.confirm(), second.confirm())
 }
 
-/// Every file under a root with its bytes: what "the wallet is unchanged"
-/// compares.
 pub(super) fn tree(
     root: &std::path::Path,
 ) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {

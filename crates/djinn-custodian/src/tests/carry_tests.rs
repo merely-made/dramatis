@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Persona document D25 at the custodian: a named old wallet is carried at
-//! the first unlock, the wire answers from the carried wallet with the same
-//! keys, and status says what happened.
-
 use castellan::custody::bootstrap::{self, Unlock};
 use castellan::custody::os_kek::{install_memory_os_kek, install_os_kek_store, os_kek_store};
 use castellan::custody::{IdentityStorage, Profile};
@@ -22,8 +12,6 @@ use super::h2_tests::{answer, wallet};
 use super::{Harness, PASSPHRASE, djinn};
 use crate::policy::Config;
 
-/// A vault holding `profiles` (one seed each) and an old wallet beside it,
-/// whose store the wallet place shares.
 fn vault_and_old_wallet(profiles: &[(&str, u8)]) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let opened = bootstrap::open_storage(&dir.path().join("vault"), Unlock::passphrase(PASSPHRASE)).unwrap();

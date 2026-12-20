@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Measure 2 (persona document D9): documents signed here verify in
-//! `affinidi-data-integrity`, and documents it signs with its JCS suite
-//! verify here. Affinidi is a dev-dependency only.
-
 #![cfg(feature = "document")]
 
 mod document_common;
@@ -25,9 +15,6 @@ use serde_json::{Map, Value, json};
 
 const CONTEXT: &str = "https://www.w3.org/ns/credentials/v2";
 
-/// Fourteen documents: non-ASCII text in and out of the Basic Multilingual
-/// Plane, keys whose UTF-16 and UTF-8 orders differ, the control characters
-/// JCS escapes, nesting, and an empty object.
 fn documents() -> Vec<Value> {
     let mut documents = vec![
         json!({}),
@@ -35,7 +22,6 @@ fn documents() -> Vec<Value> {
         json!({ "name": "plain, no @context" }),
         json!({ "@context": [CONTEXT], "name": "Ünïcödé café naïve Ελληνικά 日本語" }),
         json!({ "@context": [CONTEXT], "astral": "😀 𝄞 𐐷 🜁", "😀": "emoji key" }),
-        // U+FB33 sorts after U+1F600 in UTF-8 but before it in UTF-16.
         json!({ "@context": [CONTEXT], "\u{FB33}": "hebrew", "😀": "emoji", "\u{FFFF}": "max bmp" }),
         json!({ "@context": [CONTEXT], "€": 'x'.to_string(), "\r": "cr key", "1": "one", "a": "a", "A": "A" }),
         json!({ "@context": [CONTEXT], "controls": "\u{0}\u{1}\u{7}\u{8}\t\n\u{b}\u{c}\r\u{1f}\u{7f}" }),
@@ -44,7 +30,6 @@ fn documents() -> Vec<Value> {
         json!({ "@context": [CONTEXT], "list": [true, false, null, "s", ["deep", ["deeper"]]] }),
         json!({ "@context": [CONTEXT, "https://www.w3.org/ns/credentials/examples/v2"], "id": "urn:example:1" }),
     ];
-    // Generated: every pair of awkward characters as key and value.
     let pieces = ["a", "é", "\u{FB33}", "😀", "\u{1f}", "\"", "\\", "\u{FFFD}"];
     let mut generated = Map::new();
     for first in pieces {
@@ -61,7 +46,6 @@ fn documents() -> Vec<Value> {
     documents
 }
 
-/// Drive an async call that never waits on I/O to completion.
 fn run<F: Future>(future: F) -> F::Output {
     let mut future = pin!(future);
     let mut context = Context::from_waker(Waker::noop());
@@ -110,8 +94,6 @@ fn documents_signed_by_affinidi_verify_here() {
         let secret = Secret::generate_ed25519(Some(&method), Some(&seed));
         assert_eq!(secret.get_public_bytes(), public_key);
         let mut options = SignOptions::new().with_cryptosuite(CryptoSuite::EddsaJcs2022);
-        // Create Proof step 2, which Affinidi's JCS path leaves to the caller;
-        // every third document goes without it.
         if let Some(context) = context_list(&document).filter(|_| index % 3 != 0) {
             options = options.with_context(context);
         }
@@ -130,8 +112,6 @@ fn documents_signed_by_affinidi_verify_here() {
 
 #[test]
 fn both_canonicalize_every_document_alike() {
-    // The same key and options through both signers give the same proofValue:
-    // the canonical bytes agree, not just the verdicts.
     for (index, document) in documents().into_iter().enumerate() {
         let signer = key(index as u8 + 1);
         let ours = sign_with(&signer, document.clone());

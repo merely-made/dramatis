@@ -1,26 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Castellan's authority half: the resident Personae host.
-//!
-//! Custody without ownership. The vault and its truth are `personae`'s; this
-//! is the keeper that holds them for the resident and applies the typed
-//! intents the projection offers. Applications (graphshell first) compose it
-//! and never see the key. It serves no SSH agent: fleet login is the OS
-//! agent's (custody D14).
-//!
-//! ## The lock (vault lock plan, rulings 1, 9 to 14, 27, 31)
-//!
-//! [`PersonaeHost::lock_vault`] locks the vault, then runs every registered
-//! [`VaultLockHolder`] before it returns; observers watch
-//! [`PersonaeHost::lock_state`]. While locked, every secret-reaching surface refuses with
-//! [`IdentityIntentError::Locked`], and the snapshot shows the public view kept
-//! at lock time. Unlocking takes [`PersonaeHost::unlock_vault`], a native call:
-//! no intent carries the credential.
-
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -51,7 +28,6 @@ use dramatis::intents::{
     VAULT_UNLOCK_INTENT,
 };
 
-/// Rejected Graphshell identity action.
 #[derive(Debug, thiserror::Error)]
 pub enum IdentityIntentError {
     #[error("unknown identity intent")]
@@ -60,10 +36,8 @@ pub enum IdentityIntentError {
     InvalidPayload(#[from] dramatis::intents::PayloadError),
     #[error("identity vault operation failed: {0}")]
     Identity(IdentityError),
-    /// Refused while the vault is locked (ruling 10).
     #[error("the vault is locked")]
     Locked,
-    /// Unlock is native: no intent carries the credential (ruling 9).
     #[error("unlocking takes the resident's own surface; no intent carries the credential")]
     UnlockNativeOnly,
     #[error(
@@ -80,21 +54,14 @@ pub enum IdentityIntentError {
     #[error("device revocation failed ({0:?})")]
     DeviceRevocation(std::io::ErrorKind),
     #[error("vault command failed: {0}")]
-    /// A terminal vault command was refused or could not complete.
     VaultCommand(String),
 }
 
-/// Secret-free result of a terminal vault act.
 pub enum VaultCommandOutput {
-    /// Public text, keys or certificates.
     Text(String),
-    /// Public CA installation material for the terminal to send over SSH.
     Enrollment {
-        /// User-selected SSH target.
         target: String,
-        /// Shell script carrying only the public CA trust line.
         script: String,
-        /// Text shown after the target confirms installation.
         confirmation: String,
     },
 }
@@ -108,53 +75,35 @@ impl From<IdentityError> for IdentityIntentError {
     }
 }
 
-// The intent receipts, at their old paths (dramatis repo plan, ruling D31).
 pub use dramatis::receipts::*;
 
-/// Native owner of one shared Personae vault.
 pub struct PersonaeHost<S: IdentityStorage> {
     vault: Arc<Mutex<IdentityVault<S>>>,
     data_root: Option<PathBuf>,
-    /// Where the vault lives on disk, when it lives anywhere. A profile
-    /// switch writes the family's remembered choice beside it
-    /// ([`personae::roster::remember_profile`]); an ephemeral host has no
-    /// beside, so `None` switches without remembering.
     vault_dir: Option<PathBuf>,
     protection: VaultProtectionView,
     lock: Arc<ResidentLock<S>>,
-    /// Keys the lock leaves in place, one set per purpose (rulings 40, 46).
     retained: Mutex<Vec<Arc<RetainedKeys>>>,
-    /// Old wallet directories a persona may be carried from (D25).
     old_wallets: Vec<PathBuf>,
-    /// What the last look for a carry found, for status.
     carry: Mutex<Option<crate::custody::wallet::CarryStatus>>,
-    /// The resident's name for this machine (persona document D97).
     device_label: Mutex<Option<String>>,
 }
 
-/// What stays visible while locked (ruling 11): the profile view, kept when
-/// the lock is taken. Secret-free by its type.
 #[derive(Clone)]
 struct KeptView {
     profiles: Vec<ProfileView>,
 }
 
-/// The resident's lock: the shared vault, the holders that obey it, the
-/// state observers watch, and the view kept at lock time.
 struct ResidentLock<S: IdentityStorage> {
     vault: Arc<Mutex<IdentityVault<S>>>,
     holders: Mutex<Vec<Arc<dyn VaultLockHolder>>>,
     state: watch::Sender<VaultLockView>,
     kept: Mutex<Option<KeptView>>,
-    /// The vault directory whose persisted lock this resident keeps (rulings
-    /// 5, 80), when it keeps one.
     persisted: Mutex<Option<PathBuf>>,
     generation: AtomicU64,
 }
 
 impl<S: IdentityStorage + 'static> ResidentLock<S> {
-    /// The vault first, so a refusal (ruling 27) changes nothing; then
-    /// every holder, before anyone is told.
     fn lock(&self) -> Result<(), IdentityError> {
         let mut vault = self.vault.lock().unwrap();
         if !vault.is_locked() {
@@ -167,8 +116,6 @@ impl<S: IdentityStorage + 'static> ResidentLock<S> {
             }
             *self.kept.lock().unwrap() = kept;
         }
-        // Serialize persistence with unlock. A repeated lock retries a failed
-        // marker write instead of turning an in-memory lock into false success.
         let persistence = self
             .persisted
             .lock()
@@ -185,8 +132,6 @@ impl<S: IdentityStorage + 'static> ResidentLock<S> {
         Ok(())
     }
 
-    /// The vault, then every holder re-derives; a holder failing relocks
-    /// everything, so nothing is left half unlocked.
     fn unlock(&self, method: UnlockMethod<'_>) -> Result<(), IdentityError> {
         let mut vault = self.vault.lock().unwrap();
         if !vault.is_locked() {
@@ -233,7 +178,6 @@ impl<S: IdentityStorage + 'static> ResidentLock<S> {
         Ok(())
     }
 
-    /// A holder joining a locked vault drops its keys at once.
     fn register(&self, holder: Arc<dyn VaultLockHolder>) {
         let vault = self.vault.lock().unwrap();
         if vault.is_locked() {
@@ -243,7 +187,6 @@ impl<S: IdentityStorage + 'static> ResidentLock<S> {
     }
 }
 
-/// The secret-free profile view of an unlocked vault.
 fn public_views<S: IdentityStorage>(vault: &IdentityVault<S>) -> io::Result<KeptView> {
     let profile = vault.current_profile().map_err(io::Error::other)?;
     let current_id = profile.id.0.clone();
@@ -281,8 +224,6 @@ fn public_views<S: IdentityStorage>(vault: &IdentityVault<S>) -> io::Result<Kept
     Ok(KeptView { profiles })
 }
 
-/// A locked vault with no view kept (never unlocked here): the vault's own
-/// public profile.
 fn bare_view<S: IdentityStorage>(vault: &IdentityVault<S>) -> KeptView {
     let public = vault.public_profile();
     KeptView {
@@ -300,7 +241,6 @@ fn bare_view<S: IdentityStorage>(vault: &IdentityVault<S>) -> KeptView {
 }
 
 impl<S: IdentityStorage + 'static> PersonaeHost<S> {
-    /// Revoke one delegated device through pandect's live authority.
     pub fn revoke_device(
         &self,
         request: RevokeDeviceIntentV1,
@@ -331,8 +271,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         })
     }
 
-    /// Secret-free Graphshell read model. While locked it reports Locked
-    /// with the public view kept at lock time (ruling 11).
     pub fn snapshot(&self) -> std::io::Result<IdentitySurfaceSnapshot> {
         let vault = self.vault.lock().unwrap();
         let (lock, view) = match vault.is_locked() {

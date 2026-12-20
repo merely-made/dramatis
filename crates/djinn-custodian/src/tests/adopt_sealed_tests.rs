@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! "Adopt with a passphrase, or refuse": the four cases of adopting a wallet,
-//! the states a kill leaves and their reruns, and the command route out for
-//! raw secrets already adopted. Every store comes through the test seam, so
-//! these run the same on every platform.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -24,8 +13,6 @@ use crate::wallet::{PASSPHRASE_FLAG, adopt_wallet, carry_files, wallet_files};
 
 const PHRASE: &str = "owner phrase";
 
-/// A copy of the raw legacy wallet main's `ensure_wallet_state` wrote with no
-/// sealed store (`tests/fixtures/raw_legacy_wallet`): a raw 32-byte seed.
 pub(super) fn raw_wallet() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     copy_tree(
@@ -47,7 +34,6 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
-/// Every file under `root`, with its bytes.
 fn snapshot(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     let mut files: Vec<_> = wallet_files(root)
         .unwrap()
@@ -151,7 +137,6 @@ fn a_kill_after_the_copy_is_restarted_from_the_untouched_source() {
     let (source, dest) = (raw_wallet(), tempfile::tempdir().unwrap());
     let seed = raw_seed(source.path());
     carry_files(source.path(), dest.path()).unwrap();
-    // Killed again after the padlock was made and the seed sealed.
     create_wallet_padlock_with_passphrase(dest.path(), PHRASE).unwrap();
     castellan::custody::wallet::migrate_legacy_wallet_secrets(dest.path()).unwrap();
     relock_wallet_after_manual_unlock(dest.path());
@@ -173,7 +158,6 @@ fn a_kill_while_the_source_was_retired_is_finished_not_restarted() {
     create_wallet_padlock_with_passphrase(dest.path(), PHRASE).unwrap();
     castellan::custody::wallet::migrate_legacy_wallet_secrets(dest.path()).unwrap();
     relock_wallet_after_manual_unlock(dest.path());
-    // The retirement had removed one file when the process died.
     fs::remove_file(source.path().join("identity/device-roster.json")).unwrap();
     let held = snapshot(dest.path());
     adopt_wallet(source.path(), dest.path(), Some(PHRASE)).unwrap();
@@ -220,7 +204,6 @@ fn another_wallet_in_the_custodians_root_is_never_cleared() {
 
 #[test]
 fn raw_secrets_already_adopted_have_a_command_route_out() {
-    // A wallet adopted by the old command on a store-less custodian: a raw seed.
     let dest = raw_wallet();
     let seed = raw_seed(dest.path());
     create_wallet_padlock_with_passphrase(dest.path(), PHRASE).unwrap();

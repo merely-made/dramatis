@@ -1,22 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The unassociated key tier (release log plan, D3 and R7).
-//!
-//! An [`UnassociatedKeypair`] is a fresh Ed25519 key born outside the master's
-//! derivation tree: no persona seed, salt or attestation reaches it, so
-//! nothing a carrier publishes under it links to a root. A holder may later
-//! *associate* it by signing an [`AssociationClaim`] (scoped, expiring,
-//! revocable), a layer above the key rather than a derivation of it.
-//!
-//! The type follows [`DerivedKeypair`]'s custody rules: no public constructor
-//! takes raw seed bytes (so a master seed cannot be passed off as one), the
-//! key zeroizes on drop, and it reads as the keypair it wraps. It persists
-//! only sealed under a caller-held key ([`UnassociatedKeypair::seal`]).
-
 use insigne::association::{
     AssociationClaim, AssociationRevocation, SignedAssociationClaim, SignedAssociationRevocation,
 };
@@ -26,22 +7,18 @@ use crate::{DerivedKeypair, Ed25519Keypair, IdentityError, seal_bytes, unseal_by
 
 const SEAL_AAD: &[u8] = b"personae/unassociated-keypair/v1";
 
-/// A custodied key with no derivation from any root.
 #[derive(Clone)]
 pub struct UnassociatedKeypair(Ed25519Keypair);
 
 impl UnassociatedKeypair {
-    /// Generate a fresh key from OS randomness.
     pub fn generate() -> Self {
         Self(Ed25519Keypair::generate())
     }
 
-    /// The keypair itself, for an API that takes a plain one.
     pub fn into_keypair(self) -> Ed25519Keypair {
         self.0
     }
 
-    /// Seal the key for storage under a 32-byte key the caller holds.
     pub fn seal(&self, storage_key: &[u8; 32]) -> Result<Vec<u8>, IdentityError> {
         let mut seed = self.0.to_seed();
         let sealed = seal_bytes(storage_key, SEAL_AAD, &seed);
@@ -49,7 +26,6 @@ impl UnassociatedKeypair {
         sealed
     }
 
-    /// Restore a key that [`Self::seal`] sealed.
     pub fn unseal(storage_key: &[u8; 32], sealed: &[u8]) -> Result<Self, IdentityError> {
         let mut plain = unseal_bytes(storage_key, SEAL_AAD, sealed)?;
         let seed = <[u8; 32]>::try_from(plain.as_slice()).map_err(|_| {
@@ -59,9 +35,6 @@ impl UnassociatedKeypair {
         Ok(Self(Ed25519Keypair::from_seed(seed?)))
     }
 
-    /// Sign a claim that this key is associated with `claim.associate`.
-    ///
-    /// The claim must name this key as its subject.
     pub fn sign_association(
         &self,
         claim: AssociationClaim,
@@ -75,7 +48,6 @@ impl UnassociatedKeypair {
         Ok(SignedAssociationClaim::from_parts(claim, signature))
     }
 
-    /// Sign the withdrawal of a claim this key made.
     pub fn sign_association_revocation(
         &self,
         revocation: AssociationRevocation,
@@ -102,14 +74,10 @@ impl std::ops::Deref for UnassociatedKeypair {
 
 impl ZeroizeOnDrop for UnassociatedKeypair {}
 
-/// Which D3 tier a carrier key belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyTier {
-    /// Derived from a root as a disposable persona.
     Associated,
-    /// Born outside any root's derivation tree.
     Unassociated,
-    /// Made from one machine's own device seed (persona document D8).
     Device,
 }
 
@@ -120,15 +88,9 @@ mod sealed {
     impl Sealed for crate::DeviceKeypair {}
 }
 
-/// A key a transport may bind: one of the three custody types.
-///
-/// Sealed, so a master `Ed25519Keypair` cannot be given an implementation
-/// (vault lock plan, ruling 96).
 pub trait CarrierKeypair: sealed::Sealed {
-    /// The keypair, to read the seed or sign with.
     fn keypair(&self) -> &Ed25519Keypair;
 
-    /// The tier this key belongs to.
     fn tier(&self) -> KeyTier;
 }
 

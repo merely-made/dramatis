@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! [`ResidentCustody`] over Castellan's host in this process, for the test
-//! suites and receipt hosts built with `in-process-custody`. A production
-//! build has no such feature and links no castellan. Wallet acts run the
-//! custodian's own implementation (`djinn_custodian::wallet`), so there is
-//! one copy of each.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -42,7 +30,6 @@ fn identity(error: IdentityError) -> CustodyRefusal {
     }
 }
 
-/// A Djinn holder as Castellan's lock sees it.
 struct Holder(Arc<dyn LockHolder>);
 
 impl castellan::lock::VaultLockHolder for Holder {
@@ -77,7 +64,6 @@ fn provider<'a, S: IdentityStorage + 'static>(host: &'a PersonaeHost<S>, source:
     }
 }
 
-/// A borrowed host as a boxed provider for the length of one act.
 struct Borrowed<'a, S: IdentityStorage + 'static>(&'a PersonaeHost<S>);
 
 impl<S: IdentityStorage + 'static> IdentityProvider for Borrowed<'_, S> {
@@ -292,7 +278,6 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
         let public_key = IdentityProvider::master_public_key(self).to_bytes();
         let derived = |salt: &[u8]| IdentityProvider::derive_keypair(self, salt).map(|key| key.public_key().to_bytes()).map_err(refused);
         let sign = |hash: &[u8; 64]| self.sign_with_master(hash).map(|signed| signed.1).map_err(refused);
-        // A profile whose master is elsewhere signs only its device document (D41).
         let signer = match self.holds_master() {
             Ok(false) => publish::Signer::Elsewhere(public_key),
             _ => publish::Signer::Master(publish::Master { public_key, derived: &derived, sign: &sign }),

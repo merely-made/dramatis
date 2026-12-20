@@ -1,22 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A face's SSH policy as a profile slot: the custody half of personae's
-//! `ssh_face`, moved with the vault (dramatis repo plan, DR-B).
-
 use personae::IdentityError;
 use personae::ssh_face::{FacePolicy, SSH_FACE_MOD_ID, policy_key};
 
 use crate::custody::vault::{CredentialLineage, IdentitySlot, Profile, SecretBytes, UnlockTier};
 
-/// Read a profile's face policy.
-///
-/// Returns `None` when the face has never been given one; callers should
-/// fall back to [`FacePolicy::work`] under the profile's own name rather
-/// than inventing a wider default.
 pub fn load_policy(profile: &Profile) -> Result<Option<FacePolicy>, IdentityError> {
     let Some(IdentitySlot::Direct { payload, .. }) = profile.slots.get(&policy_key()) else {
         return Ok(None);
@@ -26,7 +12,6 @@ pub fn load_policy(profile: &Profile) -> Result<Option<FacePolicy>, IdentityErro
         .map_err(|err| IdentityError::Backend(format!("decode ssh face policy: {err}")))
 }
 
-/// Write a profile's face policy, replacing any previous one.
 pub fn store_policy(profile: &mut Profile, policy: &FacePolicy) -> Result<(), IdentityError> {
     let encoded = serde_json::to_vec(policy)
         .map_err(|err| IdentityError::Backend(format!("encode ssh face policy: {err}")))?;
@@ -35,8 +20,6 @@ pub fn store_policy(profile: &mut Profile, policy: &FacePolicy) -> Result<(), Id
         IdentitySlot::Direct {
             kind: SSH_FACE_MOD_ID.to_string(),
             payload: SecretBytes::new(encoded),
-            // The policy is derived from a decision, not from key material:
-            // losing it costs a re-declaration, not a re-registration.
             lineage: CredentialLineage::LocallyDerived,
             unlock_tier: UnlockTier::Session,
         },
@@ -44,8 +27,6 @@ pub fn store_policy(profile: &mut Profile, policy: &FacePolicy) -> Result<(), Id
     Ok(())
 }
 
-/// The policy in force for a profile: its stored one, or a work face named
-/// for the profile itself.
 pub fn effective_policy(profile: &Profile) -> Result<FacePolicy, IdentityError> {
     Ok(load_policy(profile)?.unwrap_or_else(|| FacePolicy::work(profile.id.0.clone())))
 }
@@ -80,7 +61,6 @@ mod tests {
         );
     }
 
-    /// An absent policy must not silently mean "full reach for any name".
     #[test]
     fn the_default_face_is_named_for_its_profile() {
         let policy = effective_policy(&profile("research")).unwrap();

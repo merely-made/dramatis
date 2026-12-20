@@ -1,30 +1,4 @@
 #!/bin/sh
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-#
-# Assemble and sign the macOS custodian cohort on the publisher's signing host.
-# On a host that also receives releases, check that ordinary runtime processes
-# cannot sign unattended (H1-F1). From a checkout:
-#
-#   build-macos.sh IDENTITY TEAM-ID PROVISIONING-PROFILE OUT-DIR [PREBUILT-BINARY]
-#
-# With PREBUILT-BINARY nothing is compiled: the signing host needs no Rust
-# toolchain and signs exactly the binary a reviewed build produced (its SHA-256
-# is printed; compare it with the build's receipt). Without it the release
-# binary is built from the checkout.
-#
-# IDENTITY is the Developer ID Application certificate's name or SHA-1.
-# PROVISIONING-PROFILE is a macOS Developer ID profile for the App ID
-# TEAM-ID.com.merely.djinn.custodian that authorizes the keychain-access-groups
-# entitlement (created in the Apple developer portal). OUT-DIR must not exist.
-# Produces OUT-DIR/djinn-custodian.app (the custodian, with its entitlement and
-# profile), hardened-runtime and timestamped, and OUT-DIR/revision.txt naming
-# the source it was built from. The custodian asks the owner itself, so there
-# is no separate consent program. Set DJINN_BUNDLE_VERSION to set the signed
-# bundle's release version.
 set -eu
 
 { [ $# -eq 4 ] || [ $# -eq 5 ]; } || { echo 'usage: build-macos.sh IDENTITY TEAM-ID PROVISIONING-PROFILE OUT-DIR [PREBUILT-BINARY]' >&2; exit 2; }
@@ -38,8 +12,6 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 group="$team.com.merely.djinn.custodian"
 
-# Check the exact App ID. A profile for a different app can carry the same
-# team-wide Keychain group wildcard.
 python3 -I - "$profile" "$team" "$group" <<'PY'
 import datetime
 import plistlib
@@ -95,7 +67,6 @@ cat > "$out/custodian.entitlements" <<EOT
   <key>keychain-access-groups</key><array><string>$group</string></array>
 </dict></plist>
 EOT
-# Hardened runtime, no get-task-allow (it is in no entitlement above), a secure timestamp.
 codesign --force --sign "$identity" --options runtime --timestamp --identifier com.merely.djinn.custodian \
     --entitlements "$out/custodian.entitlements" "$out/djinn-custodian.app"
 rm "$out/custodian.entitlements"

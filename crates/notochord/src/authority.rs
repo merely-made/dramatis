@@ -1,33 +1,13 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Retained authority for an already-admitted session.
-//!
-//! Admission proves a session hello once. A service that outlives that
-//! handshake must retain the verified delegation chain so it can observe a
-//! later revocation or expiry without decoding application bytes again.
-
 use insigne::delegation::SignedDelegationCertificate;
 
 use crate::{AdmittedPrincipal, AdmittedSession, RevocationLedger};
 
-/// Why an admitted authority no longer holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthorityLapse {
-    /// The chain expired. The deadline, rather than the observation time, is
-    /// retained so logs say when authority ended.
     Expired { at_ms: u64 },
-    /// A certificate in the chain was revoked by its issuer.
     Revoked,
 }
 
-/// The local, verified authority retained after Notochord admission.
-///
-/// This type is deliberately non-serializable. It is a conclusion about one
-/// authenticated connection, not a credential another process may present.
 #[derive(Clone, Debug)]
 pub struct RetainedAuthority {
     principal: AdmittedPrincipal,
@@ -35,7 +15,6 @@ pub struct RetainedAuthority {
 }
 
 impl RetainedAuthority {
-    /// Retain the verified chain carried by an admitted carrier session.
     pub fn from_admitted<S>(session: &AdmittedSession<S>) -> Self {
         Self::new(
             session.principal.clone(),
@@ -43,20 +22,14 @@ impl RetainedAuthority {
         )
     }
 
-    /// Retain an already-verified admission conclusion and delegation chain.
-    ///
-    /// This supports sans-I/O callers that own the verified hello themselves.
-    /// Carrier paths should prefer [`Self::from_admitted`].
     pub fn new(principal: AdmittedPrincipal, chain: Vec<SignedDelegationCertificate>) -> Self {
         Self { principal, chain }
     }
 
-    /// The principal admitted for this connection.
     pub fn principal(&self) -> &AdmittedPrincipal {
         &self.principal
     }
 
-    /// The earliest chain expiry, if the chain is time-bounded.
     pub fn deadline_ms(&self) -> Option<u64> {
         self.chain
             .iter()
@@ -64,10 +37,6 @@ impl RetainedAuthority {
             .min()
     }
 
-    /// Whether authority has lapsed under the current revocation ledger.
-    ///
-    /// Revocation outranks expiry when both apply, because the owner's active
-    /// withdrawal is the useful and security-relevant conclusion.
     pub fn lapse(&self, ledger: &RevocationLedger, now_ms: u64) -> Option<AuthorityLapse> {
         if self
             .chain
@@ -84,11 +53,6 @@ impl RetainedAuthority {
         }
     }
 
-    /// Whether the leaf grant covers one application-owned path and action.
-    ///
-    /// Callers must check [`Self::lapse`] against their current revocation
-    /// ledger before disclosing anything. Expiry is also included here through
-    /// the Personae certificate scope rule.
     pub fn covers(&self, path: &str, action: &str, at_ms: u64) -> bool {
         self.chain
             .last()

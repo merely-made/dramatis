@@ -11,8 +11,6 @@ categories = ["network-programming", "authentication"]
 
 [features]
 default = []
-# Async framing for the handshake. The decision core stays sans-io; enable
-# this when a caller wants the socket half instead of writing its own.
 tokio = ["dep:tokio"]
 
 [lib]
@@ -21,7 +19,6 @@ path = "src/lib.rs"
 
 [dependencies]
 personae = { workspace = true }
-# The checked conclusions validation returns and the ledger folds.
 insigne = { workspace = true, features = ["verify"] }
 blake3 = { workspace = true }
 postcard = { version = "1", features = ["alloc"] }

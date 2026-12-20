@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Persona document D25 as ruled: the carry, and each case that holds it.
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -23,7 +15,6 @@ fn key(seed: u8) -> Ed25519PublicKey {
     Ed25519Keypair::from_seed([seed; 32]).public_key()
 }
 
-/// Every file under `root`, path and bytes.
 fn tree(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     let mut out = BTreeMap::new();
     let mut stack = vec![root.to_path_buf()];
@@ -40,8 +31,6 @@ fn tree(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     out
 }
 
-/// A temp place: `old/` holding a wallet with one persona (old key `0x90`)
-/// and a settings file, and `wallet/` (with its staging) sharing its store.
 struct Place {
     _dir: tempfile::TempDir,
     old: PathBuf,
@@ -149,7 +138,6 @@ fn a_persona_grant_or_a_wrapped_epoch_holds_the_carry() {
 
 #[test]
 fn an_old_wallet_that_does_not_open_holds_the_carry() {
-    // A raw legacy seed is never read (custody D5).
     let dir = tempfile::tempdir().unwrap();
     let (old, wallet) = (dir.path().join("old"), dir.path().join("wallet"));
     fs::create_dir_all(old.join("identity")).unwrap();
@@ -161,7 +149,6 @@ fn an_old_wallet_that_does_not_open_holds_the_carry() {
     assert_eq!(tree(&old), before);
     assert!(!wallet.exists());
 
-    // One under its own passphrase only stays shut: no new prompt.
     let dir = tempfile::tempdir().unwrap();
     let (old, wallet) = (dir.path().join("old"), dir.path().join("wallet"));
     create_wallet_padlock_with_passphrase(&old, "its own").unwrap();
@@ -187,12 +174,9 @@ fn a_wallet_already_in_place_stands_and_the_old_one_is_not_brought() {
 fn an_interrupted_carry_leaves_no_wallet_and_a_later_open_finishes() {
     let p = place();
     let master = key(0x91);
-    // A run killed while staging left half a wallet beside the place.
     let staging = carry_staging_dir(&p.wallet);
     fs::create_dir_all(staging.join("identity")).unwrap();
     fs::write(staging.join("identity/wallet.json"), b"half").unwrap();
-    // A carry that fails part way (the place holds a stray file, so the
-    // move cannot happen) writes nothing there and makes no fresh record.
     fs::create_dir_all(&p.wallet).unwrap();
     fs::write(p.wallet.join("stray.txt"), b"x").unwrap();
     held(&carry_or_fresh(&p.wallet, std::slice::from_ref(&p.old), 1, &master).unwrap(), "carry failed");

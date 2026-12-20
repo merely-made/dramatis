@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::custody::vault::{
     CredentialLineage, IdentitySlot, IdentityVault, ProtocolKey, SecretBytes, UnlockTier,
@@ -176,7 +170,6 @@ fn wrong_passphrase_on_existing_file_errors() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("vault.json");
 
-    // First open + save with the right passphrase.
     let storage = PassphraseEncryptedStorage::open(&path, b"right").unwrap();
     let mut profile = Profile::new(
         ProfileId("p".into()),
@@ -189,8 +182,6 @@ fn wrong_passphrase_on_existing_file_errors() {
     storage.save_profile(&profile).unwrap();
     drop(storage);
 
-    // Reopen with wrong passphrase — must error during open, not
-    // silently produce a different KEK.
     let res = PassphraseEncryptedStorage::open(&path, b"wrong");
     match res {
         Err(IdentityError::Backend(msg)) => {
@@ -243,8 +234,6 @@ fn delete_profile_removes_from_file() {
 
 #[test]
 fn vault_works_against_passphrase_storage() {
-    // End-to-end: IdentityVault wraps PassphraseEncryptedStorage and
-    // round-trips slots through the encrypted file.
     let dir = tempdir().unwrap();
     let path = dir.path().join("vault.json");
     let storage = PassphraseEncryptedStorage::open(&path, b"pp").unwrap();
@@ -259,7 +248,6 @@ fn vault_works_against_passphrase_storage() {
         .add_slot(ProtocolKey::new("nostr", None), nostr_slot())
         .unwrap();
 
-    // Re-open from the same file.
     let storage2 = PassphraseEncryptedStorage::open(&path, b"pp").unwrap();
     let loaded = storage2.load_profile(&ProfileId("p".into())).unwrap();
     assert!(loaded.has_slot(&ProtocolKey::new("nostr", None)));
@@ -267,8 +255,6 @@ fn vault_works_against_passphrase_storage() {
 
 #[test]
 fn ciphertext_bytes_do_not_contain_plaintext_secrets() {
-    // Light-touch sanity check: the on-disk file should not
-    // contain the plaintext slot bytes.
     let dir = tempdir().unwrap();
     let path = dir.path().join("vault.json");
     let storage = PassphraseEncryptedStorage::open(&path, b"pp").unwrap();
@@ -277,7 +263,6 @@ fn ciphertext_bytes_do_not_contain_plaintext_secrets() {
         "test-display-name-not-secret",
         Ed25519Keypair::from_seed([3; 32]),
     );
-    // Use a distinctive marker as the slot payload.
     profile.slots.insert(
         ProtocolKey::new("test", None),
         IdentitySlot::Direct {
@@ -290,8 +275,6 @@ fn ciphertext_bytes_do_not_contain_plaintext_secrets() {
     storage.save_profile(&profile).unwrap();
 
     let bytes = std::fs::read(&path).unwrap();
-    // Display name is plaintext-encoded inside the ciphertext, so
-    // it should NOT appear directly. Same for the secret marker.
     assert!(
         !bytes
             .windows(b"DISTINCTIVE_SECRET_MARKER".len())
@@ -304,8 +287,6 @@ fn ciphertext_bytes_do_not_contain_plaintext_secrets() {
     );
 }
 
-/// The KEK every passphrase vault on disk was sealed under. Recorded with argon2 0.5;
-/// a KDF library bump that moved a byte would lock existing vaults out.
 #[test]
 fn derive_kek_known_answer() {
     let kek = derive_kek(b"correct horse battery staple", &[7u8; 16]).unwrap();

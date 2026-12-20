@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The custodian as its own process: the built binary, a real vault, a
-//! socket and the custody-wire client, with no GUI. Confinement applies what
-//! the host supports.
-
 #![cfg(unix)]
 
 use std::io::Write;
@@ -45,7 +35,6 @@ fn fixture(development: bool) -> Fixture {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(&sockets, std::fs::Permissions::from_mode(0o700)).unwrap();
     let config = root.join("custodian.json");
-    // Djinn is implied from the owner and takes the binary's grants.
     let json = serde_json::json!({
         "vault": {"directory": vault, "profile": "work"}, "owner": {"unix_uid": uid()},
         "development": development
@@ -132,7 +121,6 @@ fn the_custodian_process_starts_locked_and_serves_the_contract() {
     unlock(&client);
     assert!(matches!(client.call(release(), WAIT), Outcome::Success { answer: Answer::Secrets { secrets, .. } }
         if secrets.len() == 1 && secrets[0].salt.0 == b"woodshed.practice-session.seal.v1"));
-    // The old mesh author may be attested, but its signing key stays in custody.
     let retired = Operation::Release {
         profile: "work".into(),
         salts: vec![Bytes(b"mesh-author".to_vec())],
@@ -203,12 +191,10 @@ fn adopt_copies_djinns_vault_and_proves_the_same_identity_without_touching_the_s
     assert_eq!(status.master_public_key, Some(master), "the same identity, now held by the custodian");
 }
 
-/// Where the custodian keeps the wallet: beside the fixture's vault (D24).
 fn wallet_place(fixture: &Fixture) -> PathBuf {
     personae::wallet_dir(&fixture.root.join("state/vault"))
 }
 
-/// The fixture's configuration with a data root (snapshot is a built-in grant).
 fn wallet_config(fixture: &Fixture) -> PathBuf {
     let mut json: serde_json::Value = serde_json::from_slice(&std::fs::read(&fixture.config).unwrap()).unwrap();
     let data_root = fixture.root.join("state/data");
@@ -217,9 +203,6 @@ fn wallet_config(fixture: &Fixture) -> PathBuf {
     data_root
 }
 
-/// Djinn's data root holding the raw legacy wallet main's `ensure_wallet_state`
-/// wrote with no sealed store (`tests/fixtures/raw_legacy_wallet`, generated
-/// once from origin/main's code): a raw 32-byte seed, and a file of Djinn's own.
 fn djinn_raw_data(fixture: &Fixture) -> PathBuf {
     let source = fixture.root.join("djinn-data");
     copy_tree(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/raw_legacy_wallet"), &source);
@@ -240,12 +223,8 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
-/// The fixture's one persona.
 const RAW_PERSONA: &str = "00000000-0000-0000-0000-00000d5a0001";
 
-/// Djinn's data root with a wallet sealed under a passphrase padlock (custody
-/// D9): a store that crosses processes, for tests that need a wallet but not a
-/// raw legacy one. The custodian child reads only its public records.
 fn djinn_sealed_data(fixture: &Fixture) -> (PathBuf, personae::PersonaId) {
     let source = fixture.root.join("djinn-data");
     let chain_root = personae::carry::PersonaChainRoot(personae::Ed25519Keypair::from_seed([0x6d; 32]).public_key().to_bytes());
@@ -275,7 +254,6 @@ fn adopt_moves_the_wallet_and_leaves_nothing_of_it_where_djinn_reads() {
     let seed = std::fs::read(source.join("identity/master.seed")).unwrap();
     assert_eq!(seed.len(), 32, "the fixture's seed is raw");
 
-    // No OS store here: the adopted seed is sealed under a new passphrase padlock.
     let config = fixture.config.to_str().unwrap();
     let args = ["adopt", "--config", config, "--data-from", source.to_str().unwrap(), "--passphrase", "stdin"];
     let output = run_with_stdin(&args, "padlock phrase\npadlock phrase\n");
@@ -299,7 +277,6 @@ fn adopt_moves_the_wallet_and_leaves_nothing_of_it_where_djinn_reads() {
     assert!(String::from_utf8_lossy(&neither.stderr).contains("--data-from"));
 }
 
-/// Every file under `root`, with its bytes, for byte-for-byte comparison.
 fn tree(root: &Path) -> Vec<(String, Vec<u8>)> {
     let mut files: Vec<_> = wallet_files(root).into_iter().map(|name| (name.clone(), std::fs::read(root.join(&name)).unwrap())).collect();
     files.sort();
@@ -363,8 +340,6 @@ fn an_adopted_wallet_is_disclosed_over_the_wire_while_the_custodian_is_locked() 
     assert!(!text.contains(&seed.iter().map(|b| format!("{b:02x}")).collect::<String>()), "no seed in the disclosure");
 }
 
-/// The custodian with no flags: configuration found under the owner's
-/// profile root, the endpoint bound where the client derives it.
 #[cfg(not(target_os = "macos"))]
 #[test]
 fn the_custodian_binds_the_endpoint_derived_from_the_root() {

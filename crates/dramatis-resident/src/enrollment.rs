@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! `djinn --enroll-passphrase` (vault lock ruling 39).
-//!
-//! Wraps the vault's existing OS-held root under a passphrase typed at the
-//! terminal or native masked prompts, so a device without OS presence can lock
-//! (ruling 27). The passphrase is never read from the environment (ruling
-//! 7), never an argument. Opening never mints a root: a directory without one
-//! is refused, so a passphrase vault beside it is never shadowed.
-
 use std::io;
 #[cfg(feature = "in-process-custody")]
 use std::path::Path;
@@ -20,18 +6,12 @@ use std::path::Path;
 use castellan::custody::{IdentityStorage, SealedProfileStorage};
 use zeroize::Zeroizing;
 
-/// Reads one secret line for a prompt. The terminal in production; scripted
-/// answers in tests.
 pub type ReadSecret<'a> = dyn FnMut(&str) -> io::Result<Zeroizing<String>> + 'a;
 
-/// The terminal reader: `rpassword`, which reads the console or tty, never
-/// standard input or the environment.
 pub fn read_from_terminal(prompt: &str) -> io::Result<Zeroizing<String>> {
     rpassword::prompt_password(prompt).map(Zeroizing::new)
 }
 
-/// First enrollment in native masked prompts, with no terminal fallback.
-/// Existing-root and already-enrolled checks run before either prompt.
 #[cfg(feature = "in-process-custody")]
 pub fn enroll_passphrase_native(
     vault_dir: &Path,
@@ -58,7 +38,6 @@ fn read_from_native(
     }
 }
 
-/// Enrol a passphrase over the vault at `vault_dir`, asking twice.
 #[cfg(feature = "in-process-custody")]
 pub fn enroll_passphrase(vault_dir: &Path, read: &mut ReadSecret<'_>) -> Result<String, String> {
     let storage = SealedProfileStorage::open_existing_auto_os(vault_dir)
@@ -218,13 +197,10 @@ mod tests {
         }
     }
 
-    /// Ruling 39 end to end, on a temp data root: the resident's own
-    /// OS-held root, enrolled, then locked and unlocked by the passphrase.
     #[test]
     fn enrolment_then_a_passphrase_unlock_works_on_a_temp_root() {
         let dir = tempfile::tempdir().unwrap();
         let Some(storage) = SealedProfileStorage::open_auto_os(dir.path()).unwrap() else {
-            // No OS-held root on this platform: refused, never minted.
             let refused = enroll_passphrase(dir.path(), &mut scripted(&["x", "x"]));
             assert!(refused.unwrap_err().contains("no OS-held vault root"));
             return;
@@ -238,7 +214,6 @@ mod tests {
             ))
             .unwrap();
         let mut vault = IdentityVault::open(storage, &id).unwrap();
-        // Hello may or may not be set up here; the passphrase is the question.
         assert!(!vault.unlock_methods().passphrase);
 
         assert!(

@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The custody half: what Dramatis asks of Djinn and what it holds between asks.
-//!
-//! Copied from the Dramatis application (`apps/dramatis/src/lib.rs`) so the
-//! surface can serve the same state machine without a toolkit.
 use castellan_client::custody_client::CustodyClient;
 use dramatis::roster::Roster;
 use dramatis::view::{ProfileMismatch, VaultLockView};
@@ -27,7 +17,6 @@ pub enum Request {
 pub struct Snapshot {
     pub lock: VaultLockView,
     pub roster: Roster,
-    /// The resident wants another profile than the custodian holds.
     pub profile_mismatch: Option<ProfileMismatch>,
 }
 #[derive(Clone, Debug)]
@@ -55,7 +44,6 @@ impl State {
         self.notice = reply.notice;
         self.busy = false;
     }
-    /// A background reading refreshes state without erasing an acknowledged owner action.
     pub fn adopt_refresh(&mut self, mut reply: Reply) {
         if reply.snapshot.is_some() && reply.notice.is_empty() {
             reply.notice = self.notice.clone();
@@ -72,9 +60,6 @@ impl State {
             .map(|p| p.id.clone())
     }
 }
-/// What Dramatis declares on every custody hello (Mere's capability door
-/// D24): the vault's lock and roster, persona choice, and the native unlock and passphrase change djinn
-/// performs. No key is released to it.
 pub fn declaration() -> AppDeclaration {
     use CustodyOperation as Op;
     AppDeclaration {
@@ -95,7 +80,6 @@ pub fn declaration() -> AppDeclaration {
     }
 }
 
-/// There is no filesystem, seed or passphrase operation in the application.
 pub async fn execute_at(endpoint: &str, request: Request) -> Reply {
     let mut client = match CustodyClient::open_declared_at(
         endpoint,

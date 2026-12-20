@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Who is on the other end, as the OS says so, read by Armillary's
-//! `peer-facts` (capability door plan D7) and re-exported here. Both ends use
-//! it: the custodian to select a principal, the client to verify the
-//! custodian before sending anything confidential. What a custodian must be
-//! is this crate's policy ([`ServerExpectation`]).
-
 use serde::{Deserialize, Serialize};
 
 pub use peer_facts::{Peer, SignedIdentity};
@@ -22,9 +10,6 @@ pub use peer_facts::{current_user_sid, pipe_client_peer, process_image, service_
 #[cfg(windows)]
 pub use crate::transport::windows::{PipeSecurity, owner_pipe_sddl};
 
-/// What a client accepts as the custodian: the owner's own account, or on
-/// macOS the program's code signature, since a same-user process's uid is
-/// everyone's in that session.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ServerExpectation {
@@ -37,7 +22,6 @@ pub struct ServerExpectation {
 }
 
 impl ServerExpectation {
-    /// Whether `peer` is an accepted custodian.
     pub fn admits(&self, peer: &Peer) -> bool {
         match peer {
             Peer::Unix { uid, .. } => self.unix_uids.contains(uid),

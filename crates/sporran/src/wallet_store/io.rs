@@ -1,18 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Atomic JSON/byte writes and tolerant reads shared by the store modules,
-//! and by castellan's wallet custody, which writes into the same layout.
-
 use std::path::Path;
 use std::{fs, io};
 
 use serde::{Deserialize, Serialize};
 
-/// Read JSON at `path`, or `None` when the file is absent.
 pub fn load_json_optional<T>(path: &Path) -> io::Result<Option<T>>
 where
     T: for<'de> Deserialize<'de>,
@@ -28,7 +18,6 @@ where
     }
 }
 
-/// Write `value` as pretty JSON at `path` atomically.
 pub fn save_json_atomic<T>(path: &Path, value: &T) -> io::Result<()>
 where
     T: Serialize,
@@ -44,7 +33,6 @@ where
     serde_json::to_vec_pretty(value).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 
-/// Write `bytes` at `path` atomically, creating its directory.
 pub fn save_bytes_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     muniment::atomic_file::write_bytes_with_backup(path, bytes)
 }

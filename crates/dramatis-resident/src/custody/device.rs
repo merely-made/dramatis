@@ -1,19 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! This device's keys for an application (persona document D3, D4, D6),
-//! and its entries in the device's signed document (D34). The declaration
-//! and grant admitted each label; the custodian checks its own device
-//! grant. The carrier key crosses; an author key never does. The signed
-//! documents are public: read, and a newer persona document taken, while
-//! locked.
-
 use super::*;
 
-/// Answer one device call: a device key, or the persona's documents.
 pub(super) async fn answer(
     keeper: &Keeper,
     app: &AppId,

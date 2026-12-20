@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The device fabric's secret pieces: this host's delegated-device identity
-//! and the retained remote-auth wrapping keys. Moved from pandect's
-//! `wallet_store::devices` (DR-B), which keeps the opaque grant bytes.
-
 use std::io;
 use std::path::Path;
 
@@ -25,16 +15,10 @@ use sporran::wallet_store::{
     save_identity_wallet,
 };
 
-/// Load the local delegated-device identity, or `None` when absent.
 pub fn load_local_device_identity(data_root: &Path) -> io::Result<Option<LocalDeviceIdentity>> {
     load_local_identity(data_root, wallet_local_secret_store)
 }
 
-/// Read the local identity without creating an unlock root.
-///
-/// # Errors
-///
-/// A legacy raw identity or a failed sealed read is refused.
 pub fn load_local_device_identity_read_only(
     data_root: &Path,
 ) -> io::Result<Option<LocalDeviceIdentity>> {
@@ -52,7 +36,6 @@ fn load_local_identity(
     let relative = path
         .strip_prefix(data_root)
         .expect("wallet path under data root");
-    // Custody D5: a raw legacy identity is refused, a sealed-read failure returned.
     refuse_raw(&path)?;
     let Some(store) = local_store(data_root)? else {
         return Ok(None);
@@ -70,8 +53,6 @@ pub(super) fn local_device_identity_locked_at_startup(data_root: &Path) -> bool 
             .is_none()
 }
 
-/// Save the local delegated-device identity as a sealed record; with no
-/// sealed store this is refused and nothing is written.
 pub fn save_local_device_identity(
     data_root: &Path,
     identity: &LocalDeviceIdentity,
@@ -88,7 +69,6 @@ pub fn save_local_device_identity(
         .map_err(io_backend_error)
 }
 
-/// Load the retained remote-auth wrapping-key bridge, or `None` when absent.
 pub fn load_remote_auth_wrapping_key_bridge(
     data_root: &Path,
 ) -> io::Result<Option<RemoteAuthWrappingKeyBridge>> {
@@ -96,7 +76,6 @@ pub fn load_remote_auth_wrapping_key_bridge(
     if !path.is_file() {
         return Ok(None);
     }
-    // Custody D5: a raw legacy bridge is refused, a sealed-read failure returned.
     refuse_raw(&path)?;
     let Some(store) = wallet_secret_store(data_root)? else {
         return Ok(None);
@@ -109,7 +88,6 @@ pub fn load_remote_auth_wrapping_key_bridge(
         .map_err(io_backend_error)
 }
 
-/// Save the retained remote-auth wrapping-key bridge atomically.
 pub fn save_remote_auth_wrapping_key_bridge(
     data_root: &Path,
     bridge: &RemoteAuthWrappingKeyBridge,
@@ -130,8 +108,6 @@ pub fn save_remote_auth_wrapping_key_bridge(
         .map_err(io_backend_error)
 }
 
-/// Record a device's tag in each persona's document beside its roster
-/// record, so revoking the device can unlist it (persona document D50).
 pub(crate) fn record_document_tags(
     data_root: &Path,
     device_id: DeviceId,
@@ -155,8 +131,6 @@ pub(crate) fn record_document_tags(
     save_identity_wallet(data_root, &identity_wallet)
 }
 
-/// The tags of revoked devices in `persona`'s document: what a document
-/// signed from here on leaves out (persona document D50).
 pub fn revoked_document_tags(
     data_root: &Path,
     persona: personae::PersonaId,
@@ -169,7 +143,6 @@ pub fn revoked_document_tags(
     Ok(tags.filter_map(|record| record.document_tags.get(&persona).cloned()).collect())
 }
 
-/// Ensure a stable delegated-device identity exists for this data root.
 pub fn ensure_local_device_identity(
     data_root: &Path,
     device_label: &str,

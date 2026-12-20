@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! This device's keys through the resident's custody host, as personae's
-//! [`DeviceKeyProvider`] (persona document D3, D39): the carrier and
-//! key-agreement keys custody releases, each checked against its public
-//! half, and the author key's public half and signatures, made in custody.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -20,8 +9,6 @@ use personae::{
 
 use super::ResidentCustody;
 
-/// A custody host's device keys for one wallet. `device_label` names this
-/// device when custody mints its identity; `None` uses the one it has.
 #[derive(Clone)]
 pub struct ResidentDeviceKeys {
     host: Arc<dyn ResidentCustody>,
@@ -34,24 +21,18 @@ impl ResidentDeviceKeys {
         Self { host, wallet, device_label }
     }
 
-    /// The host asked.
     pub fn host(&self) -> &Arc<dyn ResidentCustody> {
         &self.host
     }
 
-    /// The wallet the host is asked about.
     pub fn wallet(&self) -> &Path {
         &self.wallet
     }
 
-    /// The device name passed to custody, if any.
     pub fn device_label(&self) -> Option<&str> {
         self.device_label.as_deref()
     }
 
-    // A profile can open even when its wallet record could not be prepared.
-    // Report that distinction only for the current unlocked persona. A missing
-    // foreign persona must not inherit this profile's carry history.
     fn key_error(&self, persona: PersonaId, refusal: CustodyRefusal) -> IdentityError {
         if matches!(refusal, CustodyRefusal::NoPersona)
             && let Ok(status) = self.host.application_status(Some(self.wallet()))

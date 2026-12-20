@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The wallet's root under the padlock: the whole flow on a real OS store
-//! (DPAPI, Windows), and the same flow through the in-memory store seam.
-
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -42,8 +33,6 @@ fn kinds(root: &Path) -> Vec<(String, SlotKind)> {
         .collect()
 }
 
-/// The flow every store must pass: create under AutoOs, add a passphrase,
-/// Prompt unlock, wrong passphrase, change it, remove a slot, last slot kept.
 fn whole_flow(root: &Path, method: &str) {
     ensure_wallet_state(root, fixture_root(), "Studio PC").unwrap();
     let seed = load_identity_seed(root)
@@ -216,7 +205,6 @@ fn a_padlock_around_a_foreign_root_fails_the_binding_check() {
     let seed_before = fs::read(identity_seed_path(&root)).unwrap();
     let path = wallet_padlock_path(&root);
     fs::remove_file(&path).unwrap();
-    // A writer mints a padlock around a root of its choosing.
     create_padlock(&root, &[0x42; 32], os_kek_store(&root).as_deref(), None).unwrap();
     let error = load_identity_seed(&root).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
@@ -234,7 +222,6 @@ fn an_interrupted_replacement_leaves_an_openable_padlock() {
     assert!(add_wallet_passphrase_slot(&root, &WalletUnlock::Os, "phrase").is_err());
     assert_eq!(fs::read(&path).unwrap(), before);
     assert!(load_identity_seed(&root).unwrap().is_some());
-    // A crash inside the house's replace leaves only the moved-aside copy.
     let mut aside = path.file_name().unwrap().to_os_string();
     aside.push(".previous");
     let backup = path.with_file_name(aside);
@@ -253,7 +240,6 @@ fn an_interrupted_replacement_leaves_an_openable_padlock() {
 fn legacy_wallet(tag: &str) -> std::path::PathBuf {
     let root = temp_data_root(tag);
     install_os_kek_store(&root, Arc::new(Dpapi));
-    // A wallet made before the padlock: a DPAPI auto-unlock root file.
     crate::custody::load_or_create_auto_unlock_root(identity_auto_unlock_root_path(&root))
         .unwrap()
         .unwrap();
@@ -297,7 +283,6 @@ fn migration_from_a_legacy_dpapi_root() {
 fn a_refused_migration_from_a_legacy_dpapi_root_changes_nothing() {
     let root = legacy_wallet("padlock-migrate-refused");
     let legacy = fs::read(identity_auto_unlock_root_path(&root)).unwrap();
-    // The seed record is replaced by one sealed under another root.
     let seed_path = identity_seed_path(&root);
     let foreign = SealedRecordStorage::open_with_key(&root, [0x13; 32]);
     foreign

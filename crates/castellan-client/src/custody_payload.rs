@@ -1,15 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Bounded retained-content operations. Keys and store paths stay in custody.
 use eidetic::{Hash, SealedBlobRef};
 use personae::ProfileId;
 use serde::{Deserialize, Serialize};
 
-/// Independent from an application's selected inventory budget.
 pub const MAX_PAYLOAD_BYTES: usize = 512 * 1024;
 
-/// Never include retained text, ciphertext or audio in debug diagnostics.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PayloadBytes(#[serde(with = "super::custody::b64")] pub Vec<u8>);
 
@@ -40,8 +34,6 @@ pub struct PayloadRequest {
     pub master: [u8; 32],
     pub content_hash: Hash,
     pub operation: PayloadOperation,
-    /// A private binding names the exact custodian lifetime/generation. None
-    /// preserves legacy wire decoding; qualified private hosts require Some.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custody_epoch: Option<super::custody::CustodyEpoch>,
 }
@@ -66,7 +58,6 @@ impl PayloadRequest {
                 if marker.format != eidetic::seal::SEAL_FORMAT_V1 {
                     return Err("unsupported retained payload seal");
                 }
-                // The standard seal adds a 24-byte nonce and 16-byte tag.
                 (bytes, MAX_PAYLOAD_BYTES + 40)
             }
         };
@@ -139,7 +130,6 @@ mod tests {
         };
         request.validate().unwrap();
         let mut framed = Vec::new();
-        // Custody crosses the application door's CBOR frame (engine split D225).
         ostiary::frame::write_cbor_message(
             &mut framed,
             &crate::custody::CustodyCall::Payload(request.clone()),

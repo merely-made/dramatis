@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The strict reader (profile §5): rules R1 to R17, all before any KDF runs.
-
 use std::cmp::Ordering;
 
 use coset::cbor::value::Value;
@@ -17,8 +9,6 @@ use coset::{
 use super::slot::{self, Slot};
 use super::{BODY_PROTECTED, CONTENT_TYPE, MAX_FILE_BYTES, MAX_SLOTS, PadlockError, SlotKind};
 
-/// Parses `bytes` under every rule of profile §5.1; the body comes back with
-/// its recipients moved into the slot list.
 pub(super) fn parse(bytes: &[u8]) -> Result<(CoseEncrypt, Vec<Slot>), PadlockError> {
     if bytes.len() > MAX_FILE_BYTES {
         return Err(PadlockError::TooLarge);
@@ -39,8 +29,6 @@ pub(super) fn parse(bytes: &[u8]) -> Result<(CoseEncrypt, Vec<Slot>), PadlockErr
         CoseError::DuplicateMapKey => PadlockError::DuplicateLabel,
         _ => PadlockError::Structure,
     })?;
-    // coset re-emits what it parsed; equality means every slot, foreign ones
-    // included, is written back byte for byte.
     if cose.clone().to_tagged_vec().ok().as_deref() != Some(bytes) {
         return Err(PadlockError::NotDeterministic);
     }
@@ -69,8 +57,6 @@ pub(super) fn parse(bytes: &[u8]) -> Result<(CoseEncrypt, Vec<Slot>), PadlockErr
     Ok((cose, slots))
 }
 
-/// A256KW with no nested recipients and a method this reader implements is a
-/// profile slot; anything else is foreign, skipped and kept (profile §5.4).
 fn classify(r: coset::CoseRecipient) -> Result<Slot, PadlockError> {
     let a256kw = RegisteredLabelWithPrivate::Assigned(iana::Algorithm::A256KW);
     let alg = r
@@ -78,7 +64,6 @@ fn classify(r: coset::CoseRecipient) -> Result<Slot, PadlockError> {
         .alg
         .as_ref()
         .or(r.protected.header.alg.as_ref());
-    // kid_method already passed for every slot.
     let kid = String::from_utf8(r.unprotected.key_id.clone()).map_err(|_| PadlockError::Kid)?;
     let kind = slot::kid_method(kid.as_bytes())
         .ok()
@@ -97,7 +82,6 @@ fn classify(r: coset::CoseRecipient) -> Result<Slot, PadlockError> {
     }
 }
 
-/// R6, R7 and R10 to R11 for the body.
 fn check_body(cose: &CoseEncrypt) -> Result<(), PadlockError> {
     let protected = &cose.protected.header;
     headers_generic(protected, &cose.unprotected)?;
@@ -126,7 +110,6 @@ fn check_body(cose: &CoseEncrypt) -> Result<(), PadlockError> {
     Ok(())
 }
 
-/// R7 (no `crit`) and R6 (no label in both buckets) for one layer.
 fn headers_generic(protected: &Header, unprotected: &Header) -> Result<(), PadlockError> {
     if !protected.crit.is_empty() || !unprotected.crit.is_empty() {
         return Err(PadlockError::Critical);
@@ -138,7 +121,6 @@ fn headers_generic(protected: &Header, unprotected: &Header) -> Result<(), Padlo
     Ok(())
 }
 
-/// The labels present in a header, in coset's emission order.
 fn labels(h: &Header) -> Vec<Label> {
     let present = [
         h.alg.is_some(),
@@ -159,13 +141,10 @@ fn labels(h: &Header) -> Vec<Label> {
 
 fn encode(v: &Value) -> Vec<u8> {
     let mut out = Vec::new();
-    // Encoding an in-memory Value into a Vec cannot fail.
     let _ = coset::cbor::ser::into_writer(v, &mut out);
     out
 }
 
-/// R4 and R5 for every map: keys in bytewise order of their encodings
-/// (RFC 8949 §4.2.1), none twice.
 fn canonical(v: &Value) -> Result<(), PadlockError> {
     match v {
         Value::Array(items) => items.iter().try_for_each(canonical),
@@ -189,7 +168,6 @@ fn canonical(v: &Value) -> Result<(), PadlockError> {
     }
 }
 
-/// R2, R4 and R5 inside each protected-header bstr, body and slots.
 fn protected_bstrs(v: &Value) -> Result<(), PadlockError> {
     let Value::Tag(_, inner) = v else {
         return Ok(());

@@ -1,22 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! When a document was signed, and which of two stands (persona document
-//! D36): the later `created` wins.
-//!
-//! Both documents carry `created` in one form, UTC to the whole second with
-//! `Z` (`2026-12-07T21:03:25Z`), so two times compare as text and no date
-//! arithmetic happens here.
-
 use super::{CheckedDocument, PersonaError, is_date_time_stamp};
 
 const LENGTH: usize = "0000-00-00T00:00:00Z".len();
 
-/// Whether `text` is a `dateTimeStamp` in the one form these documents
-/// take: four-digit year, whole seconds, `Z`, and no `24:00:00`.
 pub fn is_utc_seconds(text: &str) -> bool {
     text.len() == LENGTH
         && text.ends_with('Z')
@@ -24,7 +9,6 @@ pub fn is_utc_seconds(text: &str) -> bool {
         && is_date_time_stamp(text)
 }
 
-/// The `created` a checked proof must carry, in the form above.
 pub(crate) fn created_of(checked: &CheckedDocument) -> Result<&str, PersonaError> {
     let created = checked.created().ok_or(PersonaError::MissingCreated)?;
     if is_utc_seconds(created) {
@@ -34,8 +18,6 @@ pub(crate) fn created_of(checked: &CheckedDocument) -> Result<&str, PersonaError
     }
 }
 
-/// A verified document and the time its proof was made. Only reading a
-/// checked proof makes one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dated<T> {
     document: T,
@@ -50,28 +32,18 @@ impl<T: PartialEq> Dated<T> {
         }
     }
 
-    /// The verified document.
     pub const fn document(&self) -> &T {
         &self.document
     }
 
-    /// The verified document, owned.
     pub fn into_document(self) -> T {
         self.document
     }
 
-    /// The proof's `created`, UTC to the whole second.
     pub fn created(&self) -> &str {
         &self.created
     }
 
-    /// Whether this document replaces `held`: `true` if it is later,
-    /// `false` if it is earlier or the same document.
-    ///
-    /// # Errors
-    ///
-    /// [`PersonaError::SameTimeDifferentContent`] if the two carry one time
-    /// and differ; `held` stands.
     pub fn replaces(&self, held: &Self) -> Result<bool, PersonaError> {
         match self.created.cmp(&held.created) {
             std::cmp::Ordering::Greater => Ok(true),
@@ -122,7 +94,6 @@ mod tests {
             tie.replaces(&early),
             Err(PersonaError::SameTimeDifferentContent)
         );
-        // Text order is time order across every field.
         let year = Dated::new("d", "2027-01-01T00:00:00Z");
         assert_eq!(
             year.replaces(&Dated::new("e", "2026-12-31T23:59:59Z")),

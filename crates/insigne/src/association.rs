@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Association claims: the layer above an unassociated key (release log D3).
-//!
-//! An unassociated key has no derivation from any root, so nothing links it
-//! to one until its holder says so. A claim is that statement: the subject key
-//! signs "I act under `associate`, within this scope, for this long". Unlike a
-//! [`crate::DerivedKeyAttestation`] it binds no derivation, so it proves the
-//! subject's consent only; a verifier that wants the associate's consent too
-//! needs the associate's own claim or delegation naming the subject.
-//! The subject withdraws a claim with a signed revocation.
-
 use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "verify")]
@@ -24,32 +8,22 @@ const CLAIM_VERSION: u16 = 1;
 const CLAIM_DOMAIN: &[u8] = b"insigne/association-claim/v1";
 const REVOCATION_DOMAIN: &[u8] = b"insigne/association-revocation/v1";
 
-/// Stable content identifier for one association claim.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct AssociationId(pub [u8; 32]);
 
-/// What a holder of an unassociated key asserts about it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AssociationClaim {
     version: u16,
-    /// The unassociated public key making the claim, and its signer.
     pub subject: [u8; 32],
-    /// The root or persona public key the subject says it acts under.
     pub associate: [u8; 32],
-    /// What the association covers.
     pub scope: CapabilityScope,
-    /// Subject-asserted creation time committed by the signature.
     pub issued_at_ms: u64,
-    /// First millisecond at which the claim holds.
     pub not_before_ms: u64,
-    /// Last millisecond at which the claim holds, or unbounded.
     pub expires_at_ms: Option<u64>,
-    /// Subject-chosen uniqueness, allowing two otherwise identical claims.
     pub nonce: [u8; 32],
 }
 
 impl AssociationClaim {
-    /// Construct a versioned claim payload.
     pub fn new(
         subject: [u8; 32],
         associate: [u8; 32],
@@ -71,8 +45,6 @@ impl AssociationClaim {
         }
     }
 
-    /// Whether the claim is structurally valid on its own. A key cannot
-    /// associate with itself.
     pub fn is_well_formed(&self) -> bool {
         self.version == CLAIM_VERSION
             && self.subject != [0; 32]
@@ -85,27 +57,23 @@ impl AssociationClaim {
                 .is_none_or(|end| end >= self.not_before_ms)
     }
 
-    /// Whether the claim is in force at `at_ms` (revocation aside).
     pub fn active_at(&self, at_ms: u64) -> bool {
         self.is_well_formed()
             && at_ms >= self.not_before_ms
             && self.expires_at_ms.is_none_or(|end| at_ms <= end)
     }
 
-    /// Whether the claim covers one action at the evaluation time.
     pub fn covers(&self, path: &str, action: &str, at_ms: u64) -> bool {
         self.active_at(at_ms)
             && path_covers(&self.scope.path_prefix, path)
             && self.scope.actions.contains(action)
     }
 
-    /// Stable content id: BLAKE3 over the signing bytes.
     #[cfg(feature = "digest")]
     pub fn id(&self) -> AssociationId {
         AssociationId(*blake3::hash(&self.signing_bytes()).as_bytes())
     }
 
-    /// The canonical bytes the subject signs and a checker verifies.
     pub fn signing_bytes(&self) -> Vec<u8> {
         let mut bytes = Vec::new();
         push_bytes(&mut bytes, CLAIM_DOMAIN);
@@ -121,26 +89,21 @@ impl AssociationClaim {
     }
 }
 
-/// A claim and the subject's signature over it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SignedAssociationClaim {
-    /// The statement the signature commits.
     pub claim: AssociationClaim,
     signature: Vec<u8>,
 }
 
 impl SignedAssociationClaim {
-    /// Assemble from parts. Nothing is checked here.
     pub fn from_parts(claim: AssociationClaim, signature: Vec<u8>) -> Self {
         Self { claim, signature }
     }
 
-    /// The signature bytes.
     pub fn signature(&self) -> &[u8] {
         &self.signature
     }
 
-    /// Check the claim's fields and the subject's signature.
     #[cfg(feature = "verify")]
     pub fn check(&self) -> Result<CheckedAssociation<'_>, CheckFault> {
         if !self.claim.is_well_formed() {
@@ -157,8 +120,6 @@ impl SignedAssociationClaim {
     }
 }
 
-/// A claim whose fields and signature checked. A local conclusion, not
-/// serializable.
 #[cfg(feature = "verify")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CheckedAssociation<'a> {
@@ -167,28 +128,21 @@ pub struct CheckedAssociation<'a> {
 
 #[cfg(feature = "verify")]
 impl<'a> CheckedAssociation<'a> {
-    /// The claim that checked.
     pub fn claim(&self) -> &'a AssociationClaim {
         &self.signed.claim
     }
 }
 
-/// The subject's withdrawal of one claim.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AssociationRevocation {
     version: u16,
-    /// The claim withdrawn.
     pub claim: AssociationId,
-    /// The subject key which made it, and signs this.
     pub subject: [u8; 32],
-    /// Subject-asserted revocation time committed by the signature.
     pub at_ms: u64,
-    /// Subject-chosen uniqueness.
     pub nonce: [u8; 32],
 }
 
 impl AssociationRevocation {
-    /// Construct a versioned revocation payload.
     pub fn new(claim: AssociationId, subject: [u8; 32], at_ms: u64, nonce: [u8; 32]) -> Self {
         Self {
             version: CLAIM_VERSION,
@@ -199,7 +153,6 @@ impl AssociationRevocation {
         }
     }
 
-    /// The canonical bytes the subject signs and a checker verifies.
     pub fn signing_bytes(&self) -> Vec<u8> {
         let mut bytes = Vec::new();
         push_bytes(&mut bytes, REVOCATION_DOMAIN);
@@ -212,16 +165,13 @@ impl AssociationRevocation {
     }
 }
 
-/// A revocation and the subject's signature over it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SignedAssociationRevocation {
-    /// The statement the signature commits.
     pub revocation: AssociationRevocation,
     signature: Vec<u8>,
 }
 
 impl SignedAssociationRevocation {
-    /// Assemble from parts. Nothing is checked here.
     pub fn from_parts(revocation: AssociationRevocation, signature: Vec<u8>) -> Self {
         Self {
             revocation,
@@ -229,13 +179,10 @@ impl SignedAssociationRevocation {
         }
     }
 
-    /// The signature bytes.
     pub fn signature(&self) -> &[u8] {
         &self.signature
     }
 
-    /// Check that this revocation names `claim`, comes from its subject and
-    /// is signed by it.
     #[cfg(feature = "verify")]
     pub fn check_for(&self, claim: &AssociationClaim) -> Result<(), CheckFault> {
         let revocation = &self.revocation;

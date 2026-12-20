@@ -1,15 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Djinn's custodian as an optional launchd agent in the owner's GUI session
-     (custody D11). Djinn starts the custodian itself when none answers; this
-     only starts it at login instead. The program binds its own 0600 socket
-     under the owner's profile, named by the client file, and reads the
-     owner's configuration from the same directory. Both ends identify each
-     other by code signature through the socket's audit token. The executable
-     is the signed bundle's: its entitlement and embedded provisioning profile
-     are what open the data-protection Keychain envelope. install-macos.sh
-     fills the placeholder and installs this in the owner's ~/Library/LaunchAgents
-     without loading it. -->
 <plist version="1.0">
 <dict>
   <key>Label</key>

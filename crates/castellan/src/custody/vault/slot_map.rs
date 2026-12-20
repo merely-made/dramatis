@@ -1,52 +1,30 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A profile's slots, in storage that is wiped whole before it is freed
-//! (vault lock ruling 71).
-//!
-//! A slot moved into a collection carries its padding with it, and padding
-//! can hold stale stack bytes, a seed among them. A `HashMap` frees its table
-//! uncleared when it drops or grows. This is a small vector instead: on
-//! drop, after a removal and before giving up a buffer it outgrew, the
-//! whole buffer is zeroed, spare capacity included. A profile holds a
-//! handful of slots, so lookups scan.
-
 use std::mem::MaybeUninit;
 
 use zeroize::Zeroize;
 
 use super::{IdentitySlot, ProtocolKey};
 
-/// Per-protocol slots keyed by [`ProtocolKey`], at most one per key.
 #[derive(Default)]
 pub struct SlotMap(Vec<(ProtocolKey, IdentitySlot)>);
 
-/// Zero every byte past the length: what removals and moves left behind.
 fn wipe_spare(slots: &mut Vec<(ProtocolKey, IdentitySlot)>) {
     let spare: &mut [MaybeUninit<(ProtocolKey, IdentitySlot)>] = slots.spare_capacity_mut();
     spare.zeroize();
 }
 
 impl SlotMap {
-    /// No slots.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Room for `capacity` slots before the first growth.
     pub fn with_capacity(capacity: usize) -> Self {
         Self(Vec::with_capacity(capacity))
     }
 
-    /// How many slots.
     pub fn len(&self) -> usize {
         self.0.len()
     }
 
-    /// Whether there are none.
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -55,23 +33,19 @@ impl SlotMap {
         self.0.iter().position(|(k, _)| k == key)
     }
 
-    /// The slot for `key`.
     pub fn get(&self, key: &ProtocolKey) -> Option<&IdentitySlot> {
         self.position(key).map(|i| &self.0[i].1)
     }
 
-    /// Whether `key` has a slot.
     pub fn contains_key(&self, key: &ProtocolKey) -> bool {
         self.position(key).is_some()
     }
 
-    /// Set the slot for `key`, returning the one it replaces.
     pub fn insert(&mut self, key: ProtocolKey, slot: IdentitySlot) -> Option<IdentitySlot> {
         if let Some(i) = self.position(&key) {
             return Some(std::mem::replace(&mut self.0[i].1, slot));
         }
         if self.0.len() == self.0.capacity() {
-            // Grow by hand, so the outgrown buffer is wiped before it is freed.
             let mut bigger = Vec::with_capacity((self.0.capacity() * 2).max(4));
             bigger.append(&mut self.0);
             wipe_spare(&mut self.0);
@@ -81,7 +55,6 @@ impl SlotMap {
         None
     }
 
-    /// Remove the slot for `key`.
     pub fn remove(&mut self, key: &ProtocolKey) -> Option<IdentitySlot> {
         let i = self.position(key)?;
         let (_, slot) = self.0.remove(i);
@@ -89,17 +62,14 @@ impl SlotMap {
         Some(slot)
     }
 
-    /// Each key and its slot.
     pub fn iter(&self) -> impl Iterator<Item = (&ProtocolKey, &IdentitySlot)> {
         self.0.iter().map(|(key, slot)| (key, slot))
     }
 
-    /// Each key.
     pub fn keys(&self) -> impl Iterator<Item = &ProtocolKey> {
         self.0.iter().map(|(key, _)| key)
     }
 
-    /// Each slot.
     pub fn values(&self) -> impl Iterator<Item = &IdentitySlot> {
         self.0.iter().map(|(_, slot)| slot)
     }
@@ -108,7 +78,6 @@ impl SlotMap {
 impl std::ops::Index<&ProtocolKey> for SlotMap {
     type Output = IdentitySlot;
 
-    /// The slot for `key`; panics when there is none, as a map's index does.
     fn index(&self, key: &ProtocolKey) -> &IdentitySlot {
         self.get(key).expect("no slot for this protocol key")
     }
@@ -116,7 +85,6 @@ impl std::ops::Index<&ProtocolKey> for SlotMap {
 
 impl Drop for SlotMap {
     fn drop(&mut self) {
-        // The slots' own secrets zeroize as they drop; then the buffer.
         self.0.clear();
         wipe_spare(&mut self.0);
     }

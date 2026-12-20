@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The H1 negative controls against the core, on real Castellan vaults.
-//! Peers are constructed here; `driver_tests` runs the same contract over
-//! real sockets with OS-derived peers.
-
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
@@ -32,8 +22,6 @@ pub(crate) fn djinn() -> Peer {
     }
 }
 
-/// A fresh persona's chain root: a master key no profile here holds, named by
-/// the persona id it computes (persona document D23).
 pub(crate) fn any_root() -> personae::carry::PersonaChainRoot {
     static NEXT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0x60);
     let seed = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -66,7 +54,6 @@ fn signed_principals_refuse_a_different_certificate_from_the_same_team() {
     assert!(Config::parse(&serde_json::to_vec(&value).unwrap()).unwrap_err().0.contains("40-digit"));
 }
 
-/// A real passphrase vault with one profile, `work`.
 pub(crate) fn vault() -> (tempfile::TempDir, [u8; 32]) {
     let dir = protected_directory();
     let opened = bootstrap::open_storage(dir.path(), Unlock::passphrase(PASSPHRASE)).unwrap();
@@ -295,7 +282,6 @@ fn a_release_answers_secret_bytes_alone_with_todays_values() {
     assert_eq!(master_public_key, master);
     let opened = bootstrap::open_storage(dir.path(), Unlock::passphrase(PASSPHRASE)).unwrap();
     let direct = castellan::custody::IdentityVault::open(opened.storage, &ProfileId("work".into())).unwrap();
-    // The bytes a released seed had, so a store sealed before D93 opens.
     assert_eq!(secrets.len(), 2);
     for secret in secrets {
         assert_eq!(secret.secret.expose(), direct.derive_keypair(&secret.salt.0).unwrap().to_seed());
@@ -321,7 +307,6 @@ fn a_delegation_is_signed_inside_custody_only_after_trusted_consent_bound_to_its
     assert_eq!(petition.principal, "djinn");
     assert_eq!(petition.namespace, "delegation:mere.graphshell");
 
-    // The decision's bindings must match the petition exactly.
     for (request, digest, generation) in [(id + 1, petition.digest.clone(), petition.generation), (id, "0".repeat(64), petition.generation), (id, petition.digest.clone(), petition.generation + 1)] {
         let (recorded, _) = h.core.decide(Decider::Mechanism, request, &digest, generation, true, h.now);
         assert!(recorded.is_err());

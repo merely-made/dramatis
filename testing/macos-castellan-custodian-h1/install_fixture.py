@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-"""Narrow fixture-only installer. First copy this program to a root-owned path.
-
-Run Python with -I. Pass the reviewed program and manifest SHA-256 from the
-receiving receipt. No payload script or prepared executable runs as root.
-"""
 import argparse
 import hashlib
 import json
@@ -21,6 +11,12 @@ import subprocess
 import sys
 import pwd
 import shlex
+
+CLI_DESCRIPTION = """Narrow fixture-only installer. First copy this program to a root-owned path.
+
+Run Python with -I. Pass the reviewed program and manifest SHA-256 from the
+receiving receipt. No payload script or prepared executable runs as root.
+"""
 
 BASE = Path('/Library/Application Support/Djinn H1 Fixtures')
 MAX_FILE_BYTES = 64 * 1024 * 1024
@@ -43,7 +39,6 @@ def verification_command(bundle, team, identifier):
     if not re.fullmatch('[A-Z0-9]{10}',team) or not re.fullmatch('[A-Za-z0-9.]+',identifier):
         raise RuntimeError('Invalid signing identity')
     requirement=f'anchor apple generic and certificate leaf[subject.OU] = "{team}" and identifier "{identifier}"'
-    # codesign treats -R's argument as a filename unless a literal begins with '='.
     return ['/usr/bin/codesign','--verify','--deep','--strict','-R','='+requirement,str(bundle)]
 
 
@@ -57,7 +52,6 @@ def validate_root_path(path):
 
 
 def directory_fd(path):
-    """Resolve every component without following a symlink."""
     path = Path(path)
     if not path.is_absolute() or '..' in path.parts:
         raise RuntimeError('An absolute canonical fixture directory is required')
@@ -100,7 +94,6 @@ def source_bytes(root_fd, relative, uid):
 
 def install(args):
     if os.geteuid()!=0: raise RuntimeError('Administrator authentication is required')
-    # The interpreter must not execute a same-user-writable program as root.
     program=Path(__file__)
     s=program.lstat()
     if not stat.S_ISREG(s.st_mode) or s.st_uid!=0 or s.st_mode & 0o022:
@@ -147,14 +140,11 @@ def install(args):
             with os.fdopen(fd,'wb') as f:f.write(data);f.flush();os.fsync(f.fileno())
             target.chmod(0o755 if relative.endswith('/Contents/MacOS/Fixture') else 0o644)
         app=staging/'DjinnH1.app'
-        # Validate the exact installed role identity too, not only an arbitrary valid signature.
         for bundle,identifier in [(app,m['config']['controllerID']),
             (app/'Contents/Library/Helpers/Custodian.app',m['config']['custodianID']),
             (app/'Contents/XPCServices'/(m['config']['workerID']+'.xpc'),m['config']['workerID'])]:
             subprocess.run(verification_command(bundle,m['config']['team'],identifier),check=True)
         if receiver:
-            # Public receiving inputs only. Never write to a user's home as root
-            # and never execute the copied receiving tools with root authority.
             payload=staging/'ReceivingPayload';payload.mkdir(mode=0o700)
             for relative,expected_hash in m['bundle_sha256'].items():
                 data=source_bytes(root_fd,relative,args.uid)
@@ -168,7 +158,6 @@ def install(args):
             (payload/'manifest.json').chmod(0o644)
             (staging/'RECEIVER-COMMANDS.txt').write_text(receiving_commands(m,args.manifest_sha256))
             (staging/'RECEIVER-COMMANDS.txt').chmod(0o644)
-        # Only this private root-owned staging tree has been written. Publish atomically.
         for p in staging.rglob('*'):
             if p.is_dir():p.chmod(0o755)
         staging.chmod(0o755)
@@ -180,7 +169,7 @@ def install(args):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__)
+    p=argparse.ArgumentParser(description=CLI_DESCRIPTION)
     p.add_argument('--fixture',required=True);p.add_argument('--uid',type=int,required=True)
     p.add_argument('--program-sha256',required=True);p.add_argument('--manifest-sha256',required=True)
     args=p.parse_args()

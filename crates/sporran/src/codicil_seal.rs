@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Wallet-backed codicil sealer — the concrete [`PayloadSealer`] for the private
-//! lane (persona-wallet gap #2, host side).
-//!
-//! `eidetic::seal` defines the boundary but owns no keys; this is the host
-//! implementation that seals eidetic private-lane payloads under a persona's
-//! wallet private-epoch key. It is the muniment/signet joint from the trust-plane
-//! plan, made concrete: the store holds bytes, the wallet owns the epoch key, and
-//! this sealer is what binds them.
-
 use std::collections::HashMap;
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
@@ -22,13 +7,7 @@ use eidetic::{Hash, PayloadSealer, SealEpochId, SealedBlobRef};
 use personae::PersonaId;
 use crate::wallet_store::KeyEpochId;
 
-/// At-rest seal format for codicil payloads. Same AEAD family as the wallet's
-/// wrapped-epoch format so one primitive covers key wrapping and payload sealing.
 const CODICIL_SEAL_FORMAT_V1: &str = "xchacha20poly1305-v1";
-/// BLAKE3 derive-key context turning a variable-length epoch secret into the
-/// 32-byte payload-sealing key. Distinct from any wallet wrapping context.
-// The value is a persisted cryptographic domain separator and intentionally
-// retains the legacy spelling. Changing it would make existing payloads unreadable.
 const CODICIL_SEAL_KEY_CONTEXT: &str = "mere.pandect.engram_seal.key.v1";
 
 fn derive_codicil_key(epoch_secret: &[u8]) -> [u8; 32] {
@@ -39,14 +18,6 @@ fn epoch_to_seal_id(epoch: KeyEpochId) -> SealEpochId {
     SealEpochId(*epoch.0.as_bytes())
 }
 
-/// A persona-scoped [`PayloadSealer`] over the wallet's private-epoch keys.
-///
-/// Seals under the persona's current epoch and unseals any epoch whose key it
-/// holds, so pre-rotation content stays readable once its epoch is loaded. The
-/// sealing key is BLAKE3-derived from the epoch secret (variable-length secrets
-/// all yield a 32-byte key), and the content hash, persona, and epoch are bound
-/// as AEAD associated data so a sealed payload cannot be transplanted to another
-/// manifest, persona, or epoch.
 pub struct WalletEpochSealer {
     persona: PersonaId,
     current: SealEpochId,
@@ -55,8 +26,6 @@ pub struct WalletEpochSealer {
 }
 
 impl WalletEpochSealer {
-    /// Build a sealer directly from an epoch id and its secret. The primitive a
-    /// caller uses when it already holds the epoch; also the seam tests use.
     pub fn from_epoch(persona: PersonaId, epoch_id: KeyEpochId, epoch_secret: &[u8]) -> Self {
         let current = epoch_to_seal_id(epoch_id);
         let mut keys = HashMap::new();
@@ -69,16 +38,12 @@ impl WalletEpochSealer {
         }
     }
 
-    /// Add another epoch's key (e.g. a pre-rotation epoch, for historical reads).
     pub fn with_epoch(mut self, epoch_id: KeyEpochId, epoch_secret: &[u8]) -> Self {
         self.keys
             .insert(epoch_to_seal_id(epoch_id), derive_codicil_key(epoch_secret));
         self
     }
 
-    /// Bind a host purpose in addition to the canonical content hash, persona
-    /// and epoch. Both writing and reading must supply the identical scope.
-    /// Unscoped sealers retain their original persisted associated data.
     pub fn with_scope(mut self, scope: Vec<u8>) -> Self {
         self.scope = Some(scope);
         self
@@ -214,8 +179,6 @@ mod tests {
 
     #[test]
     fn another_persona_cannot_unseal_even_with_the_same_epoch_secret() {
-        // Same epoch id + secret, different persona: the persona is bound into
-        // the AEAD associated data, so the seal does not transfer.
         let cleartext = b"persona-bound";
         let hash = Hash::of(cleartext);
         let a = WalletEpochSealer::from_epoch(PersonaId::new(), epoch(2), b"shared-secret");
@@ -231,7 +194,6 @@ mod tests {
         let hash = Hash::of(cleartext);
         let sealer = WalletEpochSealer::from_epoch(persona, epoch(3), b"secret-A");
         let (sealed, marker) = sealer.seal(&hash, cleartext).unwrap();
-        // Same persona + epoch id, different secret -> different key.
         let wrong = WalletEpochSealer::from_epoch(persona, epoch(3), b"secret-B");
         assert!(wrong.unseal(&hash, &marker, &sealed).is_err());
     }

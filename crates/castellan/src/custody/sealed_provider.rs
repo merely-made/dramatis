@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A provider whose master lives in a versioned sealed record: custody,
-//! moved from personae's `provider` (dramatis repo plan, DR-B).
-
 use std::path::Path;
 
 use insigne::DerivedKeyAttestation;
@@ -25,17 +16,11 @@ struct SealedIdentityRecord {
     master_seed: [u8; 32],
 }
 
-/// An identity provider loaded from a versioned sealed record.
-///
-/// The caller owns unlock policy and path selection. This provider owns key
-/// generation, the seed record format, and immediate scrubbing of temporary
-/// seed copies. Its master key remains in memory only while the provider lives.
 pub struct SealedIdentityProvider {
     master: Ed25519Keypair,
 }
 
 impl SealedIdentityProvider {
-    /// Load an existing identity from `record_path`, or create and seal one.
     pub fn load_or_create(
         storage: &SealedRecordStorage,
         record_path: impl AsRef<Path>,
@@ -66,7 +51,6 @@ impl SealedIdentityProvider {
         Ok(Self { master })
     }
 
-    /// Borrow the master keypair for transport implementations that require it.
     pub fn master_keypair(&self) -> &Ed25519Keypair {
         &self.master
     }

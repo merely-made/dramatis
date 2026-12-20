@@ -1,25 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Secret custody (dramatis repo plan, DR-B; rulings D3, D8, D9 and D22).
-//!
-//! Moved here from personae: the identity vault and its profiles and slots
-//! ([`vault`]), its passphrase and OS-sealed storages, the passphrase-wrapped
-//! root, the startup unlock ladder and its persisted lock, Windows Hello
-//! ([`unlock`]), the vault directory's bootstrap and roster, the sealed-record
-//! identity provider, and, behind `agent`, the SSH agent, its approval broker,
-//! signing, and SSH keys as vault slots. Moved from pandect, behind `wallet`:
-//! the wallet's identity seed, delegated-device identity, remote-auth wrapping
-//! keys and private-epoch bridge, and the grant flows that sign or wrap with
-//! them ([`wallet`]).
-//!
-//! personae keeps the plain types these name ([`personae::vault`]), the
-//! keypairs and derivation, `seal_bytes` and the sealed-record store, which
-//! take a key the caller holds.
-
 mod auto_unlock_provider;
 pub mod bootstrap;
 pub mod os_kek;

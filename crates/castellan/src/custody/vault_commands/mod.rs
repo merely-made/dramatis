@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Terminal vault operations executed inside djinn custody.
-
 use std::io::Write;
 
 use crate::custody::bootstrap;
@@ -15,16 +7,12 @@ use crate::custody::vault::{
 mod certs;
 use certs::{cmd_ca, cmd_enroll_host, cmd_face, cmd_krl, cmd_mint, cmd_mint_host, cmd_revoke};
 
-/// A public CA installation script. Executed by the terminal after custody
-/// returns, so the terminal does not wait on the vault mutex.
 pub(crate) struct Enrollment {
     pub target: String,
     pub script: String,
     pub confirmation: String,
 }
 
-/// Execute a known vault command against the resident's already-open storage.
-/// Only public text and certificates are written to `out`.
 pub(crate) fn execute(
     storage: &dyn IdentityStorage,
     profile: &ProfileId,
@@ -75,8 +63,6 @@ fn load(storage: &dyn IdentityStorage, id: &ProfileId) -> Result<Profile, String
         )
     })
 }
-
-// ─── commands ─────────────────────────────────────────────────────────────
 
 fn cmd_profiles(
     out: &mut dyn Write,
@@ -196,8 +182,6 @@ fn cmd_show(
     Ok(())
 }
 
-// ─── formatting helpers ───────────────────────────────────────────────────
-
 pub(crate) fn format_key(key: &ProtocolKey) -> String {
     match &key.instance {
         Some(instance) => format!("{}:{instance}", key.mod_id),
@@ -229,8 +213,6 @@ fn tier_label(tier: UnlockTier) -> String {
     }
 }
 
-/// Resolve a user-typed slot key against the profile, accepting a unique
-/// prefix so full fingerprints need not be typed.
 fn resolve_key(profile: &Profile, typed: &str) -> Result<ProtocolKey, String> {
     let exact = match typed.split_once(':') {
         Some((mod_id, instance)) => ProtocolKey::new(mod_id, Some(instance.to_string())),

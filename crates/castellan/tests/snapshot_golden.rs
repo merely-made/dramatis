@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The identity snapshot's public JSON, pinned byte for byte (dramatis repo
-//! plan, ruling D32). DR-A moves these types out of castellan; the snapshots
-//! here are built through castellan's old paths, so after the move they also
-//! prove the re-exports serve the same bytes.
-//!
-//! Two forms are pinned: pretty, from `to_public_json`, and compact, as
-//! graphshell's identity endpoint writes it (`serde_json::to_vec`), whose
-//! revision counter depends on those bytes. `CASTELLAN_BLESS_GOLDEN=1`
-//! rewrites the files, and is for a deliberate change only.
-
 use std::path::PathBuf;
 
 use castellan::view::{
@@ -60,7 +44,6 @@ fn carry() -> CarryView {
     }
 }
 
-/// Unlocked, with profiles, SSH keys and a carry.
 fn unlocked() -> IdentitySurfaceSnapshot {
     IdentitySurfaceSnapshot {
         vault: VaultView {
@@ -88,7 +71,6 @@ fn unlocked() -> IdentitySurfaceSnapshot {
     }
 }
 
-/// Locked, as the kept snapshot shows it: profiles and keys.
 fn locked_kept() -> IdentitySurfaceSnapshot {
     let mut snapshot = unlocked();
     snapshot.vault = VaultView {
@@ -103,7 +85,6 @@ fn locked_kept() -> IdentitySurfaceSnapshot {
     snapshot
 }
 
-/// The remaining variant: an ephemeral vault.
 fn ephemeral() -> IdentitySurfaceSnapshot {
     IdentitySurfaceSnapshot {
         vault: VaultView {

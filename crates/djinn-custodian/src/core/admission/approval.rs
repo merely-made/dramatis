@@ -1,15 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl Core {
-    /// Which grant admits `operation`, its consent, and the petition summary.
-    /// Purpose, audience, profile and namespace are all checked here, before
-    /// any petition is shown.
     pub(in crate::core) fn authorize(
         &self,
         principal: &Principal,
@@ -27,8 +18,6 @@ impl Core {
             hasher.finalize().to_hex().to_string()
         };
         let open_master = self.vault.master_public_key();
-        // A rule naming the open profile's own keys sees its master only for
-        // the open profile's persona root.
         let master_for = |source: Source, profile: &str| {
             (matches!(source, Source::Persona) && profile == current)
                 .then_some(open_master.as_ref())
@@ -73,7 +62,6 @@ impl Core {
                 _ => None,
             })
         };
-        // A key custody signs with may be attested too.
         let attestable = |source: Source, profile: &str, salt: &[u8]| {
             grants()
                 .find_map(|(index, grant)| match grant {
@@ -94,8 +82,6 @@ impl Core {
                 })
                 .or_else(|| signable(source, profile, salt))
         };
-        // A secret is released and never signed or attested with; a key
-        // signed or attested with is never released (persona document D93).
         let secret = |source: Source, profile: &str, salt: &[u8]| {
             releasable(source, profile, salt)
                 .filter(|_| attestable(source, profile, salt).is_none())
@@ -275,7 +261,6 @@ impl Core {
                 |g| matches!(g, Grant::Snapshot),
                 ("snapshot", String::new(), String::new(), String::new()),
             ),
-            // The same disclosure class as the snapshot's carry view.
             Operation::WalletPublic {} => self.coarse(
                 principal,
                 |g| matches!(g, Grant::Snapshot),
@@ -286,19 +271,16 @@ impl Core {
                 |g| matches!(g, Grant::Snapshot),
                 ("roster-device-id", String::new(), String::new(), String::new()),
             ),
-            // Signed public documents: the same class again.
             Operation::Documents { persona } => self.coarse(
                 principal,
                 |g| matches!(g, Grant::Snapshot),
                 ("documents", persona.clone().unwrap_or_default(), String::new(), String::new()),
             ),
-            // A newer document its persona's master signed: the same class.
             Operation::TakePersonaDocument { .. } => self.coarse(
                 principal,
                 |g| matches!(g, Grant::Snapshot),
                 ("take-persona-document", String::new(), String::new(), String::new()),
             ),
-            // A refresh is admitted as a pairing step and a revocation are.
             Operation::MakeRefresh { device_id } => self.coarse(
                 principal,
                 |g| matches!(g, Grant::Wallet { .. }),
@@ -439,7 +421,6 @@ impl Core {
         }
     }
 
-    /// Run now, or queue a petition, according to the grant's consent.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn gate(
         &mut self,
@@ -478,8 +459,6 @@ impl Core {
             return Some(Outcome::refused("consent-busy"));
         }
         let (operation, profile, namespace, payload_digest) = summary;
-        // Request ids are caller-chosen and may be reused across sessions or
-        // retries. Consent identifies this immutable queued operation itself.
         let petition_nonce = match crate::nonce() {
             Ok(nonce) => nonce,
             Err(error) => return Some(Outcome::refused(error.0)),

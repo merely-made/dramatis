@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! An application's device keys through the client: a test host answers the
-//! custody route as the resident does (the application's declaration and
-//! grant first, then this device's keys, or Locked).
-
 use super::epoch_tests::actorless_fixture;
 use super::*;
 use crate::custody::{CustodyRefusal, DeviceEntry, PersonaDocuments, ReleasedDeviceKey};
@@ -20,7 +10,6 @@ use personae::{
     PersonaId,
 };
 
-/// An application declaring `declared` device labels, granted `granted`.
 fn authority(declared: &[&str], granted: &[&str]) -> AppAuthority {
     let labels = |names: &[&str]| names.iter().map(|n| NamePattern::exact(*n)).collect();
     let usage = CustodyUse {
@@ -48,12 +37,10 @@ fn authority(declared: &[&str], granted: &[&str]) -> AppAuthority {
     )
 }
 
-/// The fixture's persona root (`actorless_fixture`).
 fn root() -> personae::InMemoryProvider {
     personae::InMemoryProvider::from_seed([7; 32])
 }
 
-/// What the resident and custodian would answer for `call`.
 fn respond(
     authority: &AppAuthority,
     device: &LocalDeviceIdentity,
@@ -97,7 +84,6 @@ fn respond(
                 signature: author.sign(&message).to_bytes().to_vec(),
             })
         },
-        // Under the fixture's root, as the custodian would (D92).
         CustodyCall::Attest { salt, .. } => Ok(CustodyAnswer::Attestation(
             root().attest_derived_key(&salt).unwrap(),
         )),
@@ -108,7 +94,6 @@ fn respond(
                 signature: signature.to_vec(),
             })
         },
-        // Stand-ins for the signed texts: enough to see what was asked.
         CustodyCall::Documents { persona } => Ok(CustodyAnswer::Documents(PersonaDocuments {
             persona: Some(format!("persona {}", persona.unwrap_or_default())),
             devices: Vec::new(),
@@ -130,7 +115,6 @@ fn respond(
     }
 }
 
-/// Serve the custody route on `server` until the client goes.
 async fn host(
     mut server: tokio::io::DuplexStream,
     authority: AppAuthority,
@@ -166,7 +150,6 @@ async fn host(
     }
 }
 
-/// A provider whose jobs run against the test host.
 fn provider(authority: AppAuthority, device: LocalDeviceIdentity, locked: bool) -> CustodyIdentity {
     let (identity, jobs) = actorless_fixture();
     let (client, server) = tokio::io::duplex(64 * 1024);
@@ -317,7 +300,6 @@ fn documents_are_asked_and_entries_published_through_the_same_connection() {
     assert_eq!(published.devices, ["mesh true true"]);
     assert_eq!(published.tag.as_deref(), Some("this device"));
 
-    // A label the declaration does not cover never reaches custody.
     let refused =
         identity.publish_device_entries(*persona.as_uuid(), None, vec![entry("vault")]);
     assert!(
@@ -325,14 +307,11 @@ fn documents_are_asked_and_entries_published_through_the_same_connection() {
         "{refused:?}"
     );
 
-    // Locked, publishing is refused as every device key is.
     let locked = provider(authority(&["mesh"], &["mesh"]), device(), true);
     let pending = locked.publish_device_entries(*persona.as_uuid(), None, vec![entry("mesh")]);
     assert!(pending.is_err_and(|error| error.is_pending()));
 }
 
-/// A salt the application acts with is signed inside custody: the key
-/// comes back as its public half alone and the signature verifies (D92).
 #[test]
 fn a_derived_salt_signs_inside_custody_and_releases_nothing() {
     use ostiary::declaration::{SaltPattern, SaltUse};

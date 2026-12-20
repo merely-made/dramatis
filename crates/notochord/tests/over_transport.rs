@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! V6 done-condition: an owner rule admits or rejects a real connection
-//! **before** the application above ever sees the stream.
-//!
-//! Runs over a `tokio::io::duplex` pair, which is the same stream shape
-//! `MemoryTransport` hands back from `accept`, so the sequence exercised here
-//! is exactly what a Murm acceptance adapter performs: accept the session,
-//! run the handshake on the raw stream, and only then hand it upward.
-
 #![cfg(feature = "tokio")]
 
 use personae::delegation::Issue;
@@ -33,7 +19,6 @@ const ROOT_AUTHORITY: [u8; 32] = [7; 32];
 const MURM: &str = "/services/murm";
 const PROTOCOL: &[u8] = b"mere/murm/v1";
 const NOW_MS: u64 = 50;
-/// What the service sends once a session is admitted.
 const APPLICATION_BYTES: &[u8] = b"murm-application-payload";
 
 fn root() -> InMemoryProvider {
@@ -105,13 +90,10 @@ fn hello(binding: &ProofBinding, delegations: Vec<SignedDelegationCertificate>) 
     .expect("issue hello")
 }
 
-/// Drive both halves over one duplex pair. Returns the responder decision and
-/// whatever the initiator managed to read from the application afterwards.
 async fn exchange(access: ServiceAccess) -> (SessionDecision, Vec<u8>) {
     let policy = policy(access);
     let ledger = RevocationLedger::new();
     let subject = member().master_public_key().to_bytes();
-    // Responder view (facts) and initiator view (binding) of one connection.
     let facts = SessionFacts::authenticated(PROTOCOL, CarrierKind::Memory, subject);
     let binding = ProofBinding::initiator(PROTOCOL, Some(subject), None);
     let (mut client, mut server) = tokio::io::duplex(4096);
@@ -129,8 +111,6 @@ async fn exchange(access: ServiceAccess) -> (SessionDecision, Vec<u8>) {
         )
         .await
         .expect("responder handshake");
-        // The service layer sits here: it only ever receives an admitted
-        // stream, so a refusal must never reach it.
         if decision.is_accept() {
             server
                 .write_all(APPLICATION_BYTES)
@@ -187,9 +167,6 @@ async fn a_refused_session_never_reaches_the_application() {
     );
 }
 
-/// N2 groundwork: the shape both service carriers share. An admitted session
-/// hands back the principal and the carrier's facts alongside the stream, and
-/// a refusal consumes the stream instead of returning one.
 #[tokio::test]
 async fn admit_session_yields_the_principal_or_consumes_the_stream() {
     use notochord::admit_session;
@@ -238,9 +215,6 @@ async fn admit_session_yields_the_principal_or_consumes_the_stream() {
             Err(reason) => {
                 assert!(!expect_admit);
                 assert_eq!(reason, DenyReason::ServiceNotOffered);
-                // The stream was consumed by the refusal, so the client sees
-                // the end of it rather than waiting on a service that will
-                // never speak.
                 let mut rest = Vec::new();
                 tokio::time::timeout(
                     std::time::Duration::from_secs(5),

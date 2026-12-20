@@ -1,14 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl CustodyIdentity {
-    /// Follow the lock broadcast on a second conversation: a Locked vault,
-    /// or a djinn that went away, drops every held key (D11, D12).
     pub(super) fn watch(&self, endpoint: String, app: AppId, declaration: Option<AppDeclaration>) {
         let held = Arc::clone(&self.held);
         let locked = Arc::clone(&self.locked);

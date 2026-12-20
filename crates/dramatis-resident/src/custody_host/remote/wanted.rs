@@ -1,8 +1,3 @@
-//! The profile a resident was started wanting. A start that found the
-//! custodian locked cannot compare it then, so the comparison is made on
-//! each unlock: a mismatch keeps identity pending (the holders stay locked)
-//! and shows in the vault view until the profile intent switches it.
-
 use std::sync::Mutex;
 
 use dramatis::view::ProfileMismatch;
@@ -18,7 +13,6 @@ impl Wanted {
         Self { profile: Mutex::new(profile), mismatch: Mutex::new(None) }
     }
 
-    /// The owner's own switch moved the profile this resident wants.
     pub(super) fn set(&self, profile: ProfileId) {
         *self.profile.lock().unwrap_or_else(|e| e.into_inner()) = Some(profile);
     }
@@ -27,7 +21,6 @@ impl Wanted {
         self.profile.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// The mismatch between the wanted profile and `held`, read now.
     pub(super) fn against(&self, held: &ProfileId) -> Option<ProfileMismatch> {
         self.get().filter(|wanted| wanted != held).map(|wanted| ProfileMismatch {
             held: held.0.clone(),
@@ -35,7 +28,6 @@ impl Wanted {
         })
     }
 
-    /// Compare the held profile; true when the holders may be unlocked.
     pub(super) fn admits(&self, held: &ProfileId) -> bool {
         let found = self.against(held);
         let admitted = found.is_none();
@@ -43,7 +35,6 @@ impl Wanted {
         admitted
     }
 
-    /// Forget a mismatch (the custodian locked: nothing is held to compare).
     pub(super) fn clear(&self) {
         *self.mismatch.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }

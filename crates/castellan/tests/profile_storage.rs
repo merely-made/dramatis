@@ -1,7 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Stored profile identity and malformed-envelope regressions.
 use castellan::custody::{IdentityStorage, PassphraseEncryptedStorage, Profile};
 use personae::{Ed25519Keypair, ProfileId};
 
@@ -81,7 +77,6 @@ fn encrypted_profile_records_cannot_be_transplanted_between_profile_names() {
     std::fs::write(&path, serde_json::to_vec(&envelope).unwrap()).unwrap();
     assert!(store.load_profile(&first.id).is_err());
     assert!(PassphraseEncryptedStorage::open(&path, b"fixture passphrase").is_err());
-    // Contrast control: shared sealed-record backend binds records to paths.
     let sealed_root = root.path().join("sealed");
     let sealed = castellan::custody::SealedProfileStorage::open_with_key(&sealed_root, [0x66; 32]);
     sealed.save_profile(&first).unwrap();

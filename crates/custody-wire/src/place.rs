@@ -1,22 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Where the custodian's files live: under the owner's account, in the
-//! owner's profile (custody D11). The custodian and its clients both read
-//! these, so neither is told a path by the other.
-//!
-//! `DJINN_CUSTODIAN_HOME` names another root, for a test or a second
-//! installation.
-
 use std::path::{Path, PathBuf};
 
-/// The environment variable that overrides [`root`].
 pub const HOME_ENV: &str = "DJINN_CUSTODIAN_HOME";
 
-/// The custodian's root in the owner's profile, if the profile is known.
 #[must_use]
 pub fn root() -> Option<PathBuf> {
     let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from);
@@ -36,25 +21,16 @@ pub fn root() -> Option<PathBuf> {
     None
 }
 
-/// The custodian's configuration.
 #[must_use]
 pub fn config_file(root: &Path) -> PathBuf {
     root.join("custodian.json")
 }
 
-/// What a client reads to find the custodian on macOS, where the server is
-/// told by its code signature. Linux and Windows derive it ([`derived_endpoint`]).
 #[must_use]
 pub fn client_file(root: &Path) -> PathBuf {
     root.join("client.json")
 }
 
-/// Linux and Windows: where the custodian under `root` listens. A Unix socket
-/// at a fixed name under the root, or a pipe named from the owner's SID and
-/// the root (two roots never share a pipe).
-///
-/// # Errors
-/// The OS would not name the owner.
 #[cfg(all(any(unix, windows), not(target_os = "macos")))]
 pub fn derived_endpoint(root: &Path) -> Result<String, String> {
     #[cfg(unix)]
@@ -67,10 +43,6 @@ pub fn derived_endpoint(root: &Path) -> Result<String, String> {
     }
 }
 
-/// Linux and Windows: the server a client accepts is the caller's own account.
-///
-/// # Errors
-/// The OS would not name the owner.
 #[cfg(all(any(unix, windows), not(target_os = "macos")))]
 pub fn own_account() -> Result<crate::ServerExpectation, String> {
     #[cfg(unix)]
@@ -82,19 +54,16 @@ pub fn own_account() -> Result<crate::ServerExpectation, String> {
     });
 }
 
-/// The vault's directory.
 #[must_use]
 pub fn vault_dir(root: &Path) -> PathBuf {
     root.join("state").join("vault")
 }
 
-/// The wallet and credential catalog's data root.
 #[must_use]
 pub fn data_root(root: &Path) -> PathBuf {
     root.join("state").join("data")
 }
 
-/// The custodian's executable: on macOS the signed bundle's, elsewhere under `bin`.
 #[must_use]
 pub fn binary(root: &Path) -> PathBuf {
     if cfg!(target_os = "macos") {
@@ -103,13 +72,11 @@ pub fn binary(root: &Path) -> PathBuf {
     root.join("bin").join(if cfg!(windows) { "djinn-custodian.exe" } else { "djinn-custodian" })
 }
 
-/// Where a custodian with no console writes what it would have printed.
 #[must_use]
 pub fn log_file(root: &Path) -> PathBuf {
     root.join("custodian.log")
 }
 
-/// The refusal for an installed file in a form this build no longer reads.
 #[must_use]
 pub fn old_form(file: &Path, form: &str) -> String {
     format!("{} is in an old form this build does not read ({form}); it is left as it is", file.display())

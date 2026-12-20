@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Enrolling a second machine through custody (persona document plan, E5;
-//! D40, D41, D43): two custodians on temporary roots, the test carrying
-//! each message's bytes between them.
-
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -30,7 +20,6 @@ use crate::core::{Decider, SessionId};
 
 const MINUTES: u64 = 60 * 1000;
 
-/// A second machine: its own vault, whose `work` is another persona.
 pub(super) fn second_machine() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let opened =
@@ -56,8 +45,6 @@ fn grants() -> serde_json::Value {
     ]))
 }
 
-/// An unlocked custodian whose consent mechanism prompts, its machine's
-/// device identity minted as an app's first device key mints it.
 pub(super) fn custodian(dir: &tempfile::TempDir) -> (Harness, SessionId) {
     let mut h = Harness::new(config(dir, "prompt", grants()));
     let session = h.open(djinn());
@@ -94,7 +81,6 @@ pub(super) fn step(h: &mut Harness, session: SessionId, step: PairingStep) -> Ou
     h.outcome(session, Operation::Pairing { step })
 }
 
-/// A step's message and code.
 fn made(outcome: Outcome) -> (Option<Vec<u8>>, Option<String>) {
     match answer(outcome) {
         Answer::Pairing { message, code } => (message.map(|bytes| bytes.0), code),
@@ -134,8 +120,6 @@ pub(super) fn install(bundle: Vec<u8>, profile: &str) -> PairingStep {
     }
 }
 
-/// Ask to confirm `shown`: the custodian's own prompt, which names the code
-/// (D43), and what it answers once its owner decides.
 pub(super) fn confirm(h: &mut Harness, session: SessionId, shown: &str, approve: bool) -> Outcome {
     let confirm = PairingStep::Confirm { code: shown.into() };
     let (id, effects) = h.request(session, Operation::Pairing { step: confirm });
@@ -158,7 +142,6 @@ pub(super) fn confirm(h: &mut Harness, session: SessionId, shown: &str, approve:
     outcome_for(&effects, session, id).expect("the decided step answers")
 }
 
-/// Both machines up to the code, which each shows the same.
 pub(super) fn compared(first: &mut Harness, a: SessionId, second: &mut Harness, b: SessionId) -> String {
     let ticket = message(step(first, a, open()));
     let response = message(step(second, b, answering(ticket)));
@@ -169,7 +152,6 @@ pub(super) fn compared(first: &mut Harness, a: SessionId, second: &mut Harness, 
     shown.expect("a code to compare")
 }
 
-/// Every file under a root, with its bytes.
 pub(super) fn files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     let Ok(entries) = std::fs::read_dir(root) else {
         return Vec::new();
@@ -187,7 +169,6 @@ pub(super) fn files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     all
 }
 
-/// The files of `root` that are not as `before` had them.
 pub(super) fn changed(root: &Path, before: &[(PathBuf, Vec<u8>)]) -> Vec<PathBuf> {
     let after = files(root);
     let differs = |from: &[(PathBuf, Vec<u8>)], to: &[(PathBuf, Vec<u8>)]| -> Vec<PathBuf> {
@@ -205,7 +186,6 @@ pub(super) fn changed(root: &Path, before: &[(PathBuf, Vec<u8>)]) -> Vec<PathBuf
 
 pub(super) type Held = (String, Vec<String>, String);
 
-/// A persona's documents as a custodian answers them, and this machine's tag.
 pub(super) fn held(h: &mut Harness, session: SessionId, persona: &str) -> Held {
     let documents = Operation::Documents {
         persona: Some(persona.into()),
@@ -247,13 +227,10 @@ fn two_custodians_enrol_a_second_machine_that_stands_for_the_persona_without_its
 
     let shown = compared(&mut first, a, &mut second, b);
     assert_eq!(shown.len(), 14, "{shown}");
-    // One pairing at a time.
     assert_eq!(code(&step(&mut first, a, open())), "pairing-open");
     let bundle = message(confirm(&mut first, a, &shown, true));
     assert_eq!(made(confirm(&mut second, b, &shown, true)), (None, None));
 
-    // A bundle changed on the way and a profile id already taken are each
-    // refused with nothing written, and the pairing waits for the right ones.
     let before = files(&wallet(&second_dir));
     let mut altered = RemoteAuthPairingBundle::from_bytes(&bundle).unwrap();
     altered.body[0] ^= 1;
@@ -279,8 +256,6 @@ fn two_custodians_enrol_a_second_machine_that_stands_for_the_persona_without_its
         "the control: an install writes"
     );
 
-    // E3: the second machine holds the document the first signed, which
-    // lists both, and its own device document under it.
     let (text, devices, tag) = held(&mut second, b, &persona);
     let (first_text, _, first_tag) = held(&mut first, a, &persona);
     assert_eq!(text, first_text);
@@ -300,7 +275,6 @@ fn two_custodians_enrol_a_second_machine_that_stands_for_the_persona_without_its
             .tag(),
         tag
     );
-    // The grant was issued to it, and the private epoch came across.
     let device = load_local_device_identity(&wallet(&second_dir))
         .unwrap()
         .unwrap();
@@ -318,7 +292,6 @@ fn two_custodians_enrol_a_second_machine_that_stands_for_the_persona_without_its
         epoch_key(&mut first, a, &persona)
     );
 
-    // E4: the profile stands there, not switched to, with no master (D41).
     assert_eq!(second.core.status().profile.as_deref(), Some("work"));
     let payload = dramatis::intents::encode_payload(&json!({"profile": "studio"})).unwrap();
     let switch = Operation::Intent {
@@ -337,8 +310,6 @@ fn two_custodians_enrol_a_second_machine_that_stands_for_the_persona_without_its
     assert_eq!(code(&second.outcome(b, derive)), "no-master");
     assert_eq!(code(&step(&mut second, b, open())), "no-master");
 
-    // Its device keys answer, and its entries are signed under the document
-    // the first machine signed: no persona document is signed here.
     let carrier = Operation::DeviceCarrierKey {
         persona: persona.clone(),
         device_label: None,
@@ -372,7 +343,6 @@ fn two_custodians_enrol_a_second_machine_that_stands_for_the_persona_without_its
         .unwrap()
         .into_document();
     assert_eq!(own.keys(Role::Carrier).get("mesh"), Some(&public_key));
-    // A later unlock leaves the persona document as it came.
     assert!(matches!(
         second.outcome(b, Operation::Lock {}),
         Outcome::Success { .. }
@@ -396,14 +366,12 @@ fn a_pairing_is_refused_without_its_grant_out_of_turn_and_out_of_time() {
     first.unlock(a);
     let (mut second, b) = custodian(&second_dir);
 
-    // What issuing would refuse is refused before a ticket exists.
     let egress = open_for(10 * MINUTES, &["transport.egress"]);
     assert_eq!(code(&step(&mut first, a, egress)), "operation-or-scope");
     assert_eq!(
         code(&step(&mut first, a, open_for(0, &["identity.act"]))),
         "pairing-expired"
     );
-    // With no pairing every later step is out of turn, and asks nobody.
     let later = || {
         [
             accept(Vec::new()),
@@ -418,7 +386,6 @@ fn a_pairing_is_refused_without_its_grant_out_of_turn_and_out_of_time() {
         assert_eq!(code(&step(&mut first, a, early)), "pairing-step");
     }
 
-    // A ticket for a persona whose master this vault holds is not answered.
     let own = message(step(&mut first, a, open()));
     assert_eq!(
         made(step(&mut first, a, PairingStep::Cancel {})),
@@ -428,8 +395,6 @@ fn a_pairing_is_refused_without_its_grant_out_of_turn_and_out_of_time() {
         code(&step(&mut first, a, answering(own.clone()))),
         "pairing-own-persona"
     );
-    // The other machine's steps leave an open pairing as it is; a response
-    // to another ticket spends it.
     let stale = message(step(&mut second, b, answering(own)));
     assert_eq!(
         made(step(&mut second, b, PairingStep::Cancel {})),
@@ -450,8 +415,6 @@ fn a_pairing_is_refused_without_its_grant_out_of_turn_and_out_of_time() {
         (None, None)
     );
 
-    // A reveal that is not the key the ticket committed to spends the
-    // second machine's pairing: the true reveal is then out of turn.
     let ticket = message(step(&mut first, a, open()));
     let response = message(step(&mut second, b, answering(ticket)));
     let revealed = message(step(&mut first, a, accept(response)));
@@ -467,7 +430,6 @@ fn a_pairing_is_refused_without_its_grant_out_of_turn_and_out_of_time() {
         "pairing-step"
     );
 
-    // Lock drops a pairing, and so does its deadline (D42).
     assert!(matches!(
         first.outcome(a, Operation::Lock {}),
         Outcome::Success { .. }
@@ -506,8 +468,6 @@ fn a_code_nobody_holds_asks_nobody_and_a_pairing_dropped_before_confirming_write
     let (id, effects) = first.request(a, ask);
     assert_eq!(code(&outcome_for(&effects, a, id).unwrap()), "pairing-code");
     assert!(prompt_in(&effects).is_none(), "the owner is not asked");
-    // The owner says no: the pairing is still open. Cancelled on the other
-    // machine, neither wallet holds anything it did not.
     assert_eq!(
         code(&confirm(&mut first, a, &shown, false)),
         "consent-denied"
@@ -525,7 +485,6 @@ fn a_code_nobody_holds_asks_nobody_and_a_pairing_dropped_before_confirming_write
         assert_eq!(changed(&wallet(dir), before), Vec::<PathBuf>::new());
     }
 
-    // A profile switch drops the first machine's.
     let to = |profile: &str| Operation::Intent {
         intent: dramatis::intents::PROFILE_SWITCH_INTENT.into(),
         payload: Bytes(dramatis::intents::encode_payload(&json!({"profile": profile})).unwrap()),

@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The macOS envelope's configuration: a valid group and service, a refusal of
-//! anything that could be a Keychain query's injection, and no development
-//! custodian holding an envelope (its configuration would be caller-chosen).
-
 use crate::policy::Config;
 
 fn with(envelope: &str, development: bool) -> Result<Config, crate::policy::PolicyError> {

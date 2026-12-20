@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A profile whose persona's master is on another machine (persona
-//! document D41, phase E4): how it is stored, made and refused.
-
 use super::*;
 use crate::custody::profile_wire::PlaintextProfile;
 use crate::custody::roster::{create_profile, enroll_profile, enrollable};
@@ -60,8 +51,6 @@ fn both_kinds_of_profile_round_trip_in_every_storage() {
     }
 }
 
-/// A vault written before this type reads as it did, and a profile that
-/// holds its master is written as it was.
 #[test]
 fn a_held_master_is_stored_exactly_as_before() {
     let old = format!(
@@ -85,7 +74,6 @@ fn a_held_master_is_stored_exactly_as_before() {
         written,
         serde_json::from_str::<serde_json::Value>(&old).unwrap()
     );
-    // Neither a seed nor a persona's master is no profile at all.
     assert!(ProfileMaster::from_stored(None, None).is_err());
 }
 
@@ -112,7 +100,6 @@ fn enrolling_is_refused_wherever_it_would_shadow_a_persona() {
         .unwrap()
         .master
         .public_key();
-    // Asking whether it would be taken says so and writes nothing.
     assert!(matches!(
         enrollable(&storage, &id("enrolled"), persona_master()),
         Ok(None)
@@ -123,7 +110,6 @@ fn enrolling_is_refused_wherever_it_would_shadow_a_persona() {
         enrollable(&storage, &id("enrolled"), persona_master()),
         Ok(Some(_))
     ));
-    // Again for the same persona under the same id: left as it is.
     enroll_profile(&storage, &id("enrolled"), "Renamed", persona_master()).unwrap();
     assert_eq!(
         storage.load_profile(&id("enrolled")).unwrap().display_name,
@@ -131,10 +117,10 @@ fn enrolling_is_refused_wherever_it_would_shadow_a_persona() {
     );
     let other = Ed25519Keypair::from_seed([0x62; 32]).public_key();
     for (profile, master) in [
-        ("enrolled", other),         // the id is another persona's
-        ("own", other),              // the id holds a master
-        ("again", persona_master()), // the persona is enrolled under another id
-        ("mine", own),               // this vault holds that persona's master
+        ("enrolled", other),
+        ("own", other),
+        ("again", persona_master()),
+        ("mine", own),
         ("own", own),
     ] {
         assert!(

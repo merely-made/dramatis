@@ -1,29 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Consent mechanisms the custodian runs itself. A same-user process cannot
-//! answer these: on Linux the custodian asks polkit over D-Bus to
-//! authenticate the requesting process's session user (`auth_self`, never
-//! cached), and polkit's authentication agent, not a socket client,
-//! collects the password. On Windows the mechanism is Windows Hello and on macOS
-//! LocalAuthentication, each asked in the custodian's own desktop session
-//! ([`crate::platform`]); the macOS host may instead answer through its own
-//! native dialog via the C ABI. Cancellation, a missing agent, a timeout or any failure
-//! to run the mechanism is a refusal.
-
 use crate::core::Prompt;
 
-/// One way to obtain the owner's decision on a petition.
 pub trait Mechanism: Send + Sync {
-    /// Block until the owner decides; `false` unless they approved.
     fn present(&self, prompt: &Prompt) -> bool;
 }
 
-/// What the owner is asked, in the words the operating system's dialog shows.
-/// A long namespace is cut: the dialog is small and the digest identifies it.
 pub fn message(petition: &custody_wire::Petition) -> String {
     let mut text = format!("Djinn custodian: allow {} to {}", petition.principal, petition.operation);
     for (label, value) in [("profile", &petition.profile), ("namespace", &petition.namespace)] {
@@ -39,7 +19,6 @@ pub fn message(petition: &custody_wire::Petition) -> String {
     text
 }
 
-/// The action the installed policy file declares.
 pub const POLKIT_ACTION: &str = "com.merely.djinn.custody.petition";
 
 #[cfg(target_os = "linux")]
@@ -47,7 +26,6 @@ mod polkit;
 #[cfg(target_os = "linux")]
 pub use polkit::Polkit;
 
-/// A scripted mechanism for tests.
 pub struct Scripted(pub std::sync::Mutex<std::collections::VecDeque<bool>>);
 
 impl Mechanism for Scripted {

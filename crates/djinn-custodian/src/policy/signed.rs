@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Certificate requirements for signed custody principals.
-
 use super::{Matcher, PolicyError, PrincipalRule};
 
 pub(super) fn validate(rule: &PrincipalRule, require_pin: bool) -> Result<(), PolicyError> {

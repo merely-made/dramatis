@@ -1,14 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The typed failures every grant, pairing, and enrollment path returns.
-
 use std::fmt;
 
-/// Wire/validation error for a signed device grant.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DeviceGrantError {
     Encode,
@@ -36,10 +27,8 @@ impl fmt::Display for DeviceGrantError {
 
 impl std::error::Error for DeviceGrantError {}
 
-/// Crypto/format error for wrapped private-epoch material.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WrappedEpochError {
-    /// The material is not the entry for the requested persona and epoch.
     WrongEntry,
     UnsupportedWrapFormat(String),
     InvalidWrappedKeyLength,
@@ -71,24 +60,15 @@ impl fmt::Display for WrappedEpochError {
 
 impl std::error::Error for WrappedEpochError {}
 
-/// Why a pairing exchange stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PairingError {
-    /// The pairing's deadline has passed.
     Expired,
-    /// A ticket of a schema version this code does not read.
     Version,
-    /// A response or reveal that names another ticket.
     WrongTicket,
-    /// The revealed key is not the one the ticket committed to.
     Commitment,
-    /// A key the exchange refuses.
     Key,
-    /// A message that would not encode.
     Encode,
-    /// Bytes that do not carry this pairing's MAC.
     Mac,
-    /// A bundle that names a persona its ticket did not.
     Persona,
 }
 
@@ -109,7 +89,6 @@ impl fmt::Display for PairingError {
 
 impl std::error::Error for PairingError {}
 
-/// Encode/decode failure for remote-auth pairing tickets.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PairingTicketError {
     Encode,
@@ -127,7 +106,6 @@ impl fmt::Display for PairingTicketError {
 
 impl std::error::Error for PairingTicketError {}
 
-/// Encode/decode failure for a remote-auth enrollment bundle.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EnrollmentBundleError {
     Encode,

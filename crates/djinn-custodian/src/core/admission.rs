@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl Core {
@@ -87,7 +81,6 @@ impl Core {
                 )
             },
             operation => {
-                // The door's kept keys sign locked or not (persona document D107).
                 let kept = matches!(&operation, Operation::SignDerived { source, profile, salt, .. }
                     if self.vault.keeps(*source, profile.as_deref(), &salt.0));
                 if self.vault.is_locked()
@@ -106,8 +99,6 @@ impl Core {
                     Ok(found) => found,
                     Err(refusal) => return Some(Outcome::refused(refusal.0)),
                 };
-                // The unlock that kept a door key consented for it until the
-                // next unlock, through any lock between (custody D20, D107).
                 if kept && consent == Consent::PerGeneration {
                     consent = Consent::None;
                 }
@@ -141,7 +132,6 @@ impl Core {
         for salt in salts {
             let (index, consent) =
                 releasable(source, profile, &salt.0).ok_or(Refusal("operation-or-scope"))?;
-            // Every salt must come under one grant, so one consent covers them.
             if found.is_some_and(|(i, _)| i != index) {
                 return Err(Refusal("operation-or-scope"));
             }
@@ -150,7 +140,6 @@ impl Core {
         found.ok_or(Refusal("operation-or-scope"))
     }
 
-    /// A grant without namespaces (host, wallet, payload).
     pub(super) fn coarse(
         &self,
         principal: &Principal,

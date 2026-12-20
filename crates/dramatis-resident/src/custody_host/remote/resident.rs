@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use castellan_client::custody::{CustodyEpoch, PairingCall, PairingMade, ResidentStatus};
 use custody_wire::contract::Status;
@@ -42,11 +36,8 @@ impl ResidentCustody for RemoteHost {
         &self,
         wallet_root: Option<&Path>,
     ) -> Result<ResidentStatus, CustodyRefusal> {
-        // Status contains these facts at one generation. Snapshot is
-        // a larger read and can exceed a wire frame.
         let status = self.read_status(Duration::from_secs(2))?;
         let custody_epoch = Some(epoch(&status)?);
-        // A profile mismatch keeps identity pending: no keys are named.
         let (lock, persona_public_key, wallet_public_key) = if status.locked {
             (VaultLockView::Locked, None, None)
         } else {
@@ -58,7 +49,6 @@ impl ResidentCustody for RemoteHost {
         };
         Ok(ResidentStatus {
             lock,
-            // The independent custodian only opens passphrase-encrypted vaults.
             protection: VaultProtectionView::Passphrase,
             profile: status.profile.map(ProfileId),
             persona_public_key,
@@ -94,7 +84,6 @@ impl ResidentCustody for RemoteHost {
             .call(Operation::Lock {}, NONINTERACTIVE)
             .map(|_| ())
             .map_err(|r| format!("{r:?}"));
-        // The lock fact precedes the outcome on the same stream.
         if let Ok(client) = self.client() {
             self.sync(&client);
         }
@@ -135,8 +124,6 @@ impl ResidentCustody for RemoteHost {
         {
             return Ok(Arc::clone(kept));
         }
-        // The custodian keeps these and signs with them through its lock
-        // (persona document D107); here only their attestations are held.
         let attested = salts
             .iter()
             .map(|salt| Ok((salt.clone(), self.attest_derived_key(salt)?)))
@@ -186,8 +173,6 @@ impl ResidentCustody for RemoteHost {
     }
 
     fn switch_profile(&self, intent: SwitchProfileIntentV1) -> Result<(), String> {
-        // The owner's own switch moves the profile this resident wants; a
-        // failed one puts it back.
         let payload = dramatis::intents::encode_payload(&intent).map_err(|e| e.to_string())?;
         let before = self.wanted.get();
         if before.is_some() {
@@ -558,8 +543,6 @@ impl ResidentCustody for RemoteHost {
                 if !observed.alive || observed.instance != expected.instance {
                     return Err(unavailable("retained payload custodian changed"));
                 }
-                // Exact generation admission: unlike the legacy call helper,
-                // never refresh/retry this private operation after revocation.
                 match client.call_at(operation, expected.generation, NONINTERACTIVE) {
                     Outcome::Success { answer } => answer,
                     Outcome::Refused { code } => return Err(refusal(&code)),

@@ -1,6 +1,3 @@
-//! One wallet/device/realm's public Sennet node number. This is a scoped
-//! identifier. Transient scoped material can additionally commission PKI;
-//! the public number by itself authenticates neither RF nor a peer key.
 use crate::{IdentityError, IdentityProvider};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
@@ -14,7 +11,6 @@ fn valid_realm(realm: &[u8]) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
 
-/// Canonical custody namespace for one device UUID and application realm.
 pub fn station_salt(device: &[u8; 16], realm: &str) -> Result<Vec<u8>, IdentityError> {
     if !valid_realm(realm.as_bytes()) {
         return Err(IdentityError::DerivationFailed(
@@ -29,7 +25,6 @@ pub fn station_salt(device: &[u8; 16], realm: &str) -> Result<Vec<u8>, IdentityE
     Ok(salt)
 }
 
-/// Accept only a complete canonical station salt, without suffixes.
 pub fn is_station_salt(salt: &[u8]) -> bool {
     let Some(body) = salt.strip_prefix(DOMAIN) else {
         return false;
@@ -39,21 +34,16 @@ pub fn is_station_salt(salt: &[u8]) -> bool {
         && valid_realm(&body[18..])
 }
 
-/// A public 32-bit node number. Truncation is not collision resistance:
-/// the commissioning host must refuse a known peer with the same number.
 #[derive(Debug, PartialEq, Eq)]
 pub struct SennetStationIdentity {
     node_number: u32,
 }
 impl SennetStationIdentity {
-    /// Derive from exactly the released device/realm child. No private bytes
-    /// escape this method and no protocol or filesystem dependency is needed.
     pub fn derive(
         provider: &dyn IdentityProvider,
         device: &[u8; 16],
         realm: &str,
     ) -> Result<Self, IdentityError> {
-        // The node number is the released seed's public half, as before (D106).
         let seed = provider.derive_secret(&station_salt(device, realm)?)?;
         let public = crate::Ed25519Keypair::from_seed(*seed).public_key().to_bytes();
         let node_number = u32::from_le_bytes(public[..4].try_into().unwrap());
@@ -64,15 +54,11 @@ impl SennetStationIdentity {
         }
         Ok(Self { node_number })
     }
-    /// Stable public sender number, without authenticating radio messages.
     pub fn node_number(&self) -> u32 {
         self.node_number
     }
 }
 
-/// Transient material for exactly one released Sennet device/realm child.
-/// No master or sibling key is retained. Protocol-specific key construction
-/// belongs to the protocol owner; never persist or log the returned bytes.
 #[derive(Zeroize, ZeroizeOnDrop)]
 pub struct SennetStationMaterial {
     seed: [u8; 32],
@@ -83,7 +69,6 @@ impl core::fmt::Debug for SennetStationMaterial {
     }
 }
 impl SennetStationMaterial {
-    /// Derive only from the already admitted device/realm child.
     pub fn derive(
         provider: &dyn IdentityProvider,
         device: &[u8; 16],
@@ -92,8 +77,6 @@ impl SennetStationMaterial {
         let seed = provider.derive_secret(&station_salt(device, realm)?)?;
         Ok(Self { seed: *seed })
     }
-    /// Copy only for immediate typed protocol construction. The copy zeroizes
-    /// when dropped, and this material zeroizes independently on drop.
     pub fn seed_bytes(&self) -> Zeroizing<[u8; 32]> {
         Zeroizing::new(self.seed)
     }

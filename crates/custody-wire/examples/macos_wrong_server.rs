@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Sign as an untrusted custodian and count what a pinned client sends.
-//! No peer lookup after EOF: the rejecting client may already have exited.
-
 #[cfg(target_os = "macos")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use std::io::{Read, Write};

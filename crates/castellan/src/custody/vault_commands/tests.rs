@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::custody::vault::{CredentialLineage, SecretBytes};
 use personae::Ed25519Keypair;
@@ -70,7 +64,6 @@ fn instanceless_key_resolves_exactly() {
     assert_eq!(resolve_key(&profile, "nostr").unwrap(), key);
 }
 
-/// personae's test-only `ssh-keygen` fixture.
 fn fixture() -> ssh_key::PrivateKey {
     ssh_key::PrivateKey::from_openssh(include_str!("../../../tests/fixtures/ssh/ed25519")).unwrap()
 }

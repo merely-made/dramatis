@@ -1,23 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A host-installed protected home for the local auto-unlock root.
-//!
-//! Windows wraps the root with DPAPI in `startup_unlock`. Where the OS offers
-//! no such call to this crate (macOS), the process that owns custody installs
-//! a provider that keeps the 32-byte root somewhere only that process can
-//! read: the signed custodian's data-protection Keychain item, under its own
-//! access group. The root file beside the wallet then holds no secret. It
-//! names the backend and the item, so a missing item, a different backend or
-//! a copied file is a refusal and never a silent new root: a downgrade, a
-//! missing item or an access failure leaves the wallet locked.
-//!
-//! With no provider installed the answer stays `Ok(None)`, as before.
-
-// Windows keeps its root through DPAPI and never asks a provider.
 #![cfg_attr(windows, allow(dead_code))]
 
 use std::path::Path;
@@ -29,19 +9,11 @@ use zeroize::Zeroizing;
 
 const MARKER_VERSION: u8 = 1;
 
-/// Where a platform keeps the auto-unlock root. Every failure, including a
-/// missing item or a refused access, is an `Err`: the caller never falls back
-/// to an unprotected root.
 pub trait AutoUnlockRootProvider: Send + Sync {
-    /// Recorded in the root file; a file written by another backend is refused.
     fn backend(&self) -> &'static str;
-    /// Store a new root under `account`. Never replaces an existing item.
     fn create(&self, account: &str, root: &[u8; 32]) -> Result<(), IdentityError>;
-    /// The root under `account`, `None` when the item does not exist.
     fn load(&self, account: &str) -> Result<Option<Zeroizing<[u8; 32]>>, IdentityError>;
-    /// Remove an item this process just created and could not record.
     fn discard(&self, account: &str);
-    /// The padlock `kid` method of a KEK slot kept here (profile §3.4).
     fn slot_method(&self) -> &'static str {
         "keychain"
     }
@@ -49,13 +21,10 @@ pub trait AutoUnlockRootProvider: Send + Sync {
 
 static PROVIDER: RwLock<Option<Arc<dyn AutoUnlockRootProvider>>> = RwLock::new(None);
 
-/// Install the process's provider. The custodian does this before it opens
-/// anything; other castellan users never do, and keep the plain answer.
 pub fn install_auto_unlock_provider(provider: Arc<dyn AutoUnlockRootProvider>) {
     *PROVIDER.write().unwrap_or_else(|e| e.into_inner()) = Some(provider);
 }
 
-/// Remove the provider (tests).
 pub fn remove_auto_unlock_provider() {
     *PROVIDER.write().unwrap_or_else(|e| e.into_inner()) = None;
 }
@@ -76,8 +45,6 @@ fn backend_error(text: impl std::fmt::Display) -> IdentityError {
     IdentityError::Backend(text.to_string())
 }
 
-/// The root named by the file at `path`, created with its item when the file
-/// is absent and `create` is set.
 pub(super) fn load(path: &Path, create: bool) -> Result<Option<[u8; 32]>, IdentityError> {
     let Some(provider) = installed() else {
         return Ok(None);
@@ -175,7 +142,6 @@ pub(crate) mod tests {
     use std::collections::HashMap;
     use std::sync::Mutex;
 
-    /// Serializes the tests that touch the process-wide provider.
     pub(crate) static SERIAL: Mutex<()> = Mutex::new(());
 
     #[derive(Default)]
@@ -219,7 +185,6 @@ pub(crate) mod tests {
         (memory, guard)
     }
 
-    // Windows loads a legacy root through DPAPI and never asks a provider.
     #[cfg(not(windows))]
     #[test]
     fn the_root_lives_in_the_provider_and_the_file_holds_no_secret() {
@@ -255,7 +220,6 @@ pub(crate) mod tests {
         remove_auto_unlock_provider();
     }
 
-    // Windows loads a legacy root through DPAPI and never asks a provider.
     #[cfg(not(windows))]
     #[test]
     fn a_missing_item_is_a_refusal_and_never_a_new_root() {
@@ -275,7 +239,6 @@ pub(crate) mod tests {
         remove_auto_unlock_provider();
     }
 
-    // Windows loads a legacy root through DPAPI and never asks a provider.
     #[cfg(not(windows))]
     #[test]
     fn an_access_failure_a_foreign_backend_and_a_changed_file_all_refuse() {

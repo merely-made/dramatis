@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-"""Freeze a source-bound custodian static library; never operates on a vault."""
 import argparse
 import hashlib
 import json
@@ -12,6 +6,8 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+
+CLI_DESCRIPTION = """Freeze a source-bound custodian static library; never operates on a vault."""
 
 ROOT=Path(__file__).resolve().parents[2]
 
@@ -22,7 +18,7 @@ def source_hashes():
     return {str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(paths)}
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__)
+    parser=argparse.ArgumentParser(description=CLI_DESCRIPTION)
     parser.add_argument('--target-dir',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
     args=parser.parse_args()

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The persona-scoped collection of records.
-
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -16,22 +8,15 @@ use serde::{Deserialize, Serialize, Serializer};
 use crate::anchor::Anchor;
 use crate::contact::{Contact, ContactTier};
 
-/// Which persona a book belongs to.
-///
-/// An opaque label, not a parsed identity: mere passes the text of a
-/// `personae::PersonaId`, and gaz never interprets it. That is what keeps this
-/// crate free of a dependency on the identity stack it serves.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct PersonaScope(String);
 
 impl PersonaScope {
-    /// Label a book with the persona that owns it.
     pub fn new(id: impl Into<String>) -> Self {
         Self(id.into())
     }
 
-    /// The label as written.
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -43,16 +28,9 @@ impl fmt::Display for PersonaScope {
     }
 }
 
-/// A book was loaded for a persona it does not belong to.
-///
-/// Worth a distinct error rather than a silent accept: the whole point of
-/// scoping contacts is that a burner persona cannot see the work persona's
-/// people, and a mis-filed book would defeat it quietly.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScopeMismatch {
-    /// The persona the caller asked for.
     pub expected: PersonaScope,
-    /// The persona the book actually carries.
     pub found: PersonaScope,
 }
 
@@ -68,12 +46,6 @@ impl fmt::Display for ScopeMismatch {
 
 impl core::error::Error for ScopeMismatch {}
 
-/// One persona's contacts.
-///
-/// Records are filed under their [`Anchor`], so a key rotation never moves a
-/// record and an old signature still finds its owner. Stored as a list of
-/// records rather than a map, so a filing key can never disagree with the
-/// anchor inside its record.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "BookRecord")]
 pub struct ContactBook {
@@ -81,14 +53,12 @@ pub struct ContactBook {
     contacts: BTreeMap<Anchor, Contact>,
 }
 
-/// A book as stored, before its anchors are checked for duplicates.
 #[derive(Deserialize)]
 struct BookRecord {
     scope: PersonaScope,
     contacts: Vec<Contact>,
 }
 
-/// Two stored records claimed the same anchor.
 #[derive(Debug)]
 struct DuplicateAnchor(Anchor);
 
@@ -131,7 +101,6 @@ impl Serialize for Records<'_> {
 }
 
 impl ContactBook {
-    /// Open an empty book for a persona.
     pub fn new(scope: PersonaScope) -> Self {
         Self {
             scope,
@@ -139,14 +108,10 @@ impl ContactBook {
         }
     }
 
-    /// The persona this book belongs to.
     pub fn scope(&self) -> &PersonaScope {
         &self.scope
     }
 
-    /// Check that a loaded book belongs where it was filed.
-    ///
-    /// Call this after loading, before showing anyone's contacts.
     pub fn verify_scope(&self, expected: &PersonaScope) -> Result<(), ScopeMismatch> {
         if &self.scope == expected {
             Ok(())
@@ -158,56 +123,40 @@ impl ContactBook {
         }
     }
 
-    /// File a contact, replacing any record under the same anchor.
     pub fn insert(&mut self, contact: Contact) -> Option<Contact> {
         self.contacts.insert(contact.anchor().clone(), contact)
     }
 
-    /// Look a contact up by anchor.
     pub fn get(&self, anchor: &Anchor) -> Option<&Contact> {
         self.contacts.get(anchor)
     }
 
-    /// Borrow a contact mutably by anchor.
     pub fn get_mut(&mut self, anchor: &Anchor) -> Option<&mut Contact> {
         self.contacts.get_mut(anchor)
     }
 
-    /// Every contact holding this key: root or attested, current or retired.
-    ///
-    /// Every one, not the first. One key can belong to more than one record:
-    /// atproto servers once issued a single signing key to many accounts.
     pub fn by_key<'a>(&'a self, key: &'a TypedKey) -> impl Iterator<Item = &'a Contact> + 'a {
         self.contacts
             .values()
             .filter(move |contact| contact.knows_key(key))
     }
 
-    /// Find a contact by a handle string a person typed.
     pub fn by_handle(&self, query: &str) -> Option<&Contact> {
         self.contacts
             .values()
             .find(|contact| contact.find_handle(query).is_some())
     }
 
-    /// Find a contact by an exact endpoint address.
     pub fn by_endpoint(&self, address: &str) -> Option<&Contact> {
         self.contacts
             .values()
             .find(|contact| contact.find_endpoint(address).is_some())
     }
 
-    /// Remove a contact by anchor.
     pub fn remove(&mut self, anchor: &Anchor) -> Option<Contact> {
         self.contacts.remove(anchor)
     }
 
-    /// The people you have actually exchanged something with, most recent
-    /// first.
-    ///
-    /// Contacts you have never reached are left out entirely rather than
-    /// padding the tail: a recently-contacted list that includes people you
-    /// have never contacted is not answering the question.
     pub fn recent(&self, limit: usize) -> Vec<&Contact> {
         let mut contacted: Vec<&Contact> = self
             .contacts
@@ -224,22 +173,16 @@ impl ContactBook {
         contacted
     }
 
-    /// Everyone at a given tier.
     pub fn tier(&self, tier: ContactTier) -> impl Iterator<Item = &Contact> {
         self.contacts
             .values()
             .filter(move |contact| contact.tier == tier)
     }
 
-    /// Everyone whose record needs a person to look at it.
     pub fn alarms(&self) -> impl Iterator<Item = &Contact> {
         self.contacts.values().filter(|contact| contact.has_alarm())
     }
 
-    /// Note contact with whoever is filed under this anchor.
-    ///
-    /// Returns whether anyone was found. To mark by a key a message arrived
-    /// under, resolve it with [`ContactBook::by_key`] first.
     pub fn mark_contacted(&mut self, anchor: &Anchor, now_ms: u64) -> bool {
         let Some(contact) = self.contacts.get_mut(anchor) else {
             return false;
@@ -248,17 +191,14 @@ impl ContactBook {
         true
     }
 
-    /// Every contact, ordered by anchor.
     pub fn iter(&self) -> impl Iterator<Item = &Contact> {
         self.contacts.values()
     }
 
-    /// How many contacts the book holds.
     pub fn len(&self) -> usize {
         self.contacts.len()
     }
 
-    /// Whether the book is empty.
     pub fn is_empty(&self) -> bool {
         self.contacts.is_empty()
     }
@@ -335,7 +275,6 @@ mod tests {
 
     #[test]
     fn a_shared_key_finds_every_holder() {
-        // atproto servers once gave many accounts one signing key.
         let mut book = book();
         let shared = key(7);
         for (name, did) in [

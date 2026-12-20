@@ -1,18 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The revocation ledger as a profile slot: the custody half of personae's
-//! `ssh_krl`, moved with the vault (dramatis repo plan, DR-B).
-
 use personae::IdentityError;
 use personae::ssh_krl::{REVOCATION_MOD_ID, RevocationLedger, ledger_key};
 
 use crate::custody::vault::{CredentialLineage, IdentitySlot, Profile, SecretBytes, UnlockTier};
 
-/// Read a profile's revocation ledger, empty when it has none.
 pub fn load_ledger(profile: &Profile) -> Result<RevocationLedger, IdentityError> {
     let Some(IdentitySlot::Direct { payload, .. }) = profile.slots.get(&ledger_key()) else {
         return Ok(RevocationLedger::new());
@@ -21,7 +11,6 @@ pub fn load_ledger(profile: &Profile) -> Result<RevocationLedger, IdentityError>
         .map_err(|err| IdentityError::Backend(format!("decode revocation ledger: {err}")))
 }
 
-/// Write a profile's revocation ledger.
 pub fn store_ledger(profile: &mut Profile, ledger: &RevocationLedger) -> Result<(), IdentityError> {
     let encoded = serde_json::to_vec(ledger)
         .map_err(|err| IdentityError::Backend(format!("encode revocation ledger: {err}")))?;

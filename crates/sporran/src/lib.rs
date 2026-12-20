@@ -1,40 +1,14 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A persona's wallet on disk.
-//!
-//! `personae::carry` is the wallet's model: record types, content refs and
-//! derivation, with no filesystem, no policy and no seal seam. This crate is
-//! the store adapter beside it: where the records live under a data root, how
-//! they are written and read back, device grants and their pairing, revocation
-//! and epoch material, the per-device settings, and the Muniment backend that
-//! seals mutable slots under a wallet epoch (which implements eidetic's
-//! `PayloadSealer`). It moved here from mere's `pandect` on 2026-11-03, so
-//! that Castellan, which keeps secrets, links nothing from mere.
-
-/// The wallet's epoch sealer: eidetic's `PayloadSealer` over a persona's private-epoch keys.
 pub mod codicil_seal;
-/// Per-device settings that live in the install-local data root.
 pub mod device_settings_store;
-/// Device grants, pairing, revocation and epoch material over the wallet store.
 pub mod wallet_grant;
-/// Wallet-sealed mutable slots over a caller-selected Muniment backend.
 pub mod wallet_sealed_backend;
-/// The wallet's files: paths, manifests, rosters and atomic writes.
 pub mod wallet_store;
-/// Persona-scoped persistence for Notochord owner policy, in a caller-supplied
-/// settings directory (moved from mere's `pandect`, engine split D134).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod notochord_policy_store;
 
-/// Narrow, expiring station grants over the public wallet records.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod station_grant;
 
-/// The directory under a data root that holds one folder per persona.
 pub const PERSONAS_DIR: &str = "personas";
 
 pub use device_settings_store::{

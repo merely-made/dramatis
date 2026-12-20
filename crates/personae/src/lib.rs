@@ -1,61 +1,4 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! # personae
-//!
-//! The identity and carry layer for the Merely ecosystem. personae owns a
-//! person's **faces**: the master Ed25519 keypair, deterministic per-protocol
-//! key derivation (BLAKE3 keyed-hash), delegation issuing, and sealed-record
-//! storage under keys the caller derives. A human has *personae*, plural — a
-//! work face, a research face, a burner — so the crate is the register of them
-//! and the root of trust they derive from.
-//!
-//! It holds no secret custody (dramatis repo plan, rulings D3, D9 and D22):
-//! the vault, its passphrase and OS-sealed storages, the unlock ladder and the
-//! SSH agent live in castellan, which only the resident links.
-//!
-//! Promoted from mere's `persona/identity`. The carry layer (device roster,
-//! capability grants, private-epoch history — the portable-persona spine) folds
-//! in as it lifts out of mere's `pandect`; personae is the whole
-//! trust-plane root, not only the key primitives.
-//!
-//! ## Quick start
-//!
-//! ```
-//! use personae::{IdentityProvider, InMemoryProvider};
-//!
-//! let provider = InMemoryProvider::random();
-//! let _master_pubkey = provider.master_public_key();
-//!
-//! // Derive a per-protocol keypair from a salt (e.g. a cabal key).
-//! let cabal_salt = b"my-cabal-key-32-byte-salt-here.";
-//! let cabal_keypair = provider.derive_keypair(cabal_salt).unwrap();
-//!
-//! // Sign and verify.
-//! let msg = b"hello, cabal";
-//! let sig = cabal_keypair.sign(msg);
-//! assert!(cabal_keypair.public_key().verify(msg, &sig));
-//! ```
-//!
-//! ## Design notes
-//!
-//! - **The master secret never leaves the [`IdentityProvider`].** All key
-//!   derivation happens inside the provider; consumers receive only the derived
-//!   keypair.
-//! - **Derivation is `BLAKE3-keyed(master_seed, salt)` → Ed25519 seed** (the
-//!   per-protocol-derivation pattern).
-//! - **Pure-Rust crypto** — `ed25519-dalek` + `blake3`, no libsodium.
-//! - **At-rest sealing** — `seal_bytes` and the sealed-record store, under a
-//!   32-byte key the caller holds. Unlocking (passphrase, OS store) is
-//!   castellan's.
-//!
-//! ## Status
-//!
-//! Pre-1.0. Promoted verbatim; the trait surface stabilizes before 0.2.0.
-
+#![cfg_attr(doctest, doc = include_str!("../tests/doctests.md"))]
 #![doc(html_root_url = "https://docs.rs/personae/0.3.0")]
 #![warn(missing_docs)]
 
@@ -108,41 +51,28 @@ pub use crate::vault::{
     UnlockTier, default_vault_dir, wallet_dir,
 };
 
-/// Identity of a persona — the user's mode-scoped identity boundary.
-///
-/// v0 uses [`PersonaId::default_persona`] for every session. v1 promotes
-/// this into user-managed persona manifests and per-persona vault roots.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
 pub struct PersonaId(pub uuid::Uuid);
 
 impl PersonaId {
-    /// Mint a fresh persona id.
     pub fn new() -> Self {
         Self(uuid::Uuid::new_v4())
     }
 
-    /// Wrap an existing UUID as a persona id.
     pub fn from_uuid(uuid: uuid::Uuid) -> Self {
         Self(uuid)
     }
 
-    /// Borrow the underlying UUID.
     pub fn as_uuid(&self) -> &uuid::Uuid {
         &self.0
     }
 
-    /// The persona whose master is the Ed25519 key `master`: version 5 over
-    /// its `did:key` (persona document D23), the persona document's id too.
     pub fn for_master(master: &[u8; 32]) -> Self {
         Self(insigne::persona_uuid(master))
     }
 
-    /// The single default persona used by every session in v0.
-    ///
-    /// Fixed UUID so manifests are stable across app restarts before personas
-    /// become user-managed.
     pub fn default_persona() -> Self {
         Self(uuid::Uuid::from_u128(
             0x0000_0000_0000_0000_0000_0000_0000_0001,
@@ -156,10 +86,8 @@ impl Default for PersonaId {
     }
 }
 
-/// Crate version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Lifecycle stage marker.
 pub const STAGE: &str = "pre-alpha";
 
 #[cfg(test)]
@@ -222,9 +150,4 @@ mod tests {
         assert_eq!(pk.to_bytes(), recovered.to_bytes());
     }
 
-    // Note: deliberate "rejected bytes" test removed — finding bytes that
-    // `ed25519-dalek` rejects at decode time (vs verify time) is version-
-    // sensitive and not the right boundary to assert in foundation tests.
-    // Add when the Cable wire-protocol layer has known-bad-vector test
-    // fixtures to assert against.
 }

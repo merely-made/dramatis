@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! M2 address intake through Gazette and the host's sealed, persona-scoped store.
 #![cfg(all(feature = "keeper", not(target_arch = "wasm32")))]
 
 use std::path::Path;
@@ -40,9 +33,7 @@ fn host(root: &Path) -> Host {
     )
 }
 
-/// Stage the persona whose profile master is seeded from `n` (D21, D23).
 fn stage(root: &Path, n: u8) -> PersonaId {
-    // One store per data root: a wallet's secrets are never kept raw.
     if castellan::custody::os_kek::os_kek_store(root).is_none() {
         castellan::custody::os_kek::install_memory_os_kek(root);
     }
@@ -56,8 +47,6 @@ fn stage(root: &Path, n: u8) -> PersonaId {
         .unwrap()
         .unwrap()
         .private_epoch_head;
-    // Deliberately shared epoch material: isolation must bind the persona,
-    // rather than rely on accidentally distinct fixture secrets.
     stage_persona_private_epoch(root, persona, epoch, b"webfinger-intake-epoch").unwrap();
     persona
 }
@@ -198,8 +187,6 @@ fn disk_receipt<C: Codec>(trust: TrustState) {
         drop(raw);
         drop(keeper);
 
-        // Begin intake from durable state, rather than merely testing an
-        // in-memory merge followed by its first save.
         let keeper = host(&root);
         let raw = RedbBackend::open(&path).unwrap();
         let slots = SlotStore::<_, C>::new(keeper.sealed_backend(work, &raw).unwrap());
@@ -243,9 +230,6 @@ fn disk_receipt<C: Codec>(trust: TrustState) {
         drop(raw);
         drop(keeper);
 
-        // Check every redb page, including historical pages. An encoded
-        // positive control proves either codec would expose the petname if
-        // the host's sealing adapter were accidentally bypassed.
         let encoded = C::encode(&expected).unwrap();
         assert!(
             encoded

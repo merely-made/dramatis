@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The owner's acts on the padlock's slots (padlock profile §4.3 to §4.6):
-//! list, add a passphrase or OS slot, change the passphrase, remove a slot.
-
 use std::io;
 use std::path::Path;
 
@@ -19,15 +10,10 @@ use super::{
 use crate::custody::os_kek::{new_slot_id, os_kek_store};
 use crate::custody::padlock::{Argon2Params, NewSlot, Padlock, SlotInfo, SlotInput, SlotKind};
 
-/// The padlock's slots: `kid` and kind, no secrets.
-///
-/// # Errors
-/// No padlock, or a padlock the strict reader refuses.
 pub fn wallet_padlock_slots(data_root: &Path) -> io::Result<Vec<SlotInfo>> {
     Ok(existing_padlock(data_root)?.slots())
 }
 
-/// The input that opened the padlock, including the key for an OS slot.
 fn opened(
     data_root: &Path,
     padlock: &Padlock,
@@ -60,10 +46,6 @@ fn input<'a>(
     }
 }
 
-/// Add a passphrase slot, opening the padlock with `with`. Returns its `kid`.
-///
-/// # Errors
-/// The padlock does not open with `with`, or the write fails.
 pub fn add_wallet_passphrase_slot(
     data_root: &Path,
     with: &WalletUnlock<'_>,
@@ -89,10 +71,6 @@ pub fn add_wallet_passphrase_slot(
     Ok(new_kid)
 }
 
-/// Add an OS slot for this platform's store. Returns its `kid`.
-///
-/// # Errors
-/// No OS store, the padlock does not open with `with`, or the write fails.
 pub fn add_wallet_os_slot(data_root: &Path, with: &WalletUnlock<'_>) -> io::Result<String> {
     let store = os_kek_store(data_root)
         .ok_or_else(|| io::Error::new(io::ErrorKind::Unsupported, "no OS store here"))?;
@@ -128,10 +106,6 @@ pub fn add_wallet_os_slot(data_root: &Path, with: &WalletUnlock<'_>) -> io::Resu
     Ok(new_kid)
 }
 
-/// Replace the passphrase slot `old` opens with one for `new`, in one write.
-///
-/// # Errors
-/// `old` opens no slot, or the write fails.
 pub fn change_wallet_passphrase(data_root: &Path, old: &str, new: &str) -> io::Result<()> {
     let mut padlock = existing_padlock(data_root)?;
     let with = WalletUnlock::Passphrase(old);
@@ -154,11 +128,6 @@ pub fn change_wallet_passphrase(data_root: &Path, old: &str, new: &str) -> io::R
     })
 }
 
-/// Remove the slot `kid`, then its OS item. This is not revocation: a copy of
-/// the padlock file taken before still opens with the removed method.
-///
-/// # Errors
-/// No such slot, it is the last one this reader can open, or the write fails.
 pub fn remove_wallet_padlock_slot(data_root: &Path, kid: &str) -> io::Result<()> {
     let mut padlock = existing_padlock(data_root)?;
     let removed = padlock.slots().into_iter().find(|s| s.kid == kid);

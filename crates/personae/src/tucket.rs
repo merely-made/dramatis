@@ -1,5 +1,3 @@
-//! Scoped MeshCore station material. Custody stays in Djinn; the protocol
-//! caller receives only one derived seed for one device and realm.
 use std::fmt;
 
 use crate::{IdentityError, IdentityProvider};
@@ -15,7 +13,6 @@ fn valid_realm(realm: &[u8]) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
 
-/// Canonical release salt for one durable device id and application realm.
 pub fn station_salt(device: &[u8; 16], realm: &str) -> Result<Vec<u8>, IdentityError> {
     if !valid_realm(realm.as_bytes()) {
         return Err(IdentityError::DerivationFailed(
@@ -30,7 +27,6 @@ pub fn station_salt(device: &[u8; 16], realm: &str) -> Result<Vec<u8>, IdentityE
     Ok(salt)
 }
 
-/// Recognize only complete canonical station salts for a release policy.
 pub fn is_station_salt(salt: &[u8]) -> bool {
     let Some(body) = salt.strip_prefix(DOMAIN) else {
         return false;
@@ -42,7 +38,6 @@ pub fn is_station_salt(salt: &[u8]) -> bool {
     len == body.len() - 18 && valid_realm(&body[18..])
 }
 
-/// Transient protocol seed, with redacted Debug and zeroization on drop.
 #[derive(Zeroize, ZeroizeOnDrop)]
 pub struct TucketStationMaterial {
     seed: [u8; 32],
@@ -55,19 +50,15 @@ impl fmt::Debug for TucketStationMaterial {
 }
 
 impl TucketStationMaterial {
-    /// Derive from an authority holding this commissioned scope.
     pub fn derive(
         provider: &dyn IdentityProvider,
         device: &[u8; 16],
         realm: &str,
     ) -> Result<Self, IdentityError> {
-        // A released secret, the bytes the keypair's seed was (D106).
         let seed = provider.derive_secret(&station_salt(device, realm)?)?;
         Ok(Self { seed: *seed })
     }
 
-    /// Copy for immediate typed protocol construction. Never persist or log
-    /// this material. The returned copy zeroizes when dropped.
     pub fn seed_bytes(&self) -> Zeroizing<[u8; 32]> {
         Zeroizing::new(self.seed)
     }

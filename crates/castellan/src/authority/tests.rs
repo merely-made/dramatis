@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use crate::custody::{InMemoryStorage, Profile};
 use personae::{Ed25519Keypair, ProfileId};
 
@@ -11,8 +5,6 @@ use super::*;
 
 #[test]
 fn a_created_persona_joins_the_vault_and_the_host_stays_where_it_was() {
-    // Creating and becoming are separate decisions: a persona minted for
-    // another device is not one the user is adopting.
     let storage = InMemoryStorage::new();
     let work = Profile::new(
         ProfileId("work".into()),
@@ -70,10 +62,6 @@ fn a_created_persona_joins_the_vault_and_the_host_stays_where_it_was() {
 
 #[test]
 fn an_id_that_would_not_survive_becoming_a_filename_is_refused() {
-    // `owner_settings::settings_path` replaces anything unsafe with `_`,
-    // so accepting `a/b` here would mean it and `a_b` silently share one
-    // settings file. Refusing at creation is the only place that cannot be
-    // worked around later.
     let host = PersonaeHost::new(
         IdentityVault::with_profile(
             InMemoryStorage::new(),
@@ -105,7 +93,6 @@ fn an_id_that_would_not_survive_becoming_a_filename_is_refused() {
         })
         .is_err()
     );
-    // And a name that is only whitespace, or carries control characters.
     for bad in ["", "   ", "two\nlines"] {
         assert!(
             matches!(
@@ -127,8 +114,6 @@ fn an_id_that_would_not_survive_becoming_a_filename_is_refused() {
 
 #[test]
 fn creating_over_an_existing_persona_is_refused() {
-    // The guard that matters: minting over a persona replaces its master
-    // key and every certificate rooted on it.
     let storage = InMemoryStorage::new();
     let work = Profile::new(
         ProfileId("work".into()),
@@ -159,8 +144,6 @@ fn creating_over_an_existing_persona_is_refused() {
 
 #[test]
 fn a_projected_switch_is_live_and_remembered_for_the_family() {
-    // The gap this closes: the projection could show which persona the
-    // host speaks as, and nothing could change it.
     let storage = InMemoryStorage::new();
     let work = Profile::new(
         ProfileId("work".into()),
@@ -195,8 +178,6 @@ fn a_projected_switch_is_live_and_remembered_for_the_family() {
         )
         .unwrap();
 
-    // Live: the host's own identity — the persona the host speaks as
-    // — is the new persona, and the snapshot marks it selected.
     assert_ne!(
         IdentityProvider::master_public_key(&host).to_bytes(),
         before
@@ -210,7 +191,6 @@ fn a_projected_switch_is_live_and_remembered_for_the_family() {
         .collect();
     assert_eq!(selected, ["personal"]);
 
-    // Remembered: the family's choice file now names the new persona.
     match outcome {
         IdentityIntentOutcome::ProfileSwitch(receipt) => {
             assert_eq!(receipt.profile, "personal");
@@ -223,8 +203,6 @@ fn a_projected_switch_is_live_and_remembered_for_the_family() {
         Some(ProfileId("personal".into()))
     );
 
-    // A persona that does not exist is an error, and the host still
-    // speaks as the one it had.
     assert!(
         host.switch_profile(SwitchProfileIntentV1 {
             profile: "absent".into(),

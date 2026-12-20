@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Proofs issued by personae before the 2026-09-24 move still load and check,
-//! and each step of a check reports its own fault.
-//!
-//! The fixture was produced by personae at mere `3943874f`, before its
-//! delegation and attestation types moved here: a certificate, a revocation
-//! and an attestation from fixed seeds, with the certificate's id and the
-//! result of each check. If a signing byte had moved, these would fail. The
-//! fault tests take the same real statements and break one thing at a time.
-
 use insigne::{
     CheckFault, DerivedKeyAttestation, SignedDelegationCertificate, SignedDelegationRevocation,
 };
@@ -115,8 +100,6 @@ fn each_step_of_a_certificate_check_reports_its_own_fault() {
     malformed.certificate.subject = [0; 32];
     assert_eq!(malformed.check(), Err(CheckFault::Malformed));
 
-    // The scope's domain and resource pick the signing key's salt, so a
-    // different resource leaves the signer's attestation unchecked.
     let mut elsewhere = certificate();
     elsewhere.certificate.scope.resource.push(0);
     assert_eq!(elsewhere.check(), Err(CheckFault::BadAttestation));
@@ -161,11 +144,6 @@ fn an_attestation_of_another_format_version_is_malformed() {
     );
 }
 
-/// personae's checks used ed25519-dalek's lax `verify`, which accepts a
-/// small-order key that `verify_strict` refuses. This vector separates the two
-/// modes: the identity point as the key and as `R`, with `s = 0`, satisfies the
-/// lax equation for any message. insigne must accept it too, or the move would
-/// have changed what verifies.
 #[test]
 fn checks_keep_the_lax_mode_personae_used() {
     use ed25519_dalek::{Signature, Verifier, VerifyingKey};

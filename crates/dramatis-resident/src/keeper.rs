@@ -1,21 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The keeper djinn hands Graphshell's doors: custody behind graphshell's
-//! `ResidentIdentity` (dramatis repo plan, D15).
-//!
-//! Graphshell names no castellan; its identity endpoint, browser door,
-//! application door and custody route are generic over `ResidentIdentity`,
-//! and this is the one implementation. It also answers the custody route
-//! ([`crate::custody`]): the calls every application makes instead of opening
-//! a vault, storage or wallet (D5). Custody itself is
-//! [`ResidentCustody`]: the independently launched custodian in a
-//! production build, so root-level acts happen there and only namespaced
-//! derived keys reach this process (custody isolation plan, H2).
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -31,7 +13,6 @@ use crate::identity_ui::{
     NativeIdentityUi, UnavailableNativeIdentityUi, apply_native_identity_action,
 };
 
-/// Custody, as Graphshell's doors and the custody route see it.
 pub struct Keeper {
     host: Arc<dyn ResidentCustody>,
     ui: Arc<dyn NativeIdentityUi>,
@@ -39,8 +20,6 @@ pub struct Keeper {
 }
 
 impl Keeper {
-    /// Keep `host`, with no native surface and no wallet. What it releases
-    /// is each declared application's grant (capability door D24).
     pub fn new(host: Arc<dyn ResidentCustody>) -> Self {
         Self {
             host,
@@ -49,14 +28,11 @@ impl Keeper {
         }
     }
 
-    /// The native surface unlock prompts and the SSH key picker appear on.
     pub fn with_ui(mut self, ui: Arc<dyn NativeIdentityUi>) -> Self {
         self.ui = ui;
         self
     }
 
-    /// Bind retained-content custody to the owner's explicit wallet namespace.
-    /// This does not create a wallet, epoch or secret. Configure before serving.
     pub fn configure_payload_custody(
         &self,
         profile: personae::ProfileId,
@@ -76,7 +52,6 @@ impl Keeper {
         self.payload_custody.get()
     }
 
-    /// Custody itself, for the resident's own composition.
     pub fn host(&self) -> &Arc<dyn ResidentCustody> {
         &self.host
     }
@@ -100,8 +75,6 @@ impl Keeper {
         }
     }
 
-    /// The wallet the host holds, beside its vault (persona document D24);
-    /// nobody hands one in. A custodian answers for its own and names none.
     pub(crate) fn wallet_root(&self) -> Option<PathBuf> {
         self.host.wallet_dir()
     }
@@ -126,12 +99,10 @@ impl IdentityAuthority for Keeper {
 }
 
 impl Keeper {
-    /// Execute a native identity action through the host's injected surface.
     pub fn native_action(&self, action: NativeIdentityAction) -> NativeIdentityResult {
         apply_native_identity_action(self.host.as_ref(), self.ui.as_ref(), action)
     }
 
-    /// Answer a custody operation under the admitted application's authority.
     pub fn answer_custody(self: Arc<Self>, app: AppId, authority: Option<AppAuthority>, call: CustodyCall)
         -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<castellan_client::custody::CustodyAnswer, castellan_client::custody::CustodyRefusal>> + Send + 'static>>
     {

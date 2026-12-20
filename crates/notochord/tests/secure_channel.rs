@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! N1: a secure session binds independent carrier, channel and subject facts.
-
 use notochord::{
     CarrierKind, DenyReason, LocalNetworkPolicy, NetworkId, ProfileRef, ProofBinding,
     RequestedAction, RevocationLedger, SecureChannelFacts, SecureIdentityPolicy, ServiceAccess,
@@ -253,8 +245,6 @@ fn explicit_policy_controls_distinct_carrier_and_application_keys() {
         .is_ok()
     );
 
-    // Two independently valid handshakes do not prove that an unrelated channel
-    // key belongs to the hello's subject.
     let mut unrelated = channel.clone();
     unrelated.initiator = [12; 32];
     let unrelated_hello = hello_with_channel(&facts, &unrelated);
@@ -432,8 +422,6 @@ async fn admitted_secure_session_retains_the_original_carrier_record() {
 
 #[test]
 fn the_legacy_v1_transcript_and_signature_match_the_pre_n1_implementation() {
-    // Captured by running this fixture against the pre-N1 source, rather than
-    // deriving an expectation with the new signing/verification implementation.
     let binding = ProofBinding::initiator(PROTOCOL, Some(subject_key()), None);
     let hello = SessionHello::issue(
         &subject(),

@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A device's keys (persona document D3, D4, D6): made from one data root's
-//! own device seed, different on every root, stable across restarts,
-//! refused while locked and admitted only for the labels a grant names.
-
 use std::path::Path;
 
 use custody_wire::Operation;
@@ -26,7 +16,6 @@ use crate::wallet::{device_agreement, device_author, device_carrier_key};
 
 const DEVICE: Option<&str> = Some("this device");
 
-/// A data root holding `persona`'s wallet.
 fn root_with(persona: personae::carry::PersonaChainRoot) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     castellan::custody::os_kek::install_memory_os_kek(dir.path());
@@ -68,8 +57,6 @@ fn a_root_given_the_other_roots_public_device_key_cannot_make_its_keys() {
     let device_b = castellan::custody::wallet::load_local_device_identity(b.path())
         .unwrap()
         .unwrap();
-    // The derivation's only device input is a seed; B's public key is all A
-    // can learn of B, and as that input it yields neither of B's keys.
     let impostor = LocalDeviceIdentity::new(
         own_a.device_id,
         device_b.public_key().0,
@@ -85,9 +72,7 @@ fn a_root_given_the_other_roots_public_device_key_cannot_make_its_keys() {
         .to_bytes();
     assert_ne!(guess_carrier, carrier_b);
     assert_ne!(guess_author, author_b);
-    // Nor does A's own seed, with B's public key beside it.
     assert_ne!(mine, (carrier_b, author_b));
-    // B's keys are exactly B's own seed, persona and label.
     let own_b = LocalDeviceIdentity::new(DeviceId::new(), device_b.device_seed, String::new());
     assert_eq!(
         DeviceKeypair::carrier(&own_b, persona, b"mesh")
@@ -182,7 +167,6 @@ fn author_sign(persona: PersonaId, label: &[u8], message: &[u8]) -> Operation {
     }
 }
 
-/// An unlocked custodian over a vault whose data root holds `persona`.
 fn custodian(dir: &tempfile::TempDir, persona: personae::carry::PersonaChainRoot) -> (Harness, crate::core::SessionId) {
     castellan::custody::wallet::ensure_wallet_state(&wallet(dir), persona, "fixture").unwrap();
     let mut h = Harness::new(granted(dir));
@@ -256,7 +240,6 @@ fn the_agreement_key_crosses_as_its_secret_and_x25519_public_key() {
     );
     let carrier = device_carrier_key(&wallet(&dir), persona, None, b"mesh").unwrap();
     assert_ne!(public_key, carrier.public_key().to_bytes());
-    // A label the grant does not name is refused.
     let other = h.outcome(session, agreement(persona, b"other"));
     assert_eq!(code(&other), "operation-or-scope");
 }

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Read-only identification of this machine in the enrolled-device roster.
-
 use std::fs;
 use std::path::Path;
 
@@ -74,8 +66,6 @@ fn an_unlocked_host_without_a_wallet_answers_none_without_writing_one() {
     let root = wallet(&dir);
     let (mut h, session) = harness(&dir, true);
     h.unlock(session);
-    // Opening the vault normally bootstraps its wallet. Move the fixture
-    // wallet aside to model an open vault with an empty wallet path.
     fs::rename(&root, dir.path().join("wallet-before-query")).unwrap();
 
     assert_eq!(ask(&mut h, session), None);

@@ -1,33 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Issuing a device grant as a delegation certificate.
-//!
-//! A device grant is a persona delegating a scoped, expiring capability to a
-//! device. The two device modes differ in exactly one field:
-//!
-//! - [`DeviceMode::Copy`] is a **self grant**. The device holds the persona's
-//!   own seed, so it *is* the persona and the certificate's subject is the
-//!   master key.
-//! - [`DeviceMode::RemoteAuth`] is a **delegated grant**. The device holds its
-//!   own key and a narrower authority, so the subject is the device's public
-//!   key.
-//!
-//! Everything else is common: the persona's own root authority as parent, the
-//! device scope from [`device_capability_scope`], no subdelegation, and a
-//! mandatory expiry. Keeping one constructor is what makes that difference
-//! legible instead of two near-identical call sites drifting apart.
-//!
-//! Verification is deliberately not here. `notochord` evaluates chains
-//! (signatures, root anchoring, attenuation, revocation, validity windows);
-//! this module only issues.
-//!
-//! [`DeviceMode::Copy`]: super::DeviceMode::Copy
-//! [`DeviceMode::RemoteAuth`]: super::DeviceMode::RemoteAuth
-
 use crate::delegation::Issue;
 use std::collections::BTreeMap;
 
@@ -41,11 +11,6 @@ mod revoke;
 
 pub use revoke::revoke_device_grant_set;
 
-/// Issuer-chosen uniqueness for one device grant.
-///
-/// Bound to the subject as well as the device and the clock, so a persona can
-/// issue two grants for the same device to different holders within the same
-/// millisecond without minting the same certificate id twice.
 pub fn device_grant_nonce(device: DeviceId, subject: [u8; 32], now_ms: u64) -> [u8; 32] {
     *blake3::hash(
         &[
@@ -58,10 +23,6 @@ pub fn device_grant_nonce(device: DeviceId, subject: [u8; 32], now_ms: u64) -> [
     .as_bytes()
 }
 
-/// Issue one device grant certificate to an explicit subject.
-///
-/// Prefer [`issue_self_grant`] or [`issue_remote_auth_grant`], which name the
-/// two device modes rather than leaving the subject to the caller.
 pub fn issue_device_grant<P: IdentityProvider>(
     provider: &P,
     device: DeviceId,
@@ -87,7 +48,6 @@ pub fn issue_device_grant<P: IdentityProvider>(
     )
 }
 
-/// Issue a `Copy`-mode grant: the device holds the seed and acts as the persona.
 pub fn issue_self_grant<P: IdentityProvider>(
     provider: &P,
     device: DeviceId,
@@ -99,7 +59,6 @@ pub fn issue_self_grant<P: IdentityProvider>(
     issue_device_grant(provider, device, master, actions, valid_for_ms, now_ms)
 }
 
-/// Issue a `RemoteAuth` grant: the device holds its own key and a narrower authority.
 pub fn issue_remote_auth_grant<P: IdentityProvider>(
     provider: &P,
     device: DeviceId,
@@ -111,17 +70,6 @@ pub fn issue_remote_auth_grant<P: IdentityProvider>(
     issue_device_grant(provider, device, holder.0, actions, valid_for_ms, now_ms)
 }
 
-/// Issue a device grant **under one persona's own authority**.
-///
-/// A certificate has one issuer, so a grant naming several personas is one
-/// certificate per persona, each revocable without touching the others.
-///
-/// The issuer is the persona's master: its vault profile's master key
-/// (persona document D21), held by custody. A verifier trusts these by
-/// carrying one `TrustedRoot` per persona, `authority` and `issuer` both the
-/// manifest's [`PersonaChainRoot`], which is that master's public key.
-///
-/// [`PersonaChainRoot`]: super::PersonaChainRoot
 pub fn issue_persona_device_grant<P: IdentityProvider>(
     persona_master: &P,
     device: DeviceId,
@@ -140,8 +88,6 @@ pub fn issue_persona_device_grant<P: IdentityProvider>(
     )
 }
 
-/// The master `lookup` gives for `persona`, refused unless it is that
-/// persona's own (its id computed from the key, D23).
 pub(crate) fn persona_master<P: IdentityProvider>(
     lookup: &mut impl FnMut(PersonaId) -> Result<P, DelegationError>,
     persona: PersonaId,
@@ -153,47 +99,22 @@ pub(crate) fn persona_master<P: IdentityProvider>(
     Ok(master)
 }
 
-/// Every certificate one device grant comprises.
-///
-/// The old envelope was a single signature covering a device, an action list,
-/// and a persona list at once. Splitting the issuer per persona splits the
-/// grant into a set, and the action partition decides which certificate each
-/// action lands on: device-scoped actions on one master-issued certificate,
-/// persona-scoped actions on one certificate per persona.
-///
-/// Both halves are optional and a real grant often has only one. A sited radio
-/// carries `device` alone; a grant that only lets a laptop act as two personae
-/// carries two `personas` entries and no `device`.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DeviceGrantSet {
-    /// Device-wide authority, issued by the master.
     pub device: Option<SignedDelegationCertificate>,
-    /// Per-persona authority, each issued by that persona's own chain root.
     pub personas: BTreeMap<PersonaId, SignedDelegationCertificate>,
 }
 
 impl DeviceGrantSet {
-    /// Every certificate in the set, device first.
     pub fn certificates(&self) -> impl Iterator<Item = &SignedDelegationCertificate> {
         self.device.iter().chain(self.personas.values())
     }
 
-    /// Whether the set contains no authority at all.
     pub fn is_empty(&self) -> bool {
         self.device.is_none() && self.personas.is_empty()
     }
 }
 
-/// Issue the full certificate set for one device grant.
-///
-/// Returns [`DelegationError::MalformedCertificate`] when the requested
-/// actions include persona-scoped ones but no persona is named: nothing could
-/// issue such a capability, and silently dropping it would hand back a grant
-/// narrower than the caller asked for without saying so.
-///
-/// `device_authority` signs the device-scoped certificate (the wallet seed's
-/// key); `persona_masters` gives each named persona's master, refused when it
-/// is not that persona's.
 #[allow(clippy::too_many_arguments)]
 pub fn issue_device_grant_set<D: IdentityProvider, P: IdentityProvider>(
     device_authority: &D,
@@ -306,9 +227,6 @@ mod tests {
         grant.check().expect("the issued grant checks");
     }
 
-    /// The whole point of `RemoteAuth`: a stolen station cannot hand its
-    /// authority onward, and now the grammar enforces it rather than a
-    /// string atom nobody reads.
     #[test]
     fn a_device_grant_forbids_subdelegation() {
         let grant = issue_remote_auth_grant(
@@ -338,9 +256,6 @@ mod tests {
         assert_eq!(grant.certificate.expires_at_ms, Some(NOW_MS + 60_000));
     }
 
-    /// Binding the nonce to the subject is what keeps these distinct. The
-    /// earlier derivation used only device and clock, so two holders granted
-    /// the same device in one millisecond would have collided.
     #[test]
     fn two_holders_in_the_same_millisecond_get_distinct_certificates() {
         let provider = provider();
@@ -368,7 +283,6 @@ mod tests {
 
     const WALLET_SEED: [u8; 32] = [0x4d; 32];
 
-    /// Persona `n`'s profile master.
     fn master(n: u8) -> InMemoryProvider {
         InMemoryProvider::from_seed([n; 32])
     }
@@ -377,7 +291,6 @@ mod tests {
         PersonaId::for_master(&master(n).master_public_key().to_bytes())
     }
 
-    /// Custody's lookup over profile masters 1 and 2.
     pub(crate) fn masters(id: PersonaId) -> Result<InMemoryProvider, DelegationError> {
         (1..=2)
             .map(master)
@@ -404,7 +317,6 @@ mod tests {
         grant.check().expect("the issued grant checks");
     }
 
-    /// A lookup that answers with another persona's master is refused.
     #[test]
     fn a_master_that_is_not_the_personas_is_refused() {
         let error = issue_device_grant_set(
@@ -449,8 +361,6 @@ mod tests {
         .expect("issuing the grant set")
     }
 
-    /// The sited-radio shape: device authority only, and no persona ever
-    /// learns about it.
     #[test]
     fn a_station_grant_is_one_device_certificate_and_nothing_else() {
         let set = set(&[ACTION_TRANSPORT_EGRESS], &[]);
@@ -485,8 +395,6 @@ mod tests {
         assert!(!persona_actions.contains(ACTION_TRANSPORT_EGRESS));
     }
 
-    /// Silently dropping the persona half would hand back a grant narrower
-    /// than the caller asked for, without saying so.
     #[test]
     fn persona_actions_with_no_persona_named_are_refused() {
         let error = issue_device_grant_set(

@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The envelope's at-rest claim, with an in-memory root provider standing in
-//! for the Keychain (a process of its own: the provider is process-wide).
-//! A legacy wallet's raw identity seed is never read raw (custody D5): it is
-//! refused until the explicit migration seals it under the provider's root,
-//! then reads back the same, and without the provider is locked. The native
-//! Keychain provider is qualified on the signed host. Windows keeps its root
-//! in DPAPI and never asks a provider, so the provider claims hold elsewhere.
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -64,7 +50,6 @@ fn an_adopted_raw_seed_is_sealed_only_by_the_migration_and_locked_without_the_en
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, seed).unwrap();
 
-    // No envelope: the legacy raw seed is refused, and the migration has no store.
     assert!(legacy_raw(&load_identity_seed(root).unwrap_err()));
     #[cfg(not(windows))]
     assert!(migrate_legacy_wallet_secrets(root).is_err());
@@ -96,11 +81,9 @@ fn an_adopted_raw_seed_is_sealed_only_by_the_migration_and_locked_without_the_en
             "one root, kept in the provider only"
         );
 
-        // A process without the envelope reads nothing: the record is sealed.
         remove_auto_unlock_provider();
         assert_eq!(load_identity_seed(root).unwrap(), None);
 
-        // The provider losing the item is a refusal, never a fresh root over the seed.
         install_auto_unlock_provider(memory.clone());
         memory.0.lock().unwrap().clear();
         assert!(load_identity_seed(root).is_err());

@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The cards: a pure function of the secret-free [`State`].
-//!
-//! The same words the application's window used, as labelled values and badges.
-//! Each card also names what its actions mean ([`Target`]) so an intent is
-//! decided by the card it was sent to and never by free text.
 use crate::intents::*;
 use crate::state::{Snapshot, State};
 use chirograph::{
@@ -17,7 +6,6 @@ use chirograph::{
 use dramatis::view::VaultLockView;
 use personae::ProfileId;
 
-/// What a card's actions act on, indexed into the snapshot it was built from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     Status,
@@ -68,14 +56,6 @@ fn card(title: &str, values: Vec<CardValueV1>, badges: &[&str]) -> PortableCardV
     }
 }
 
-/// Every card the surface serves for `state`, in reading order.
-///
-/// An action is advertised only when the vault's lock state allows it:
-/// nothing that reaches a secret is offered while the vault is locked. While a
-/// request is outstanding the actions stay on their cards, so the controls a
-/// person was using keep their place, and the status card carries the `busy`
-/// badge; a host shows them disabled and `invoke` refuses them until Djinn
-/// answers.
 pub(crate) fn model(state: &State) -> Vec<ModelCard> {
     let mut cards = vec![status(state)];
     let Some(snapshot) = &state.snapshot else {
@@ -102,8 +82,6 @@ fn status(state: &State) -> ModelCard {
     }
     ModelCard {
         key: "dramatis:status".into(),
-        // The badge `status` is the live region: it stays the first card and
-        // keeps its place whatever the notice says.
         card: card(
             "Status",
             values,
@@ -180,7 +158,6 @@ fn vault(snapshot: &Snapshot, locked: bool) -> ModelCard {
     }
 }
 
-/// A persona's display name from the roster, or its id when it is not listed.
 fn persona_name(snapshot: &Snapshot, id: &str) -> String {
     snapshot
         .roster

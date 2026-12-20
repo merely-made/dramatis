@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Serves the [`Core`] over any [`Listener`]. One thread per connection
-//! reads frames; delivery never blocks the custodian: each session has its
-//! own bounded outbox and writer thread, and a session whose outbox is full
-//! is closed rather than allowed to stall a lock fact. A hello must arrive
-//! within the handshake deadline. Petitions for a custodian-run consent
-//! mechanism run on their own thread, one at a time, and come back through
-//! [`Core::decide`]. A request that fails typed decoding is refused by id
-//! when it names one; anything else closes the session.
-
 use std::collections::HashMap;
 use std::sync::mpsc::{self, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
@@ -28,13 +13,11 @@ use crate::core::{Core, Decider, Effects, Prompt, SessionId};
 
 const OUTBOX: usize = 64;
 
-/// A running service.
 #[derive(Clone)]
 pub struct Service {
     core: Arc<Mutex<Core>>,
     outboxes: Arc<Mutex<HashMap<SessionId, Outbox>>>,
     mechanism: Option<Arc<dyn Mechanism>>,
-    // Every service clone, including background workers, retains the fixture lease.
     #[cfg(feature = "fixture")]
     fixture_lease: Option<Arc<std::fs::File>>,
 }
@@ -62,19 +45,16 @@ impl Service {
         self
     }
 
-    /// The core, for a platform hook that must lock from inside.
     pub fn core(&self) -> &Arc<Mutex<Core>> {
         &self.core
     }
 
-    /// Lock from inside the custodian and tell every session.
     pub fn lock_now(&self) {
         let mut core = lock(&self.core);
         let (_, effects) = core.lock_now();
         self.deliver(&mut core, effects);
     }
 
-    /// Accept forever. Returns only when the listener fails.
     pub fn serve(&self, listener: &dyn Listener) -> std::io::Result<()> {
         self.spawn_ticker();
         loop {
@@ -128,9 +108,6 @@ impl Service {
             stream.shutdown_both();
             return;
         };
-        // The outbox exists before admission and is registered under the
-        // core's lock, so no fact can be broadcast between the session's
-        // admission and its first message; `Opened` goes out first.
         let (send, receive) = mpsc::sync_channel::<ServerMessage>(OUTBOX);
         let Ok(mut writer) = stream.try_clone_duplex() else {
             stream.shutdown_both();
@@ -212,8 +189,6 @@ impl Service {
         }
     }
 
-    /// Deliver effects while the core is held, so facts and outcomes keep
-    /// the order of the state changes that produced them.
     fn deliver(&self, core: &mut Core, effects: Effects) {
         let mut pending = vec![effects];
         while let Some(effects) = pending.pop() {
@@ -235,7 +210,6 @@ impl Service {
                 }
             }
             for id in closing {
-                // The writer drains what was queued before the shutdown lands.
                 if let Some(outbox) = lock(&self.outboxes).remove(&id) {
                     drop(outbox.send);
                     let control = outbox.control;
@@ -249,8 +223,6 @@ impl Service {
         }
     }
 
-    /// Run the consent mechanism for one petition on its own thread. With
-    /// no mechanism the petition is refused at once.
     fn present(&self, core: &mut Core, mut prompt: Prompt) -> Option<Effects> {
         prompt.process = lock(&self.outboxes).get(&prompt.session).map(|outbox| outbox.process.clone()).unwrap_or_default();
         let Some(mechanism) = self.mechanism.clone() else {
@@ -270,8 +242,6 @@ impl Service {
     }
 }
 
-/// The id of a request that failed typed decoding, so it can be refused.
-/// Only two fields are read; every other value is skipped uncopied.
 fn request_id(body: &[u8]) -> Option<u64> {
     #[derive(serde::Deserialize)]
     struct Probe {

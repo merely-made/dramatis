@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use muniment::{JsonCodec, MemoryBackend, PostcardCodec};
 use personae::{IdentityProvider, InMemoryProvider};
 use serde::Serialize;
@@ -48,8 +42,6 @@ fn recheck(book: &ContactBook) {
     assert_eq!(checked.master_key(), device.root);
 }
 
-// Deliberately unchecked storage data. The layout is Contact's serde format;
-// unlike Contact's public API, this lets the tests put broken records on disk.
 #[derive(Serialize)]
 struct StoredContact<'a> {
     petname: &'a str,
@@ -102,8 +94,6 @@ fn exercise<B: Backend, C: Codec>(mut reopen: impl FnMut() -> B) {
         let mut keys = slots.backend().list("personas/").await.unwrap();
         keys.sort();
         assert_eq!(keys, ["personas/burner/contacts", "personas/work/contacts"]);
-        // Drop the database handle before reopening. For redb this is an
-        // actual disk reopen, rather than a second view of the same handle.
         drop(slots);
         let slots = SlotStore::<B, C>::new(reopen());
         let loaded = load_book(&slots, &work).await.unwrap();
@@ -112,14 +102,12 @@ fn exercise<B: Backend, C: Codec>(mut reopen: impl FnMut() -> B) {
         assert_eq!(load_book(&slots, &burner).await.unwrap(), bob);
         recheck(&load_book(&slots, &burner).await.unwrap());
 
-        // Overwriting one book leaves the other persona's book intact.
         let anchor = alice.iter().next().unwrap().anchor().clone();
         alice.get_mut(&anchor).unwrap().note = Some("updated private context".into());
         save_book(&slots, &alice).await.unwrap();
         assert_eq!(load_book(&slots, &work).await.unwrap(), alice);
         assert_eq!(load_book(&slots, &burner).await.unwrap(), bob);
 
-        // A complete, valid book under the wrong slot is still refused.
         slots.save("personas/work/contacts", &bob).await.unwrap();
         let error = load_book(&slots, &work).await.unwrap_err();
         assert_eq!(
@@ -133,8 +121,6 @@ fn exercise<B: Backend, C: Codec>(mut reopen: impl FnMut() -> B) {
         assert!(error.to_string().contains("work"));
 
         let contact = alice.iter().next().unwrap();
-        // Prove the unchecked test shape has the real book's wire layout
-        // before using it to introduce an invariant violation.
         assert_eq!(
             C::encode(&StoredBook {
                 scope: &work,
@@ -185,7 +171,6 @@ fn exercise<B: Backend, C: Codec>(mut reopen: impl FnMut() -> B) {
                 matches!(&error, PersistenceError::Store(StoreError::Codec(_))),
                 "{reason}: {error}"
             );
-            // A refusal preserves the stored evidence and the other persona.
             assert_eq!(
                 slots.backend().get("personas/work/contacts").await.unwrap(),
                 Some(bytes)

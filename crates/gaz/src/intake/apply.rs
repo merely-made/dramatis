@@ -1,25 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Stage address additions, then commit one validated contact.
-
 use super::{AddressIntake, IntakeError, IntakeOutcome, NewLocalContact, nonblank};
 use crate::{Anchor, Contact, ContactBook, Endpoint, EndpointKind, Handle};
 
 impl ContactBook {
-    /// Add resolver address claims without replacing local relationship state.
-    ///
-    /// The primary typed handle must select exactly one contact. With no match,
-    /// an unused host-selected fallback creates a keyless Local contact. Aliases
-    /// never choose or join people; an alias held elsewhere refuses the whole
-    /// intake. All input is checked before mutation. Existing addresses keep
-    /// their exact spelling, trust (including alarms) and usage history; new
-    /// ones start Unverified. Nothing changes keys, notes, petnames, tiers,
-    /// recency, or stronger handle bindings. Reordered/duplicate claims replay
-    /// without changes. This is a model operation, not a persistence transaction.
     pub fn intake_addresses(
         &mut self,
         intake: &AddressIntake,

@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The wallet at rest: its public records are disclosed over the wire, and an
-//! existing wallet and catalog move into the custodian's data root with every
-//! public key, epoch derivation, persona index and roster unchanged across a
-//! cold reopen.
-
 use std::path::{Path, PathBuf};
 
 use custody_wire::contract::{Answer, EpochKeyRequest};
@@ -22,7 +11,6 @@ use crate::wallet::{adopt_files, carry_files, epoch_keys, public_records, retire
 
 const CONTEXTS: [(&str, bool, bool); 3] = [("mere.test.epoch.v1", false, false), ("mere.test.epoch.v1", true, false), ("mere.test.epoch.v1", false, true)];
 
-/// Everything an owner could see change if a move altered the wallet.
 #[derive(Debug, PartialEq)]
 struct Golden {
     seed_public_key: [u8; 32],
@@ -48,8 +36,6 @@ fn golden(root: &Path, persona: PersonaId) -> Golden {
     }
 }
 
-/// Djinn's data root as it stood: a two-persona wallet, a catalog file, and
-/// files of Djinn's own beside them.
 fn djinn_root() -> (tempfile::TempDir, PersonaId, PersonaId) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -72,8 +58,6 @@ fn djinn_root() -> (tempfile::TempDir, PersonaId, PersonaId) {
     (dir, first, second)
 }
 
-/// A custodian root that shares `source`'s wallet store, as one user's OS
-/// store is shared by both roots: the adopted padlock opens there.
 fn custodian_for(source: &Path) -> tempfile::TempDir {
     use castellan::custody::os_kek::{install_os_kek_store, os_kek_store};
     let dir = tempfile::tempdir().unwrap();
@@ -99,12 +83,10 @@ fn an_existing_wallet_moves_unchanged_and_nothing_secret_stays_in_djinns_root() 
     assert!(adopted.left.is_empty(), "{:?}", adopted.left);
     assert_eq!(adopted.files.len(), files.len());
 
-    // A cold reopen of the custodian's copy answers exactly as the original did.
     assert_eq!(golden(custodian.path(), first), before);
     assert_eq!(golden(custodian.path(), second), before_second);
     assert_eq!(relative(custodian.path()), files, "the same files at the same relative paths");
 
-    // Nothing a wallet or catalog holds is left where Djinn reads, and Djinn's own files are.
     assert!(wallet_files(source.path()).unwrap().is_empty());
     assert!(!source.path().join("identity").exists() && !source.path().join("castellan").exists());
     assert!(public_records(source.path()).unwrap().0.is_empty());
@@ -134,11 +116,9 @@ fn an_adoption_that_cannot_proceed_changes_nothing() {
     let before = golden(source.path(), first);
     let files = relative(source.path());
 
-    // Nothing to adopt.
     let empty = tempfile::tempdir().unwrap();
     assert!(adopt_files(empty.path(), tempfile::tempdir().unwrap().path()).unwrap_err().contains("no wallet"));
 
-    // A custodian root that already holds a wallet is never merged into.
     let occupied = tempfile::tempdir().unwrap();
     castellan::custody::os_kek::install_memory_os_kek(occupied.path());
     castellan::custody::wallet::ensure_wallet_state(occupied.path(), super::any_root(), "other").unwrap();
@@ -146,11 +126,9 @@ fn an_adoption_that_cannot_proceed_changes_nothing() {
     assert!(adopt_files(source.path(), occupied.path()).unwrap_err().contains("already holds"));
     assert_eq!(relative(occupied.path()), held);
 
-    // The two roots may not overlap.
     assert!(adopt_files(source.path(), &source.path().join("nested")).unwrap_err().contains("overlap"));
     assert!(adopt_files(source.path(), source.path()).unwrap_err().contains("already holds"));
 
-    // A copy that cannot be made is removed again, and the source stays whole.
     let blocked = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(blocked.path().join("identity/master.seed")).unwrap();
     assert!(adopt_files(source.path(), blocked.path()).unwrap_err().contains("copy was not made"));

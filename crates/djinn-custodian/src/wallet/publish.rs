@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Publishing the open persona's documents into its wallet (persona
-//! document plan, phase Pub): what happens at unlock (D37), what an app's
-//! entries become (D34), and what is read back. Whoever holds the master
-//! lends it as a [`Master`]; callers own lock and admission.
-
 use std::path::Path;
 
 use custody_wire::contract::DeviceEntry;
@@ -22,7 +11,6 @@ use super::documents::{
 use super::storage;
 use crate::Refusal;
 
-/// The purpose keys a persona document lists (D35), each by its salt.
 fn purposes() -> [(&'static str, Vec<u8>); 2] {
     [
         (
@@ -33,30 +21,22 @@ fn purposes() -> [(&'static str, Vec<u8>); 2] {
     ]
 }
 
-/// The most labels one publishing call names, services one label lists, and
-/// bytes one service's `type` or address runs to.
 const MAX_ENTRIES: usize = 64;
 const MAX_SERVICES: usize = 16;
 const MAX_SERVICE_TEXT: usize = 512;
 
-/// The open persona's master as publishing uses it: its public key, the
-/// public key a salt derives, and its signature over a document's hash.
 pub struct Master<'a> {
     pub public_key: [u8; 32],
     pub derived: Derived<'a>,
     pub sign: Sign<'a>,
 }
 
-/// Who stands behind the open persona on this machine: its master, or
-/// only the master's public key when the master is on the machine that
-/// enrolled this one (D41).
 pub enum Signer<'a> {
     Master(Master<'a>),
     Elsewhere([u8; 32]),
 }
 
 impl Signer<'_> {
-    /// The persona master's public key, held here or not.
     pub fn public_key(&self) -> &[u8; 32] {
         match self {
             Self::Master(master) => &master.public_key,
@@ -65,12 +45,9 @@ impl Signer<'_> {
     }
 }
 
-/// The public key a salt derives under the master.
 pub type Derived<'a> = &'a dyn Fn(&[u8]) -> Result<[u8; 32], Refusal>;
-/// The master's signature over a document's hash.
 pub type Sign<'a> = &'a dyn Fn(&[u8; 64]) -> Result<[u8; 64], Refusal>;
 
-/// A persona's signed documents as text, and this machine's tag for it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Documents {
     pub persona: Option<String>,
@@ -80,10 +57,6 @@ pub struct Documents {
 
 type Face = Option<(String, DeviceDocumentKey)>;
 
-/// Bring the open persona's document up to date, signing with the master
-/// only if its content changed. Where the master is elsewhere, the stored
-/// document stands as it is. Returns the document that stands and this
-/// machine's tag and document key, if it has a device identity.
 fn publish_open(
     root: &Path,
     signer: &Signer<'_>,
@@ -123,14 +96,6 @@ fn publish_open(
     Ok((listed, face, published))
 }
 
-/// At unlock (D37): the persona document, then this machine's device
-/// document, empty until an app names its entries. What each step did.
-///
-/// # Errors
-///
-/// `no-persona` when the wallet holds no record of the open persona,
-/// `no-persona-document` when the master is elsewhere and none is stored,
-/// `clock-behind` for the device document (D36), or a storage refusal.
 pub fn at_unlock(
     root: &Path,
     signer: &Signer<'_>,
@@ -146,12 +111,6 @@ pub fn at_unlock(
     Ok((persona, device))
 }
 
-/// Whether `tag` with `key` can be listed in the open persona's document:
-/// the tag is not this machine's, and is not listed under another key.
-///
-/// # Errors
-///
-/// `device-tag-taken`, or a storage refusal.
 pub fn listable(root: &Path, signer: &Signer<'_>, tag: &str, key: [u8; 32]) -> Result<(), Refusal> {
     let persona = PersonaId::for_master(signer.public_key());
     let own = device_face(root, persona, None)?.is_some_and(|(own, _)| own == tag);
@@ -163,15 +122,6 @@ pub fn listable(root: &Path, signer: &Signer<'_>, tag: &str, key: [u8; 32]) -> R
     }
 }
 
-/// List a second machine in the open persona's document (D17, phase E3):
-/// its tag and document key as its pairing response gave them. Returns the
-/// signed document as text, for the bundle.
-///
-/// # Errors
-///
-/// `device-tag-taken` when the tag is this machine's or is listed under
-/// another key, `no-master` when the master is elsewhere, `no-persona`,
-/// `clock-behind` (D36), the master's refusal, or a storage refusal.
 pub fn enrol(
     root: &Path,
     signer: &Signer<'_>,
@@ -188,12 +138,6 @@ pub fn enrol(
     held(root, persona)?.0.ok_or(Refusal("vault-storage"))
 }
 
-/// Take the persona document a pairing bundle carried and sign this
-/// machine's device document under it (phase E3).
-///
-/// # Errors
-///
-/// `no-device-identity`, then as [`adopt_persona`].
 pub fn install(
     root: &Path,
     persona: PersonaId,
@@ -204,12 +148,6 @@ pub fn install(
     adopt_persona(root, persona, text, &tag, &key, clock)
 }
 
-/// The stored documents of `persona`, with this machine's tag for it when
-/// `unlocked`. Public, answerable while locked.
-///
-/// # Errors
-///
-/// A storage refusal.
 pub fn read(root: &Path, persona: PersonaId, unlocked: bool) -> Result<Documents, Refusal> {
     let (text, devices) = held(root, persona)?;
     let face = match unlocked {
@@ -223,14 +161,6 @@ pub fn read(root: &Path, persona: PersonaId, unlocked: bool) -> Result<Documents
     })
 }
 
-/// Set this machine's entries in its device document for the open persona
-/// (D34) and answer the documents as they then stand.
-///
-/// # Errors
-///
-/// `persona-not-open`, `no-persona`, `no-device-identity`,
-/// `operation-or-scope` for entries out of bounds or names the document
-/// refuses, `clock-behind` (D36), or a storage refusal.
 pub fn entries(
     root: &Path,
     signer: &Signer<'_>,

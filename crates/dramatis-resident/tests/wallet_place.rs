@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Persona document D24: the custodian and the resident find one vault's
-//! wallet in one place, beside the vault, whatever data root is configured.
-
 #![cfg(feature = "in-process-custody")]
 
 use castellan::custody::bootstrap::{self, Unlock};
@@ -39,7 +30,6 @@ fn the_custodian_and_the_resident_agree_on_the_wallet() {
 
     assert_eq!(custodian.wallet_dir(), beside.as_path());
     assert_eq!(resident.wallet_dir().as_deref(), Some(beside.as_path()));
-    // Opening made the profile's record there (D22).
     assert!(
         castellan::custody::wallet::load_current_private_epoch(&beside, persona)
             .unwrap()

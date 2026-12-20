@@ -1,18 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl<S: IdentityStorage + 'static> PersonaeHost<S> {
-    /// Switch the resident vault to another persona, live.
-    ///
-    /// Everything sharing the vault follows from its next operation, with no
-    /// restart anywhere. The choice is then remembered beside the vault so the rest
-    /// of the family opens on it too; a host with no on-disk vault switches
-    /// without remembering, and the receipt says which happened.
     pub fn switch_profile(
         &self,
         payload: SwitchProfileIntentV1,
@@ -24,7 +12,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
             self.lock.generation.fetch_add(1, Ordering::SeqCst);
         }
         self.ensure_open_persona_record();
-        // The kept sets follow the persona now speaking.
         let salts: Vec<Vec<Vec<u8>>> = self
             .retained
             .lock()
@@ -40,8 +27,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         let remembered = match &self.vault_dir {
             Some(dir) => match roster::remember_profile(dir, &id) {
                 Ok(()) => true,
-                // The switch itself succeeded; a choice that could not be
-                // written is worth saying, not worth unwinding.
                 Err(error) => {
                     tracing::warn!(%error, profile = %id.0, "switched without remembering");
                     false
@@ -55,18 +40,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         })
     }
 
-    /// Mint a persona in the vault.
-    ///
-    /// **Does not switch to it.** Creating an identity and becoming it are
-    /// separate decisions: a persona minted for another device or another
-    /// purpose is not one the user is necessarily adopting, and the new card
-    /// carries the ordinary switch action for when they are.
-    ///
-    /// The id is constrained rather than sanitized. It reaches a filename in
-    /// `owner_settings::settings_path`, which replaces anything unsafe with
-    /// `_`; accepting `a/b` here would mean it and `a_b` silently share one
-    /// settings file. Refusing at the point of creation is the only place that
-    /// cannot be worked around later.
     pub fn create_profile(
         &self,
         payload: CreateProfileIntentV1,
@@ -87,9 +60,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         {
             return Err(IdentityIntentError::InvalidProfileName);
         }
-        // `roster::create_profile` refuses a taken id, which is the guard that
-        // matters: minting over a persona would replace its master key and
-        // every certificate rooted on it.
         let vault = self.vault.lock().unwrap();
         let profile =
             roster::create_profile(vault.storage(), &ProfileId(id.to_string()), display_name)?;
@@ -105,8 +75,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         })
     }
 
-    /// Execute a resident act while profile authority and vault lock are stable.
-    /// The callback must never prompt or wait for user input.
     pub fn with_profile_authority<R>(
         &self,
         profile: &ProfileId,
@@ -118,9 +86,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         Ok(act())
     }
 
-    /// A bounded content operation admitted to the currently selected profile.
-    /// Lock and profile switching wait for the operation to finish. The callback
-    /// must not call back into this host, prompt, or perform network operations.
     pub fn with_current_profile_authority<R>(
         &self,
         profile: &ProfileId,
@@ -139,14 +104,10 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         Ok(act())
     }
 
-    /// The wallet and carry data root this host was composed with.
     pub fn data_root(&self) -> Option<&std::path::Path> {
         self.data_root.as_deref()
     }
 
-    /// Sign `message` with the open persona's master under the host's lock.
-    /// Only the independent custodian calls this, after its own consent; no
-    /// master seed is returned.
     pub fn sign_with_master(&self, message: &[u8]) -> Result<([u8; 32], [u8; 64]), IdentityError> {
         let vault = self.vault.lock().unwrap();
         let master = vault.current_profile()?.master.held()?;
@@ -156,12 +117,10 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         ))
     }
 
-    /// The persona currently spoken as.
     pub fn current_profile_id(&self) -> ProfileId {
         self.vault.lock().unwrap().profile_id().clone()
     }
 
-    /// Whether the vault holds a persona `id`.
     pub fn has_profile(&self, id: &ProfileId) -> Result<bool, IdentityError> {
         let vault = self.vault.lock().unwrap();
         Ok(vault
@@ -171,7 +130,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
             .any(|summary| &summary.id == id))
     }
 
-    /// The persona whose master is `master`, if any. Refused while Locked.
     pub fn profile_holding(
         &self,
         master: &Ed25519PublicKey,
@@ -194,9 +152,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         Ok(None)
     }
 
-    /// Place an existing master in the vault as persona `id`, key unchanged,
-    /// without switching to it: an application's own identity adopted into
-    /// custody (dramatis D13). Refuses a taken id, as `create_profile` does.
     pub fn import_profile(
         &self,
         id: &ProfileId,
@@ -213,12 +168,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         Ok(())
     }
 
-    /// Whether the open profile holds its persona's master, or only stands
-    /// for a persona whose master is on another machine (D41).
-    ///
-    /// # Errors
-    ///
-    /// [`IdentityError::Locked`] while locked.
     pub fn holds_master(&self) -> Result<bool, IdentityError> {
         let vault = self.vault.lock().unwrap();
         Ok(matches!(
@@ -227,14 +176,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         ))
     }
 
-    /// Make the profile that stands here for a persona whose master is on
-    /// another machine (D41), without switching to it. Its wallet persona
-    /// record is the one its enrolment installed, never a fresh one.
-    ///
-    /// # Errors
-    ///
-    /// [`IdentityError::Locked`], an id that is not a profile id, or
-    /// [`roster::enroll_profile`]'s refusals.
     pub fn enroll_profile(
         &self,
         id: &ProfileId,
@@ -246,12 +187,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         roster::enroll_profile(vault.storage(), id, display_name, persona_master).map(|_| ())
     }
 
-    /// Whether [`Self::enroll_profile`] would take `id` for
-    /// `persona_master`, writing nothing.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::enroll_profile`].
     pub fn enrollable(
         &self,
         id: &ProfileId,
@@ -273,9 +208,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         roster::enrollable(vault.storage(), id, persona_master).map(|_| ())
     }
 
-    /// Make the open profile's wallet persona record if it has none (D22).
-    /// Done at every open; a second time changes nothing. A profile whose
-    /// master is elsewhere has the record its enrolment installed (D41).
     pub fn ensure_open_persona_record(&self) {
         let (id, master, profiles) = {
             let vault = self.vault.lock().unwrap();
@@ -289,10 +221,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         self.ensure_record(&id, &master, profiles);
     }
 
-    /// Make `profile`'s wallet persona record in this host's wallet, first
-    /// looking for an old persona to carry (D25). A refusal (no sealed store,
-    /// a locked wallet) is logged and retried at the next open, so the
-    /// profile itself is never refused for it.
     fn ensure_record(&self, profile: &ProfileId, master: &Ed25519PublicKey, profiles: usize) {
         let Some(wallet) = &self.data_root else {
             return;
@@ -319,8 +247,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         }
     }
 
-    /// Run the terminal vault command inside the host's lock boundary.
-    /// No storage is reopened and no secret is returned to the application.
     pub fn vault_command(
         &self,
         profile: &ProfileId,
@@ -338,8 +264,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
                     .chars()
                     .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
         };
-        // New names follow the native create intent. Existing profile ids
-        // remain addressable, including names created by older CLI versions.
         if command == "new-profile" && args.first().is_some_and(|id| !valid_id(id)) {
             return Err(IdentityIntentError::InvalidProfileId);
         }
@@ -352,7 +276,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
             args,
             &mut output,
         );
-        // Slot changes must be visible live, not just at the next restart.
         let selected = vault.profile_id().clone();
         vault.switch_profile(&selected)?;
         let made = match (command, args.first(), &result) {
@@ -379,9 +302,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         }
     }
 
-    /// Mint a user certificate for `public_key` with `profile`'s persona CA.
-    /// The CA key is derived and used inside this call; only the certificate
-    /// leaves (custody D20). Limits: twelve hours, the face's principals.
     #[cfg(feature = "ssh-ca")]
     pub fn mint_ssh_certificate(
         &self,
@@ -412,9 +332,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         )
     }
 
-    /// A provider for persona `id` without switching to it, for an
-    /// application that speaks as a persona of its own (D13). Refused while
-    /// Locked; it lives only as long as the caller's act.
     pub fn profile_provider(
         &self,
         id: &ProfileId,
@@ -426,8 +343,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         vault.storage().load_profile(id)?.master.provider()
     }
 
-    /// Apply one typed action a card offered (graphshell's
-    /// `identity_projection`, names in [`dramatis::intents`]).
     pub fn apply_intent(
         &self,
         intent: &str,
@@ -460,8 +375,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
     }
 }
 
-/// The vault's profile masters, each the persona its key computes (D21,
-/// D23). Refused while Locked: no certificate or revocation is signed then.
 impl<S: IdentityStorage + 'static> crate::custody::wallet::PersonaMasters for PersonaeHost<S> {
     fn persona_master(
         &self,
@@ -478,7 +391,6 @@ impl<S: IdentityStorage + 'static> crate::custody::wallet::PersonaMasters for Pe
         for summary in vault.storage().list_profiles().map_err(refused)? {
             let profile = vault.storage().load_profile(&summary.id).map_err(refused)?;
             if personae::PersonaId::for_master(&profile.master.public_key().to_bytes()) == persona {
-                // A profile whose master is elsewhere signs nothing (D41).
                 if let Ok(provider) = profile.master.provider() {
                     return Ok(provider);
                 }
@@ -488,7 +400,6 @@ impl<S: IdentityStorage + 'static> crate::custody::wallet::PersonaMasters for Pe
     }
 }
 
-/// How many profiles the vault holds; an unreadable list counts as none.
 fn profile_count<S: IdentityStorage + ?Sized>(storage: &S) -> usize {
     storage.list_profiles().map(|profiles| profiles.len()).unwrap_or(0)
 }

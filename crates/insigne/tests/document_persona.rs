@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The persona document: a round trip, its id, and each refusal by its own
-//! error, the untouched document as the control.
-
 #![cfg(feature = "document")]
 
 mod persona_common;
@@ -23,7 +14,6 @@ fn read(text: &str) -> Result<PersonaDocument, PersonaError> {
     PersonaDocument::parse_signed(text).map(Dated::into_document)
 }
 
-/// The untouched object, edited, signed by the master.
 fn signed_edit(edit: impl FnOnce(&mut Map<String, Value>)) -> String {
     sign_object_as(&master(), edited(persona().to_object(), edit))
 }
@@ -48,18 +38,14 @@ fn two_devices_round_trip() {
         object["assertionMethod"],
         json!([format!("{id}#{TAG_A}"), format!("{id}#{TAG_B}")])
     );
-    // The hand-edit path used below, unedited, is the control.
     assert_eq!(read(&signed_edit(|_| {})), Ok(document));
 }
 
-// did:key's own worked example (did:key Method v0.9).
 const SPEC_DID_KEY: &str = "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK";
 const SPEC_KEY_HEX: &str = "2e6fcce36701dc791488e0d0b1745cc1e33a4c1c9fcc41c63bd343dbbe0970e6";
 
 #[test]
 fn the_id_is_version_5_under_the_url_namespace() {
-    // Computed independently with Python's `uuid.uuid5` under
-    // 6ba7b811-9dad-11d1-80b4-00c04fd430c8.
     let expected = "urn:uuid:509bf747-ace8-576b-abc9-2508e82582dd";
     assert_eq!(uuid_urn(SPEC_DID_KEY), expected);
     let mut key = [0; 32];
@@ -67,8 +53,6 @@ fn the_id_is_version_5_under_the_url_namespace() {
         *byte = u8::from_str_radix(&SPEC_KEY_HEX[index * 2..index * 2 + 2], 16).unwrap();
     }
     assert_eq!(PersonaDocument::new(key).id(), expected);
-    // The instrument: RFC 9562 Appendix A.4's version 5 example (DNS
-    // namespace; the RFC gives none for the URL namespace).
     let dns = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_DNS, b"www.example.com");
     assert_eq!(dns.to_string(), "2ed6657d-e927-568b-95e1-2665a8aea6a2");
     assert_eq!(
@@ -110,8 +94,6 @@ fn a_tag_outside_its_grammar_is_refused() {
         array(object, "verificationMethod")[0]["id"] = bad.clone().into();
         array(object, "assertionMethod")[0] = bad.into();
     });
-    // Read, a fragment that is no tag is a purpose key (D35), never a
-    // device: nothing it signs is taken for a device's document.
     let back = read(&text).expect("reads as a purpose key");
     assert_eq!(back.device_key("aaaaaaaaaaaaaaa1"), None);
     assert_eq!(back.purpose_key("aaaaaaaaaaaaaaa1"), Some(&public(2)));
@@ -263,7 +245,6 @@ fn purpose_keys_round_trip_beside_the_devices() {
         ])
     );
     assert_eq!(object["verificationMethod"][3]["controller"], json!(id));
-    // A purpose key is never offered to a device document's check.
     assert_eq!(back.resolve(&back.method_url("ssh-ca")), None);
     assert_eq!(back.resolve(&back.method_url(TAG_A)), Some(public(2)));
 }
@@ -279,7 +260,6 @@ fn a_purpose_name_of_a_tags_form_and_a_key_listed_twice_are_refused() {
         with_purposes().with_purpose_key("ssh-ca", public(32)),
         Err(PersonaError::DuplicatePurpose("ssh-ca".into()))
     );
-    // A device's key, another purpose's key, and a device after the purpose.
     for built in [
         persona().with_purpose_key("ssh-ca", public(2)),
         with_purposes().with_purpose_key("other", public(31)),
@@ -317,7 +297,6 @@ fn created_is_required_in_utc_whole_seconds() {
         read(&sign_object_as_at(&master(), object(), Some(offset))),
         Err(PersonaError::CreatedNotUtcSeconds(offset.into()))
     );
-    // Control: the same hand path with the one form reads.
     assert!(read(&sign_object_as_at(&master(), object(), Some(CREATED))).is_ok());
 }
 

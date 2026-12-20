@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Slots: their kinds, labels and keys (profile §3.4 to §3.6). Every primitive
-//! is a library call: icu_normalizer (NFC), argon2 (Argon2id), aes-kw (A256KW).
-
 use aes_kw::{KeyInit, KwAes256};
 use argon2::{Algorithm, Argon2, Block, Params, Version};
 use coset::cbor::value::Value;
@@ -19,14 +10,11 @@ use super::{
     LABEL_OS_BLOB, MAX_OS_BLOB_BYTES, NewSlot, PadlockError, SlotKind,
 };
 
-/// Argon2id's type value, RFC 9106 §3.1 (y = 2).
 const KDF_ARGON2ID: i64 = 2;
-/// Argon2's version, RFC 9106 §3.1 (v = 0x13).
 const KDF_VERSION: i64 = 0x13;
 const SALT_LEN: usize = 16;
 const WRAPPED_LEN: usize = 40;
 
-/// A slot as the reader validated it; the recipient keeps its bytes.
 #[derive(Clone)]
 pub(super) struct Slot {
     pub(super) recipient: CoseRecipient,
@@ -36,8 +24,6 @@ pub(super) struct Slot {
     pub(super) os_blob: Option<Vec<u8>>,
 }
 
-/// The kind a `kid` method names; `None` is a method this reader does not
-/// implement, so the slot is foreign (profile §3.4, §5.4).
 pub(super) fn kind_for_method(method: &str) -> Option<SlotKind> {
     match method {
         "pass" => Some(SlotKind::Passphrase),
@@ -46,8 +32,6 @@ pub(super) fn kind_for_method(method: &str) -> Option<SlotKind> {
     }
 }
 
-/// `<method>/<id>`, 3 to 64 bytes; method `[a-z0-9]+`, id printable ASCII
-/// without `/` or space (profile §3.4). Returns the method.
 pub(super) fn kid_method(kid: &[u8]) -> Result<&str, PadlockError> {
     let text = std::str::from_utf8(kid).map_err(|_| PadlockError::Kid)?;
     let (method, id) = text.split_once('/').ok_or(PadlockError::Kid)?;
@@ -63,7 +47,6 @@ pub(super) fn kid_method(kid: &[u8]) -> Result<&str, PadlockError> {
     }
 }
 
-/// Validates a profile slot's labels and values (rules R12, R13, R15).
 pub(super) fn validate(
     recipient: CoseRecipient,
     kind: SlotKind,
@@ -156,18 +139,12 @@ pub(super) fn validate(
     })
 }
 
-/// RFC 8265 §4.2.2's normalisation step only: Unicode NFC.
 fn nfc(passphrase: &str) -> Zeroizing<String> {
-    // NFC grows UTF-8 by at most 3x (UAX #15 §9), so the buffer never
-    // reallocates and leaves no uncleared copy behind.
     let mut out = Zeroizing::new(String::with_capacity(passphrase.len() * 3));
-    // Writing into a String cannot fail.
     let _ = ComposingNormalizerBorrowed::new_nfc().normalize_to(passphrase, &mut *out);
     out
 }
 
-/// KEK = Argon2id(NFC(passphrase), salt, m, t, p, T = 32, v = 0x13), no K or X
-/// (RFC 9106 §3.1; profile §3.5).
 pub(super) fn passphrase_kek(
     passphrase: &str,
     salt: &[u8; SALT_LEN],
@@ -179,7 +156,6 @@ pub(super) fn passphrase_kek(
         .map_err(|_| PadlockError::KdfBounds)?;
     let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, argon_params);
     let mut kek = Zeroizing::new([0u8; 32]);
-    // The working memory is ours so it is cleared on drop (vault lock ruling 33).
     let mut blocks = Zeroizing::new(vec![Block::default(); argon.params().block_count()]);
     argon
         .hash_password_into_with_memory(normal.as_bytes(), salt, kek.as_mut(), &mut blocks[..])
@@ -187,7 +163,6 @@ pub(super) fn passphrase_kek(
     Ok(kek)
 }
 
-/// AES-KW wrap of the CEK, RFC 3394 §2.2.1 (A256KW, RFC 9053 §6.2.1).
 pub(super) fn wrap(kek: &[u8; 32], cek: &[u8; 32]) -> Result<Vec<u8>, PadlockError> {
     let kw = KwAes256::new_from_slice(kek).map_err(|_| PadlockError::Kdf)?;
     let mut out = vec![0u8; WRAPPED_LEN];
@@ -195,7 +170,6 @@ pub(super) fn wrap(kek: &[u8; 32], cek: &[u8; 32]) -> Result<Vec<u8>, PadlockErr
     Ok(out)
 }
 
-/// AES-KW unwrap; a failed integrity check returns no key data (RFC 3394 §2.2.3.1).
 pub(super) fn unwrap(kek: &[u8; 32], wrapped: &[u8]) -> Option<Zeroizing<[u8; 32]>> {
     let kw = KwAes256::new_from_slice(kek).ok()?;
     let mut cek = Zeroizing::new([0u8; 32]);
@@ -203,7 +177,6 @@ pub(super) fn unwrap(kek: &[u8; 32], wrapped: &[u8]) -> Option<Zeroizing<[u8; 32
     Some(cek)
 }
 
-/// Builds the recipient for `new` around `cek`, checking that it unwraps.
 pub(super) fn build(
     new: &NewSlot<'_>,
     cek: &[u8; 32],

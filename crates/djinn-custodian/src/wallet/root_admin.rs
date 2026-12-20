@@ -1,30 +1,13 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! `djinn-custodian wallet-root`: the owner's acts on the wallet's padlock
-//! (custody D8, D9 step one). Passphrases come on stdin, never the command
-//! line. The padlock's passphrase is its own, not the vault's: step two of
-//! custody D9 unifies them.
-
 use std::io::{BufRead, Write};
 use std::path::Path;
 
 use castellan::custody::wallet::{self, WalletUnlock};
 use zeroize::Zeroizing;
 
-/// What `wallet-root` was asked to do.
 pub struct Request<'a> {
-    /// `slots`, `create`, `migrate`, `seal-legacy`, `add-passphrase`, `add-os`,
-    /// `change-passphrase` or `remove`.
     pub action: &'a str,
-    /// The slot to remove.
     pub kid: Option<&'a str>,
-    /// `os` (the default) or `passphrase`: how the padlock is opened first.
     pub with: Option<&'a str>,
-    /// `migrate` only: `stdin` adds a passphrase slot read from stdin.
     pub passphrase: Option<&'a str>,
 }
 
@@ -39,10 +22,6 @@ fn line(input: &mut impl BufRead, what: &str) -> Result<Zeroizing<String>, Strin
     Ok(text)
 }
 
-/// A new padlock passphrase from stdin, typed twice.
-///
-/// # Errors
-/// Empty, unreadable, or the two lines differ.
 pub fn new_passphrase(input: &mut impl BufRead) -> Result<Zeroizing<String>, String> {
     let first = line(input, "padlock passphrase")?;
     if *first != *line(input, "padlock passphrase")? {
@@ -51,10 +30,6 @@ pub fn new_passphrase(input: &mut impl BufRead) -> Result<Zeroizing<String>, Str
     Ok(first)
 }
 
-/// Run `request` against the wallet under `data_root`.
-///
-/// # Errors
-/// The request is malformed or the wallet refuses it; nothing is changed then.
 pub fn run(
     data_root: &Path,
     request: &Request<'_>,
@@ -62,7 +37,6 @@ pub fn run(
     out: &mut impl Write,
 ) -> Result<(), String> {
     let fail = |e: std::io::Error| e.to_string();
-    // How add-passphrase and add-os open the padlock first.
     let current = match (request.action, request.with.unwrap_or("os")) {
         ("add-passphrase" | "add-os" | "seal-legacy", "passphrase") => {
             Some(line(input, "current padlock passphrase")?)

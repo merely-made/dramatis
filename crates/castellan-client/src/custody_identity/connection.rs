@@ -1,21 +1,10 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl CustodyIdentity {
-    /// Connect to djinn at the configured first-party endpoint as `app`.
-    /// Pending (see [`CustodyClientError::is_pending`]) when djinn is absent
-    /// or Locked.
     pub fn connect(app: &str) -> Result<Self, CustodyClientError> {
         Self::connect_at(&configured_app_endpoint(), app)
     }
 
-    /// A provider with bounded connection/status stages and bounded actor RPCs.
-    /// Intended for cancellable off-thread setup; it never retries an operation.
     pub fn connect_timeout(app: &str, timeout: Duration) -> Result<Self, CustodyClientError> {
         Self::connect_as_at_bounded(&configured_app_endpoint(), app, None, None, Some(timeout))
     }
@@ -28,8 +17,6 @@ impl CustodyIdentity {
         Self::connect_as_at_bounded(endpoint, app, None, None, Some(timeout))
     }
 
-    /// [`Self::connect_timeout`] carrying `declaration` on every conversation,
-    /// so djinn answers only the custody it names and the owner grants.
     pub fn connect_declared_timeout(
         app: &str,
         declaration: AppDeclaration,
@@ -38,7 +25,6 @@ impl CustodyIdentity {
         Self::connect_declared_at_timeout(&configured_app_endpoint(), app, declaration, timeout)
     }
 
-    /// [`Self::connect_declared_timeout`] at an explicit endpoint.
     pub fn connect_declared_at_timeout(
         endpoint: &str,
         app: &str,
@@ -48,18 +34,14 @@ impl CustodyIdentity {
         Self::connect_as_at_bounded(endpoint, app, Some(declaration), None, Some(timeout))
     }
 
-    /// The same, at an explicit endpoint.
     pub fn connect_at(endpoint: &str, app: &str) -> Result<Self, CustodyClientError> {
         Self::connect_as_at(endpoint, app, None)
     }
 
-    /// Connect as `app` speaking as persona `profile` without switching djinn
-    /// to it (D13); `None` is the persona in use.
     pub fn connect_as(app: &str, profile: Option<ProfileId>) -> Result<Self, CustodyClientError> {
         Self::connect_as_at(&configured_app_endpoint(), app, profile)
     }
 
-    /// [`Self::connect_as`] at an explicit endpoint.
     pub fn connect_as_at(
         endpoint: &str,
         app: &str,
@@ -68,9 +50,6 @@ impl CustodyIdentity {
         Self::connect_as_at_bounded(endpoint, app, None, profile, None)
     }
 
-    /// [`Self::connect_as`] carrying `declaration` on every conversation: an
-    /// application that speaks as a chosen persona and is admitted by its
-    /// declaration (capability door D22).
     pub fn connect_declared_as(
         app: &str,
         declaration: AppDeclaration,
@@ -79,7 +58,6 @@ impl CustodyIdentity {
         Self::connect_declared_as_at(&configured_app_endpoint(), app, declaration, profile)
     }
 
-    /// [`Self::connect_declared_as`] at an explicit endpoint.
     pub fn connect_declared_as_at(
         endpoint: &str,
         app: &str,

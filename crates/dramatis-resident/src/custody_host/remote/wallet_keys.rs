@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The wallet's keys through the custodian: epoch keys and this device's
-//! carrier, key-agreement and author keys. An author key is used there and
-//! never crosses.
-
 use super::*;
 
 impl RemoteHost {
@@ -62,7 +52,6 @@ impl RemoteHost {
         };
         let seed = <[u8; 32]>::try_from(seed.expose()).map_err(|_| unexpected())?;
         let released = ReleasedDeviceKey { public_key, seed };
-        // The seed must make the key the custodian named.
         match Ed25519Keypair::from_seed(released.seed)
             .public_key()
             .to_bytes()
@@ -89,7 +78,6 @@ impl RemoteHost {
         };
         let seed = <[u8; 32]>::try_from(seed.expose()).map_err(|_| unexpected())?;
         let released = ReleasedDeviceKey { public_key, seed };
-        // The secret must make the key the custodian named.
         match personae::DeviceAgreement::from_secret(released.seed).public_key() == public_key {
             true => Ok(released),
             false => Err(unexpected()),

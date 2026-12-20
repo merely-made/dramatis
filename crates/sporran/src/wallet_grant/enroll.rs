@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The enrollment bundle a delegator hands a newly accepted device. The
-//! install path that turns it into local wallet state stages private epochs,
-//! so it is custody, in castellan (dramatis repo plan, DR-B, ruling D8).
-
 use std::io;
 use std::path::Path;
 
@@ -17,8 +7,6 @@ use crate::wallet_store::*;
 
 use super::*;
 
-/// Gather the bundle a delegator hands `device_id`: its grant set, wrapped
-/// epochs and persona wallets.
 pub fn build_remote_auth_enrollment_bundle(
     data_root: &Path,
     device_id: DeviceId,
@@ -38,8 +26,6 @@ pub fn build_remote_auth_enrollment_bundle(
         ));
     }
     check_grant_set(&grant, "device grant certificate")?;
-    // The roster is a device-wide index. Signed persona withdrawals must also
-    // gate the key material this bundle distributes.
     let ledger = load_revocation_ledger(data_root)?;
     grant
         .personas
@@ -83,14 +69,12 @@ pub fn build_remote_auth_enrollment_bundle(
     })
 }
 
-/// Canonical CBOR bytes for a remote-auth enrollment bundle.
 pub fn encode_remote_auth_enrollment_bundle(
     bundle: &RemoteAuthEnrollmentBundle,
 ) -> Result<Vec<u8>, EnrollmentBundleError> {
     encode_cbor(bundle).map_err(|_| EnrollmentBundleError::Encode)
 }
 
-/// Decode a remote-auth enrollment bundle from canonical CBOR bytes.
 pub fn decode_remote_auth_enrollment_bundle(
     bytes: &[u8],
 ) -> Result<RemoteAuthEnrollmentBundle, EnrollmentBundleError> {

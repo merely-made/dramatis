@@ -1,51 +1,23 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Mutable names that hang off a key.
-
 use serde::{Deserialize, Serialize};
 
 use crate::trust::TrustState;
 
-/// What kind of name a handle is.
-///
-/// Open-ended: a scheme gaz has not heard of rides [`HandleKind::Other`]
-/// instead of forcing a breaking change here.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HandleKind {
-    /// A WebFinger account, `acct:user@host`, the host-rooted family.
     Acct,
-    /// A decentralized identifier used as a name, such as `did:web:…`. A
-    /// `did:plc` files a record (see [`Anchor`](crate::Anchor)) rather than
-    /// labelling one.
     Did,
-    /// A Nostr `npub…`.
     Nostr,
-    /// Something else, named by the caller.
     Other(String),
 }
 
-/// A name a contact goes by, and how well it is bound to their key.
-///
-/// Handles change; keys do not. A handle is therefore a label on the record
-/// rather than the thing the record is filed under, which is what lets a peer
-/// move hosts without becoming a stranger.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Handle {
-    /// Which scheme the handle belongs to.
     pub kind: HandleKind,
-    /// The handle itself, as written.
     pub value: String,
-    /// What is known about this handle actually belonging to the contact's key.
-    /// Unverified until something proves otherwise.
     pub binding: TrustState,
 }
 
 impl Handle {
-    /// Record a handle with nothing yet checked.
     pub fn new(kind: HandleKind, value: impl Into<String>) -> Self {
         Self {
             kind,
@@ -54,23 +26,15 @@ impl Handle {
         }
     }
 
-    /// Record a WebFinger account handle.
     pub fn acct(value: impl Into<String>) -> Self {
         Self::new(HandleKind::Acct, value)
     }
 
-    /// Set the binding state, for chaining at construction.
     pub fn with_binding(mut self, binding: TrustState) -> Self {
         self.binding = binding;
         self
     }
 
-    /// The form to compare against when looking a handle up.
-    ///
-    /// Lowercased, with a leading `acct:` dropped, so `acct:Alice@Host` and
-    /// `alice@host` are the same handle. Everything else is left alone,
-    /// because gaz does not know the comparison rules of a scheme it has
-    /// never met.
     pub fn normalized(&self) -> String {
         let lowered = self.value.trim().to_lowercase();
         lowered
@@ -79,7 +43,6 @@ impl Handle {
             .to_string()
     }
 
-    /// Whether this handle matches a user-supplied string.
     pub fn matches(&self, query: &str) -> bool {
         let query = query.trim().to_lowercase();
         let query = query.strip_prefix("acct:").unwrap_or(&query);

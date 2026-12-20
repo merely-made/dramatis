@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Revoking a delegated device: clearing its slots, rotating the epochs it
-//! could read, and cutting its access to each persona.
-
 use std::io;
 use std::path::Path;
 
@@ -16,12 +7,6 @@ use super::*;
 use personae::PersonaId;
 use personae::carry::{DeviceGrantSet, revoke_device_grant_set};
 
-/// Revoke one delegated remote-auth device, clear its active persona wallet
-/// slots, and rotate future-write private epochs when the grant carried
-/// `private.read`.
-///
-/// Each persona's statement is signed by its profile master from `masters`
-/// (D21), the device-scoped one by the wallet seed.
 pub fn revoke_remote_auth_device<M: PersonaMasters + ?Sized>(
     data_root: &Path,
     device_id: DeviceId,
@@ -57,9 +42,6 @@ pub fn revoke_remote_auth_device<M: PersonaMasters + ?Sized>(
         ));
     }
 
-    // Mint the portable statements first, then let the roster follow them.
-    // The list is a projection now: the signed statements are the record, and
-    // they are what a peer or a stolen radio's neighbours can actually verify.
     let seed = load_identity_seed(data_root)?.ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::NotFound,
@@ -85,8 +67,6 @@ pub fn revoke_remote_auth_device<M: PersonaMasters + ?Sized>(
     let rotated_personas = revoke_persona_grant_access(data_root, device_id, &grant)?;
     remove_remote_auth_wrapping_key(data_root, device_id)?;
     let refreshed_devices = refresh_remote_auth_private_read_grants(data_root, &rotated_personas)?;
-    // Carriage is the retry trigger. Retire it only after all new heads,
-    // secrets and remaining-device wraps have been stored successfully.
     for certificate in grant.personas.values() {
         remove_wrapped_epoch_record(data_root, certificate.certificate.id())?;
     }
@@ -105,10 +85,6 @@ pub(crate) fn revoke_persona_grant_access(
     grant: &DeviceGrantSet,
 ) -> io::Result<Vec<PersonaId>> {
     let slot_id = remote_auth_capability_slot_id(device_id);
-    // Whether a persona's private lane was exposed is now a per-certificate
-    // question, not one flag for the whole grant: revoking a device that could
-    // read one persona's private lane and only act for another must rotate the
-    // first and leave the second alone.
     let mut rotated_personas = Vec::new();
     for (&persona, certificate) in &grant.personas {
         let private_read = requires_epoch_material(certificate);
@@ -129,26 +105,12 @@ pub(crate) fn revoke_persona_grant_access(
             }
         }
 
-        // The epochs the device actually holds now live in the record keyed by
-        // this persona's certificate, so ask that record rather than the grant.
         let certificate_id = certificate.certificate.id();
         let held = load_wrapped_epoch_record(data_root, certificate_id)?;
-        // The question is whether this device was given private-lane material
-        // for this persona at all. It used to be asked by reading the epoch id
-        // out of the record and comparing it to the head; the entries are
-        // blinded now, and matching them would need the device's wrapping key,
-        // which the direct issue path never retains.
-        //
-        // Presence is the right question anyway. Over-rotating on a revocation
-        // costs a re-wrap; under-rotating leaves a withdrawn device holding a
-        // live epoch. The caller removes the record after rotation and refresh
-        // finish, so an interrupted attempt retains its retry trigger.
         let should_rotate = private_read && held.is_some_and(|record| !record.epochs.is_empty());
         let next_epoch = if should_rotate {
             let next_epoch = KeyEpochId::new();
             wallet.private_epoch_head = next_epoch;
-            // An enrolled machine takes the new head only with a higher
-            // count (persona document D48).
             wallet.rotation = wallet.rotation.checked_add(1).ok_or_else(|| {
                 io::Error::other(format!("persona {} exhausted its rotations", persona.as_uuid()))
             })?;
@@ -274,8 +236,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// The seam M4 exists for: revoking produces statements a peer could
-    /// verify, not just a local list entry.
     #[test]
     fn revoking_returns_portable_statements_and_folds_them() {
         let root = temp_data_root("remote-auth-revoke-statements");

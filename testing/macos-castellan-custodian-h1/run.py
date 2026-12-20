@@ -1,20 +1,14 @@
 #!/usr/bin/env python3
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-"""Synthetic macOS H1 fixture. Missing prerequisites never count as denials."""
 from __future__ import annotations
 import argparse, hashlib, json, os, pathlib, plistlib, secrets, shutil, socket
 import stat, subprocess, sys, time, uuid, re
+
+CLI_DESCRIPTION = """Synthetic macOS H1 fixture. Missing prerequisites never count as denials."""
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 TEAM = 'HWVZ5S7ACJ'
 IDENTITY = 'BF9216740E1A5CCB99CB26B0D632D37344BF8608'
 PREFIX = 'com.merelymade.djinn.h1'
-# This constant is passed directly to a trusted isolated interpreter. It verifies
-# the root-owned copy before executing any byte of the user-authored installer.
 INSTALL_VERIFY_LAUNCHER = ('import hashlib,os,sys; p=sys.argv[1]; '
     'actual=hashlib.sha256(open(p,"rb").read()).hexdigest(); '
     'assert actual==sys.argv[2],"installer digest mismatch"; '
@@ -57,7 +51,6 @@ def executable(app): return app/'Contents/MacOS/Fixture'
 
 
 def local_module(name):
-    # -I deliberately excludes the script directory from sys.path.
     import importlib.util
     spec=importlib.util.spec_from_file_location('h1_'+name,HERE/(name+'.py'))
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
@@ -83,7 +76,6 @@ def prepare(args):
                if receiver else out)
     ids = {k: PREFIX+'.'+k+'.r'+run for k in ['controller','custodian','worker','outsider','fake']}
     ids['custodian'] = PREFIX+'.custodian'
-    # Protected deployment always uses this root-owned parent, never /Applications.
     installed = pathlib.Path('/Library/Application Support/Djinn H1 Fixtures')/run/'DjinnH1.app'
     app = out/'DjinnH1.app'
     custodian = app/'Contents/Library/Helpers/Custodian.app'
@@ -172,14 +164,12 @@ def prepare(args):
         sign=['/usr/bin/codesign','--force','--sign',args.identity,'--options','runtime',
               '--timestamp=none','--entitlements',ent_file]
         if role=='CUSTODIAN': sign += ['--launch-constraint-parent',parent,'--enforce-constraint-validity']
-        # Controller must be signed last after its nested helpers/services exist.
         if role!='CONTROLLER':
             command(sign+[bundle]); command(['/usr/bin/codesign','--verify','--strict',bundle])
     adhoc=out/'AdHocUnrelated.app'
     shutil.copytree(outsider,adhoc)
     command(['/usr/bin/codesign','--force','--sign','-','--options','runtime',adhoc])
     if args.profile:
-        # Prepared unsigned payload: only the unrelated app's own codesign subprocess may authorize it.
         forged=out/'AttackerMintedCustodian.app'
         shutil.copytree(outsider,forged)
         forged_info=plistlib.loads((forged/'Contents/Info.plist').read_bytes())
@@ -207,7 +197,6 @@ def prepare(args):
     command(['/usr/bin/codesign','--force','--sign',args.identity,'--options','runtime','--timestamp=none',
              '--entitlements',controller_ent,app])
     command(['/usr/bin/codesign','--verify','--deep','--strict',app])
-    # Exercise the installer's exact read-only command before requesting root.
     verification_command=local_module('install_fixture').verification_command
     installation_preflight={}
     for role,bundle,identifier in roles[:3]:
@@ -231,8 +220,6 @@ def prepare(args):
         manifest['source_sha256'][name]=hashlib.sha256((HERE/name).read_bytes()).hexdigest()
     if receiver:
         import tempfile
-        # Prove the same unsigned attack payload can be signed on the signing
-        # workstation. Use a disposable copy, preserving the receiving payload.
         with tempfile.TemporaryDirectory(prefix='h1-signer-control-',dir=out.parent) as control:
             target=pathlib.Path(control)/'AttackerMintedCustodian.app'
             shutil.copytree(out/'AttackerMintedCustodian.app',target)
@@ -250,18 +237,14 @@ def prepare(args):
                              'fixture':str(runtime),'package':str(installed.parent/'ReceivingPayload'),
                              'signer_keychain_metadata':{'path':str(keychain),'uid':key_stat.st_uid,
                                  'mode':oct(stat.S_IMODE(key_stat.st_mode))},'signer_positive_control':positive}
-        # Runtime app paths refer to the receiving account; preparation still
-        # retains the original bundle source path separately for provenance.
         manifest['prepared_app']=str(app)
         for name in ['app','custodian','outsider','fake','adhoc']:
             manifest[name]=str(runtime/pathlib.Path(manifest[name]).relative_to(out))
-    # Exact tree hashes bind the installer review and later receiving run.
     manifest['bundle_sha256']={str(p.relative_to(out)):hashlib.sha256(p.read_bytes()).hexdigest()
                               for p in out.rglob('*') if p.is_file() and not p.is_symlink()}
     manifest['executable_paths']=[str(p.relative_to(out)) for p in out.rglob('*')
                                   if p.is_file() and not p.is_symlink() and p.stat().st_mode&0o111]
     write_json(out/'manifest.json',manifest)
-    # Installation uses a separately reviewed root-owned program, never this user-writable runner.
     helper=HERE/'install_fixture.py'
     helper_hash=hashlib.sha256(helper.read_bytes()).hexdigest()
     manifest_hash=hashlib.sha256((out/'manifest.json').read_bytes()).hexdigest()
@@ -382,7 +365,6 @@ def run(args):
         result['tests']['copied_custodian']={'signature':copied_signature,'events':copied_events,
             'stderr':(out/'copied.stderr').read_text() if (out/'copied.stderr').exists() else ''}
         if pid:
-            # Native probes take only a fixture target PID; paths/identity remain bundle config.
             result['custodian_launch_record']=command(['/bin/launchctl','print',domain+'/'+c['machService']],check=False)
         with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as net:
             net.bind(('127.0.0.1',0));net.listen(4)
@@ -429,7 +411,6 @@ def run(args):
         result['tests']['hostile_launchd_environment']={'ready': '"launchProbeReady":true' in hostile_log,
             'markerCreated':hostile_marker.exists(),'stdout':hostile_log,
             'stderr':(out/'hostile.stderr').read_text() if (out/'hostile.stderr').exists() else ''}
-        # Restart is requested through the fixed OS service identity, never a child spawn.
         result['restart']=command(['/bin/launchctl','kickstart','-k',domain+'/'+c['machService']],check=False)
         result['tests']['cold_reopen']=native_json(exe,'client')
     finally:
@@ -530,7 +511,7 @@ def evaluate(r):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);subs=p.add_subparsers(dest='command',required=True)
+    p=argparse.ArgumentParser(description=CLI_DESCRIPTION);subs=p.add_subparsers(dest='command',required=True)
     prep=subs.add_parser('prepare');prep.add_argument('--output',required=True);prep.add_argument('--receiver-user')
     prep.add_argument('--custodian-build',required=True)
     prep.add_argument('--identity',default=IDENTITY);prep.add_argument('--team',default=TEAM);prep.add_argument('--profile')

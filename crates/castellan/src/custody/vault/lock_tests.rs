@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Vault lock, L1 (vault lock plan, rulings 13, 14, 25 to 30).
-//!
-//! Each guard has its own test, set up so that the guard under test is the
-//! only thing standing: a vault-level test unlocks the storage behind the
-//! vault's back, so a missing vault guard cannot hide behind the storage's.
-
 use std::path::Path;
 
 use tempfile::tempdir;
@@ -44,8 +32,6 @@ fn profile(id: &str, seed: u8) -> Profile {
     profile
 }
 
-/// A sealed vault in `dir`, its root enrolled under [`PASSPHRASE`], holding
-/// `work` and `personal`.
 fn sealed_vault(dir: &Path) -> IdentityVault<SealedProfileStorage> {
     std::fs::create_dir_all(dir).unwrap();
     crate::custody::save_passphrase_root(dir.join(PASSPHRASE_ROOT_FILE), &ROOT, PASSPHRASE).unwrap();
@@ -61,8 +47,6 @@ fn locked(dir: &Path) -> IdentityVault<SealedProfileStorage> {
     vault
 }
 
-/// Locked vault, storage unlocked behind its back: only the vault's own
-/// guards remain.
 fn locked_over_open_storage(dir: &Path) -> IdentityVault<SealedProfileStorage> {
     let vault = locked(dir);
     vault
@@ -76,8 +60,6 @@ fn locked_over_open_storage(dir: &Path) -> IdentityVault<SealedProfileStorage> {
 fn is_locked_error<T>(result: Result<T, IdentityError>) -> bool {
     matches!(result, Err(IdentityError::Locked))
 }
-
-// ─── The vault's guards ───────────────────────────────────────────────────
 
 #[test]
 fn current_profile_is_refused_while_locked() {
@@ -123,7 +105,6 @@ fn remove_slot_is_refused_while_locked() {
     assert!(stored.has_slot(&ProtocolKey::new("nostr", None)));
 }
 
-/// Ruling 14: refused even though the storage could load the target.
 #[test]
 fn switch_profile_is_refused_while_locked() {
     let dir = tempdir().unwrap();
@@ -148,7 +129,6 @@ fn attestation_is_refused_while_locked() {
     assert!(is_locked_error(vault.attest_derived_key(b"salt")));
 }
 
-/// Ruling 11: the public face stays readable.
 #[test]
 fn the_public_view_survives_a_lock() {
     let dir = tempdir().unwrap();
@@ -163,8 +143,6 @@ fn the_public_view_survives_a_lock() {
     assert_eq!(before.slots[0].kind, "nostr");
 }
 
-/// Production vaults hold `Box<dyn IdentityStorage>` (the bootstrap ladder)
-/// or a borrowed storage; the delegates must pass the lock through.
 #[test]
 fn boxed_and_borrowed_storages_lock_through_their_delegates() {
     let dir = tempdir().unwrap();
@@ -185,12 +163,9 @@ fn boxed_and_borrowed_storages_lock_through_their_delegates() {
     drop(sealed);
 }
 
-// ─── Ruling 27: no lock nobody can undo ───────────────────────────────────
-
 #[test]
 fn lock_is_refused_without_an_unlock_method() {
     let dir = tempdir().unwrap();
-    // A sealed vault with no enrolled passphrase and no OS-held root.
     let storage = SealedProfileStorage::open_with_key(dir.path(), ROOT);
     let mut vault = IdentityVault::with_profile(storage, profile("work", 0x11));
     assert!(!vault.unlock_methods().any());
@@ -213,8 +188,6 @@ fn lock_and_unlock_are_idempotent() {
     vault.lock().unwrap();
     assert!(vault.is_locked());
 }
-
-// ─── Unlock ───────────────────────────────────────────────────────────────
 
 fn slot_bytes(vault: &IdentityVault<SealedProfileStorage>) -> Vec<u8> {
     match vault
@@ -258,7 +231,6 @@ fn a_wrong_passphrase_leaves_the_vault_locked() {
     assert!(vault.is_locked());
     assert!(vault.storage().is_locked());
     assert!(is_locked_error(vault.current_profile()));
-    // The right one still works afterwards.
     vault.unlock(UnlockMethod::Passphrase(PASSPHRASE)).unwrap();
     assert_eq!(vault.current_profile().unwrap().id.0, "work");
 }
@@ -267,7 +239,6 @@ fn a_wrong_passphrase_leaves_the_vault_locked() {
 fn os_presence_reads_the_root_back_from_the_os_store() {
     let dir = tempdir().unwrap();
     let Some(storage) = SealedProfileStorage::open_auto_os(dir.path()).unwrap() else {
-        // No AutoOs backend on this platform; nothing to read back.
         return;
     };
     storage.save_profile(&profile("work", 0x33)).unwrap();
@@ -302,8 +273,6 @@ fn a_passphrase_vault_takes_no_os_presence() {
     assert!(storage.load_profile(&ProfileId("work".into())).is_ok());
 }
 
-// ─── The storages' guards ─────────────────────────────────────────────────
-
 fn every_profile_call_is_refused(storage: &dyn IdentityStorage) {
     let id = ProfileId("work".into());
     assert!(is_locked_error(storage.load_profile(&id)), "load");
@@ -335,7 +304,6 @@ fn a_locked_passphrase_storage_refuses_every_profile_call() {
     assert!(storage.load_profile(&ProfileId("work".into())).is_ok());
 }
 
-/// Ruling 30: one key cell for every clone, absent records included.
 #[test]
 fn sealed_record_clones_share_one_lock() {
     let dir = tempdir().unwrap();
@@ -375,10 +343,6 @@ fn an_authoritative_store_needs_its_freshness_key_back() {
     assert!(plain.unlock(ROOT, Some([0x7c; 32])).is_err());
 }
 
-// ─── Ruling 39: enrolment lifts ruling 27's refusal ───────────────────────
-
-/// A sealed vault with no enrolled passphrase and no OS-held root: the
-/// device ruling 39 names, where nothing could unlock it.
 fn unenrolled(dir: &Path) -> IdentityVault<SealedProfileStorage> {
     let storage = SealedProfileStorage::open_with_key(dir, ROOT);
     storage.save_profile(&profile("work", 0x11)).unwrap();
@@ -394,7 +358,6 @@ fn enrolment_then_a_passphrase_unlock_works_end_to_end() {
 
     vault.enroll_passphrase(PASSPHRASE).unwrap();
     assert!(vault.unlock_methods().passphrase);
-    // The same root, wrapped: it unwraps to the key the records use.
     let wrapped = crate::custody::load_passphrase_root(dir.path().join(PASSPHRASE_ROOT_FILE), PASSPHRASE)
         .unwrap()
         .unwrap();
@@ -423,8 +386,6 @@ fn a_locked_storage_cannot_be_enrolled() {
     assert!(!dir.path().join(PASSPHRASE_ROOT_FILE).exists());
 }
 
-/// An enrolment is never silently replaced; changing it is
-/// `change_passphrase`, which needs the old one.
 #[test]
 fn a_second_enrolment_is_refused_and_the_first_kept() {
     let dir = tempdir().unwrap();
@@ -480,14 +441,10 @@ fn opening_an_existing_auto_os_root_never_mints_one() {
     }
 }
 
-/// The persisted lock (rulings 5, 76, 80): under the marker the AutoOs open
-/// refuses; the vault opens locked and only a user act opens it; clearing the
-/// marker restores the unattended open.
 #[test]
 fn a_persisted_lock_holds_the_auto_os_root_until_a_user_act() {
     let dir = tempdir().unwrap();
     let Some(storage) = SealedProfileStorage::open_auto_os(dir.path()).unwrap() else {
-        // No AutoOs backend on this platform.
         return;
     };
     storage.save_profile(&profile("work", 0x55)).unwrap();
@@ -513,7 +470,6 @@ fn a_persisted_lock_holds_the_auto_os_root_until_a_user_act() {
     let back = locked.load_profile(&ProfileId("work".into())).unwrap();
     assert_eq!(back.master.held().unwrap().to_seed(), [0x55; 32]);
 
-    // Presence passes the marker too.
     let by_presence = SealedProfileStorage::open_locked(dir.path());
     by_presence
         .unlock(UnlockMethod::OsPresence(OsPresence::mint()))

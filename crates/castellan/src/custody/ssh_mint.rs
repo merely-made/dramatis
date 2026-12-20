@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! User certificates minted inside custody: the one path `mint` and the
-//! custodian's `MintSshCertificate` share. The CA key is derived from the
-//! profile's master here and never leaves this call.
-
 use personae::enroll::device_id_for_host;
 use personae::ssh_ca::{HostCertRequest, MAX_CERT_TTL_MS, SshCertAuthority, UserCertRequest};
 use personae::ssh_face::FacePolicy;
@@ -18,24 +8,15 @@ use ssh_key::public::PublicKey;
 use crate::custody::vault::Profile;
 use crate::custody::{ssh_face, ssh_krl};
 
-/// What one certificate is for. Restrictions the face stores are applied on
-/// top; a request may add one to an unrestricted face but never replace it.
 pub struct MintInput<'a> {
-    /// The key the holder will present.
     pub subject: &'a PublicKey,
-    /// Accounts the certificate may name; each must be one the face carries.
     pub principals: &'a [String],
-    /// Requested lifetime; the certificate never exceeds [`MAX_CERT_TTL_MS`].
     pub valid_for_ms: u64,
-    /// The machine holding the credential (revocation is per device).
     pub device_name: &'a str,
-    /// An extra forced command, when the face stores none.
     pub force_command: Option<String>,
-    /// An extra source-address list, when the face stores none.
     pub source_address: Option<String>,
 }
 
-/// Mint a user certificate for `input` under `profile`'s face policy.
 pub fn mint_user_certificate(
     profile: &Profile,
     policy: &FacePolicy,
@@ -77,7 +58,6 @@ pub fn mint_user_certificate(
     .map_err(|err| err.to_string())
 }
 
-/// Mint a host certificate for `subject`, naming `hosts`, for `days`.
 pub fn mint_host_certificate(
     profile: &Profile,
     subject: &PublicKey,
@@ -98,23 +78,16 @@ pub fn mint_host_certificate(
     .map_err(|err| err.to_string())
 }
 
-/// Why a certificate request was refused; `code` is the wire refusal.
 #[derive(Debug, PartialEq, Eq)]
 pub enum MintRefusal {
-    /// The vault is locked.
     Locked,
-    /// The lifetime is zero or above twelve hours.
     Lifetime,
-    /// The public key text is not an OpenSSH public key.
     PublicKey,
-    /// No principals, or one the face does not carry.
     Principals(String),
-    /// Anything else the mint refused.
     Other(String),
 }
 
 impl MintRefusal {
-    /// A stable refusal code.
     pub fn code(&self) -> &'static str {
         match self {
             Self::Locked => "locked",
@@ -126,9 +99,6 @@ impl MintRefusal {
     }
 }
 
-/// The strict form the custodian serves: lifetime at most twelve hours (not
-/// clamped), principals the face carries, key given as OpenSSH text. Returns
-/// the certificate in OpenSSH text form.
 pub fn mint_for_request(
     profile: &Profile,
     public_key: &str,

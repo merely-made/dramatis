@@ -1,30 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The data-protection Keychain envelope (custody plan H1): the 32-byte root
-//! that seals the wallet's identity seed lives in a data-protection Keychain
-//! item under the custodian's own access group, never in a file. This is the
-//! macOS counterpart of Windows' DPAPI-wrapped auto-unlock root, installed
-//! into Castellan through `AutoUnlockRootProvider`.
-//!
-//! The access group is an entitlement, and a restricted one: only the signed
-//! bundle whose provisioning profile authorizes `keychain-access-groups` can
-//! read or write the item, so an unrelated same-user process, an unsigned
-//! copy or a differently signed one gets an error and no key. The item is
-//! `WhenUnlockedThisDeviceOnly` and not synchronized: it never leaves this
-//! Mac. Every failure, including a missing entitlement, a missing item and a
-//! refused access, is an error and leaves the wallet locked. A new root is
-//! never minted to replace one that cannot be read.
-//!
-//! Because the signed binary can be started by any process of the user, the
-//! envelope is installed only from the root-owned installation
-//! ([`require_installation`]): a caller-chosen configuration would let such a
-//! process point the binary at the real wallet and read it back through
-//! development-mode grants.
-
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::sync::Arc;
@@ -40,15 +13,12 @@ use zeroize::Zeroizing;
 
 use crate::policy::{Config, EnvelopeConfig};
 
-/// Where the installer puts the signed custodian, its helper and its
-/// configuration, all root-owned.
 pub const INSTALL_ROOT: &str = "/Library/Application Support/Merely/djinn-custodian";
 
 const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
 const ERR_SEC_MISSING_ENTITLEMENT: i32 = -34018;
 const PREFLIGHT_ACCOUNT: &str = "preflight";
 
-/// The Keychain-backed root.
 pub struct KeychainRoot {
     service: String,
     group: String,
@@ -81,9 +51,6 @@ impl KeychainRoot {
         }
     }
 
-    /// Whether this process can use the group at all: a lookup of an item
-    /// that is not there must say so, and anything else (above all a missing
-    /// entitlement) means the envelope cannot work here.
     pub fn preflight(&self) -> Result<(), String> {
         match self.lookup(PREFLIGHT_ACCOUNT) {
             Ok(_) => Ok(()),
@@ -152,8 +119,6 @@ impl AutoUnlockRootProvider for KeychainRoot {
     }
 }
 
-/// Install the envelope into Castellan for this process, when the
-/// configuration names one. Called before anything opens the wallet.
 pub fn install(config: &Config, config_path: &Path) -> Result<(), String> {
     let Some(envelope) = &config.envelope else {
         return Ok(());
@@ -165,10 +130,6 @@ pub fn install(config: &Config, config_path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// The envelope's native round trip, for the receiving run: under the same
-/// preconditions as service start, store a random throwaway item in the
-/// custodian's group, read it back, compare, delete it and see it gone. Touches
-/// no wallet and no real root.
 pub fn self_test(config: &Config, config_path: &Path) -> Result<String, String> {
     let envelope = config.envelope.as_ref().ok_or("the configuration names no envelope")?;
     require_installation(config_path)?;
@@ -190,11 +151,6 @@ pub fn self_test(config: &Config, config_path: &Path) -> Result<String, String> 
     }
 }
 
-/// The configuration and the running executable are the installer's:
-/// canonical paths under [`INSTALL_ROOT`], whose every ancestor is root's,
-/// a real directory and writable by nobody else. A process of the desktop
-/// user can start the signed binary, so this is what stops it choosing the
-/// configuration the envelope is opened under.
 pub fn require_installation(config_path: &Path) -> Result<(), String> {
     let root = std::fs::canonicalize(INSTALL_ROOT).map_err(|e| format!("{INSTALL_ROOT}: {e}"))?;
     let config = std::fs::canonicalize(config_path)
@@ -214,13 +170,10 @@ pub fn require_installation(config_path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Every component from `/` to `path` is a real file or directory owned by
-/// `owner` that neither the group nor others can write.
 pub fn trusted_chain(path: &Path, owner: u32) -> Result<(), String> {
     trusted_below(Path::new("/"), path, owner)
 }
 
-/// [`trusted_chain`] from `base` (itself checked) down to `path`.
 fn trusted_below(base: &Path, path: &Path, owner: u32) -> Result<(), String> {
     let below = path
         .strip_prefix(base)
@@ -257,13 +210,11 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     fn me() -> u32 {
-        // SAFETY: getuid has no arguments or failure.
         unsafe { libc::getuid() }
     }
 
     #[test]
     fn a_chain_of_roots_unwritable_directories_is_trusted() {
-        // SIP keeps these root's and unwritable by anyone else.
         trusted_chain(Path::new("/usr/bin/true"), 0).unwrap();
     }
 
@@ -278,7 +229,6 @@ mod tests {
             why.contains("writable") || why.contains("not owned"),
             "{why}"
         );
-        // Owned by someone other than the asked-for owner.
         let why = trusted_below(dir.path(), dir.path(), me().wrapping_add(1)).unwrap_err();
         assert!(why.contains("not owned"), "{why}");
     }

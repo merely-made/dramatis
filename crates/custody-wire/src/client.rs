@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The custody client. It verifies the custodian's OS identity before
-//! sending its hello, binds every request to the session's instance and
-//! the latest generation it has observed, and reports a lost connection or
-//! a missed deadline as [`Outcome::Unknown`]. One reader thread routes
-//! outcomes to their callers and folds lock facts into [`Observed`], which
-//! honest holders watch to forget released keys. A lost custodian is never
-//! replaced by anything local: the client stays dead until its owner opens
-//! a new one, which must pass current admission.
-
 use std::collections::HashMap;
 use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -25,14 +10,10 @@ use crate::frame::{read_message, write_message};
 use crate::peer::{Peer, ServerExpectation};
 use crate::transport::{Connection, Connector, Duplex};
 
-/// Why a session could not be opened.
 #[derive(Debug)]
 pub enum ClientError {
     Connect(std::io::Error),
-    /// The endpoint is served by something other than the installed
-    /// custodian. Nothing was sent.
     WrongServer(Peer),
-    /// The custodian refused admission.
     Refused(String),
     Protocol(String),
 }
@@ -50,10 +31,8 @@ impl std::fmt::Display for ClientError {
 
 impl std::error::Error for ClientError {}
 
-/// What the client currently knows about the custodian.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Observed {
-    /// False once the connection is gone; it never comes back.
     pub alive: bool,
     pub instance: String,
     pub generation: u64,
@@ -70,7 +49,6 @@ struct Shared {
     next: AtomicU64,
 }
 
-/// One admitted custody session.
 pub struct Client {
     shared: Arc<Shared>,
     session: Session,
@@ -78,16 +56,13 @@ pub struct Client {
 }
 
 impl Client {
-    /// Connect, verify the server and open a session.
     pub fn open(connector: &dyn Connector, expect: &ServerExpectation) -> Result<Self, ClientError> {
-        // The expected server identifies this client by opening its process.
         #[cfg(windows)]
         crate::transport::admit_identification(&expect.windows_sids).map_err(ClientError::Connect)?;
         let connection = connector.connect().map_err(ClientError::Connect)?;
         Self::over(connection, expect)
     }
 
-    /// Open a session over an already-connected stream.
     pub fn over(connection: Connection, expect: &ServerExpectation) -> Result<Self, ClientError> {
         let Connection { mut stream, peer, .. } = connection;
         if !expect.admits(&peer) {
@@ -139,17 +114,14 @@ impl Client {
         })
     }
 
-    /// The admitted session.
     pub fn session(&self) -> &Session {
         &self.session
     }
 
-    /// The latest observed state.
     pub fn observed(&self) -> Observed {
         lock(&self.shared.observed).clone()
     }
 
-    /// Run one operation against the latest observed generation.
     pub fn call(&self, operation: Operation, deadline: Duration) -> Outcome {
         let generation = {
             let observed = lock(&self.shared.observed);
@@ -161,7 +133,6 @@ impl Client {
         self.call_at(operation, generation, deadline)
     }
 
-    /// Run one operation naming an explicit expected generation.
     pub fn call_at(&self, operation: Operation, generation: u64, deadline: Duration) -> Outcome {
         let id = self.shared.next.fetch_add(1, Ordering::Relaxed);
         let (send, receive) = mpsc::channel();
@@ -186,7 +157,6 @@ impl Client {
         }
     }
 
-    /// Wait until the generation passes `seen` or the custodian is lost.
     pub fn wait_for_change(&self, seen: u64, timeout: Duration) -> Observed {
         let deadline = Instant::now() + timeout;
         let mut observed = lock(&self.shared.observed);
@@ -205,7 +175,6 @@ impl Client {
         observed.clone()
     }
 
-    /// Write raw bytes as one frame body (negative controls).
     pub fn send_raw(&self, body: &[u8]) -> std::io::Result<()> {
         let mut writer = lock(&self.shared.writer);
         writer.write_all(&(body.len() as u32).to_ne_bytes())?;
@@ -213,7 +182,6 @@ impl Client {
         writer.flush()
     }
 
-    /// Close the session.
     pub fn close(&self) {
         self.shared.control.shutdown_both();
     }
@@ -264,7 +232,6 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Correlation context only (§5.6): unique per hello, not a secret.
 fn correlation_nonce() -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let nanos = std::time::SystemTime::now()
@@ -274,13 +241,11 @@ fn correlation_nonce() -> String {
     format!("{:x}-{:x}-{:x}", std::process::id(), nanos, COUNTER.fetch_add(1, Ordering::Relaxed))
 }
 
-/// Shuts a stream down unless disarmed before its deadline.
 pub struct Watchdog {
     disarm: Option<mpsc::Sender<()>>,
 }
 
 impl Watchdog {
-    /// Shut `stream` down after `deadline` unless disarmed.
     pub fn arm(stream: Box<dyn Duplex>, deadline: Duration) -> Self {
         let (send, receive) = mpsc::channel::<()>();
         std::thread::spawn(move || {
@@ -291,7 +256,6 @@ impl Watchdog {
         Self { disarm: Some(send) }
     }
 
-    /// Cancel the deadline.
     pub fn disarm(mut self) {
         if let Some(send) = self.disarm.take() {
             let _ = send.send(());

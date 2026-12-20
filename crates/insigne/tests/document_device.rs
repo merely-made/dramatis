@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The device document, verified through the persona document: round trips,
-//! the device-swap and dropped-device cases, and each refusal by its own
-//! error, the untouched document as the control.
-
 #![cfg(feature = "document")]
 
 mod persona_common;
@@ -25,7 +15,6 @@ fn read(text: &str) -> Result<DeviceDocument, PersonaError> {
     DeviceDocument::parse_signed(&persona(), text).map(Dated::into_document)
 }
 
-/// Device A's object, edited, signed by device A under its own method.
 fn signed_edit(edit: impl FnOnce(&mut Map<String, Value>)) -> String {
     let document = device(&persona(), TAG_A);
     let url = document.method_url();
@@ -89,7 +78,6 @@ fn each_device_round_trips_through_the_verified_persona_document() {
             .unwrap();
         assert!(agree.starts_with("z6LS"), "X25519 Multikey: {agree}");
     }
-    // The hand-edit path used below, unedited, is the control.
     assert_eq!(read(&signed_edit(|_| {})), Ok(device(&persona(), TAG_A)));
 }
 
@@ -213,8 +201,6 @@ fn a_key_under_both_assertion_and_authentication_is_refused() {
         .and_then(|document| document.with_key(Role::Author, "mesh", public(10)))
         .and_then(|document| document.with_key(Role::Carrier, "mesh", public(10)));
     assert_eq!(built, Err(PersonaError::AuthorIsCarrier));
-    // Methods are written author, carrier, agree: give the carrier the
-    // author's key.
     let text = signed_edit(|object| {
         let methods = array(object, "verificationMethod");
         methods[1]["publicKeyMultibase"] = methods[0]["publicKeyMultibase"].clone();
@@ -239,7 +225,6 @@ fn a_duplicate_fragment_is_refused() {
         read(&text),
         Err(PersonaError::DuplicateFragment(fragment.clone()))
     );
-    // A service whose carrier name is a role word, on a method's fragment.
     let id = a_id();
     let text = signed_edit(|object| {
         array(object, "service")[0]["id"] = format!("{id}#{fragment}").into();
@@ -336,7 +321,6 @@ fn a_device_document_signed_under_a_purpose_key_is_refused() {
         DeviceDocument::parse_signed(&listed, &text),
         Err(PersonaError::UnlistedSigner(url))
     );
-    // Control: the same object under the device's own key reads.
     let own = sign_object_under(
         &document.method_url(),
         &device_signing_key(TAG_A),

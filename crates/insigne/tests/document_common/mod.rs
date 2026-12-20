@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Helpers shared by the `document` tests.
-
 #![allow(dead_code)]
 
 use ed25519_dalek::{Signer, SigningKey};
@@ -41,7 +33,6 @@ pub fn options_for(key: &SigningKey) -> ProofOptions {
     options
 }
 
-/// Sign `document` with `key` in process.
 pub fn sign_with(key: &SigningKey, document: Value) -> Map<String, Value> {
     insigne::document::sign(object(document), &options_for(key), |hash_data| {
         Ok::<_, std::convert::Infallible>(key.sign(hash_data).to_bytes())

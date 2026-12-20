@@ -1,26 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Adoption split by kind (persona document D24, D26): Djinn's wallet goes
-//! to the wallet beside the vault, its credential catalog to the data root.
-
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
 use super::adopt::{Adopted, Kind, already, carry_of, files_of, prune, retire_files};
 use super::adopt_sealed::adopt_sealed;
 
-/// Adopt the wallet under `source` into `wallet` and the credential catalog
-/// into `catalog`, removing the source copies. The wallet goes as
-/// [`super::adopt_wallet`] takes it, raw secrets sealed on the way.
-///
-/// # Errors
-/// Refused when `source` holds neither, or a destination already holds
-/// another of its kind. When the wallet fails the catalog copy is cleared
-/// and the source is left whole.
 pub fn adopt_split(
     source: &Path,
     wallet: &Path,
@@ -56,9 +39,6 @@ pub fn adopt_split(
     Ok(adopted)
 }
 
-/// Copy the catalog into `dest`. A copy an interrupted run left, every file
-/// equal to the source's, is finished when whole and started again when
-/// not; any other catalog there is refused.
 fn carry_catalog(source: &Path, dest: &Path) -> Result<Vec<PathBuf>, String> {
     let described = |error: io::Error| error.to_string();
     let brought = files_of(source, Some(Kind::Catalog)).map_err(described)?;
@@ -81,7 +61,6 @@ fn carry_catalog(source: &Path, dest: &Path) -> Result<Vec<PathBuf>, String> {
     carry_of(source, dest, Some(Kind::Catalog))
 }
 
-/// Remove from `dest` each of `files` that still equals the source's copy.
 fn clear_copies(source: &Path, dest: &Path, files: &[PathBuf]) {
     for rel in files {
         if matches!((fs::read(source.join(rel)), fs::read(dest.join(rel))), (Ok(kept), Ok(copy)) if kept == copy) {

@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! pandect's `wallet_grant::revocation` tests. They issue grants with the
-//! wallet's seed, custody since the dramatis repo plan's DR-B, so they moved
-//! with it.
-
 mod tests {
     use super::super::test_support::*;
     use super::super::*;
@@ -51,8 +41,6 @@ mod tests {
         assert!(device_is_fully_revoked(&root, spec.device_id).unwrap());
     }
 
-    /// A statement is worth its signature and nothing else. This is what lets
-    /// revocations travel: a peer folds what verifies and ignores the rest.
     #[test]
     fn a_tampered_statement_is_refused_by_the_fold() {
         let (root, seed) = seeded_root("m4-tamper");
@@ -68,9 +56,6 @@ mod tests {
         assert!(!device_is_fully_revoked(&root, spec.device_id).unwrap());
     }
 
-    /// Partial revocation must stay visible. Withdrawing one persona's
-    /// authority is exactly the operation the old single-signature grant
-    /// could not express.
     #[test]
     fn withdrawing_one_certificate_does_not_revoke_the_device() {
         let (root, seed) = seeded_root("m4-partial");

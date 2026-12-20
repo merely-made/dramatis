@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Published vectors, one per cryptographic step (profile §6.1). The cose-wg
-//! Examples are held as known answers from the vendored checkout
-//! `Code/crates/cose-examples`, revision 53c9d634333bb4f529d78f5980fffa2667ee2c12.
-
 use argon2::{Algorithm, Argon2, AssociatedData, ParamsBuilder, Version};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -25,7 +15,6 @@ fn seq<const N: usize>(start: u8) -> [u8; N] {
     std::array::from_fn(|i| start.wrapping_add(i as u8))
 }
 
-// RFC 9106 §5.3: Argon2id, version 0x13, with secret K and associated data X.
 #[test]
 fn rfc9106_argon2id() {
     let params = ParamsBuilder::new()
@@ -48,8 +37,6 @@ fn rfc9106_argon2id() {
     );
 }
 
-// RFC 3394 §4.6: 256 bits of key data wrapped with a 256-bit KEK, through the
-// profile's own wrap and unwrap.
 #[test]
 fn rfc3394_aes256_wrap_of_256_bit_key() {
     let kek = seq::<32>(0);
@@ -62,13 +49,11 @@ fn rfc3394_aes256_wrap_of_256_bit_key() {
         unhex("28C9F404C4B810F4CBCCB35CFB87F8263F5786E2D80ED326CBC7F0E71A99F43BFB988B9B7A02DD21")
     );
     assert_eq!(slot::unwrap(&kek, &wrapped).as_deref(), Some(&data));
-    // RFC 3394 §2.2.3.1: a failed integrity check returns no key data.
     let mut bad = wrapped;
     bad[0] ^= 1;
     assert!(slot::unwrap(&kek, &bad).is_none());
 }
 
-// RFC 8439 §2.8.2: AEAD_CHACHA20_POLY1305.
 #[test]
 fn rfc8439_chacha20_poly1305() {
     let plaintext = b"Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it.";
@@ -96,9 +81,6 @@ fn rfc8439_chacha20_poly1305() {
     );
 }
 
-// cose-wg chacha-poly-examples/chacha-poly-01.json: COSE_Encrypt with
-// ChaCha20/Poly1305 content, the profile's content layer. Its bytes are
-// deterministic, so it is checked whole as well as step by step.
 #[test]
 fn cose_wg_chacha_poly_01() {
     let cbor = unhex(concat!(
@@ -121,7 +103,6 @@ fn cose_wg_chacha_poly_01() {
             },
         )
         .unwrap();
-    // The Enc_structure coset builds is the example's AAD_hex.
     assert_eq!(aad_seen, unhex("8367456E637279707444A101181840"));
     assert_eq!(plain, b"This is the content.");
     let rebuilt = CoseEncryptBuilder::new()
@@ -144,13 +125,9 @@ fn cose_wg_chacha_poly_01() {
         })
         .build();
     assert_eq!(rebuilt.to_tagged_vec().unwrap(), cbor);
-    // A standard COSE message, but not this profile's: no content type.
     assert_eq!(Padlock::parse(&cbor).err(), Some(PadlockError::Version));
 }
 
-// cose-wg aes-wrap-examples/aes-wrap-256-04.json: an A256KW recipient. Its
-// CEK is 16 bytes (A128GCM content), so the wrap is checked as a step and the
-// recipient as a structure; RFC 3394 §4.6 covers the 32-byte size.
 #[test]
 fn cose_wg_aes_wrap_256_04() {
     use aes_kw::{KeyInit as _, KwAes256};

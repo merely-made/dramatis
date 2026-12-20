@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The certificate half of `personae-vault`: the authority, minting, and
-//! the one-command enrollment that replaces per-pair `authorized_keys`
-//! setup.
-//!
-//! Split from `main.rs` to stay under the 600-line ceiling.
-
 use personae::delegation::Issue;
 use std::io::Write;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -25,9 +13,6 @@ use personae::{IdentityProvider, InMemoryProvider};
 use ssh_key::public::PublicKey;
 
 
-// ─── the certificate authority ────────────────────────────────────────────
-
-/// The authority for this profile, derived from its master key.
 pub(crate) fn authority(profile: &Profile) -> Result<SshCertAuthority, String> {
     let provider = profile.master.provider().map_err(|e| e.to_string())?;
     SshCertAuthority::derive(&provider).map_err(|err| format!("derive the CA: {err}"))
@@ -40,7 +25,6 @@ fn now_ms() -> u64 {
         .unwrap_or_default()
 }
 
-/// Show the authority, or set its host-certificate days with `--host-days N`.
 pub(crate) fn cmd_ca(
     output: &mut dyn Write,
     storage: &dyn crate::custody::IdentityStorage,
@@ -97,9 +81,6 @@ pub(crate) fn cmd_ca(
     Ok(())
 }
 
-/// Certify a host's public key: `mint-host --key FILE.pub --host NAME[,NAME]
-/// [--days N] [--out PATH]`. Without `--days`, the CA's host-days setting
-/// applies (default 365).
 pub(crate) fn cmd_mint_host(
     output: &mut dyn Write,
     profile: &Profile,
@@ -136,14 +117,10 @@ pub(crate) fn cmd_mint(
     profile: &Profile,
     rest: &[String],
 ) -> Result<(), String> {
-    // The subject is a public-key file: `mint --key FILE.pub`.
     let path = flag(rest, "--key").ok_or("mint needs --key FILE.pub (your SSH public key)")?;
     let text = std::fs::read_to_string(&path).map_err(|err| format!("read {path}: {err}"))?;
     let subject = PublicKey::from_openssh(text.trim())
         .map_err(|err| format!("{path} is not an OpenSSH public key: {err}"))?;
-    // The device is this machine unless told otherwise: a grant is held by
-    // the machine carrying the credential, which is what makes revoking a
-    // lost machine meaningful. See ssh_ca::self_grant.
     let device_name = flag(rest, "--device").unwrap_or_else(enroll::local_host_name);
     let principal = flag(rest, "--principal").unwrap_or_else(default_principal);
     let hours = flag(rest, "--hours")
@@ -183,10 +160,6 @@ pub(crate) fn cmd_mint(
     Ok(())
 }
 
-/// Flags can add a restriction to an unrestricted face or repeat its stored
-/// value. Replacing an existing restriction is refused. In particular, we do
-/// not infer CIDR-list containment from strings; address-subset overrides need
-/// a shared policy evaluator before they can be admitted.
 fn restricted_flag(
     rest: &[String],
     name: &str,
@@ -256,7 +229,6 @@ pub(crate) fn prepare_enrollment(
     })
 }
 
-/// Revoke a device: this vault stops certifying it, immediately.
 pub(crate) fn cmd_revoke(
     output: &mut dyn Write,
     storage: &dyn crate::custody::IdentityStorage,
@@ -276,8 +248,6 @@ pub(crate) fn cmd_revoke(
     let policy = ssh_face::effective_policy(&profile).map_err(str_err)?;
     let now = now_ms();
 
-    // Revocation names a grant, and the grant it names is one issued for
-    // this device: what closes the device is the serial they share.
     let grant = personae::ssh_ca::self_grant(&provider, device, &policy.action_refs(), 1, now)
         .map_err(|err| format!("name the device's grant: {err}"))?;
     let revocation = SignedDelegationRevocation::issue(
@@ -321,8 +291,6 @@ pub(crate) fn cmd_revoke(
     Ok(())
 }
 
-/// Serve the revocation list as `ssh-keygen -k` spec text. The caller
-/// compiles it; the custodian writes no file and runs no program.
 pub(crate) fn cmd_krl(
     output: &mut dyn Write,
     profile: &Profile,
@@ -347,7 +315,6 @@ pub(crate) fn cmd_krl(
     Ok(())
 }
 
-/// Show or set this face's SSH policy.
 pub(crate) fn cmd_face(
     output: &mut dyn Write,
     storage: &dyn crate::custody::IdentityStorage,
@@ -426,7 +393,6 @@ fn default_principal() -> String {
     std::env::var("USER").unwrap_or_else(|_| "root".into())
 }
 
-/// Read `--name value` out of the trailing arguments.
 fn flag(rest: &[String], name: &str) -> Option<String> {
     rest.iter()
         .position(|arg| arg == name)

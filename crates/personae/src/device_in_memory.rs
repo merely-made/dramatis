@@ -1,33 +1,20 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A device's keys answered in process, as [`crate::InMemoryProvider`]
-//! answers a persona's: for tests and fixtures that stand in for custody.
-
 use crate::carry::{DeviceId, LocalDeviceIdentity};
 use crate::{
     DeviceAgreement, DeviceAuthor, DeviceKeyProvider, DeviceKeypair, Ed25519Keypair,
     Ed25519PublicKey, Ed25519Signature, IdentityError, PersonaId,
 };
 
-/// A device identity held in memory, answering [`DeviceKeyProvider`] with
-/// the same derivations custody makes.
 pub struct InMemoryDeviceKeys {
     device: LocalDeviceIdentity,
 }
 
 impl InMemoryDeviceKeys {
-    /// A device whose seed is `seed`.
     pub fn from_seed(seed: [u8; 32]) -> Self {
         Self {
             device: LocalDeviceIdentity::new(DeviceId::new(), seed, "in memory".into()),
         }
     }
 
-    /// The device identity itself.
     pub fn device(&self) -> &LocalDeviceIdentity {
         &self.device
     }

@@ -1,28 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A synchronous [`IdentityProvider`] over the custody route, for an
-//! application whose code derives keys through a provider (dramatis repo
-//! plan, DR-C; D11, D12).
-//!
-//! [`CustodyIdentity`] hands out no keypair (persona document D92): it signs
-//! and attests inside djinn through [`CustodyIdentity::sign_derived`],
-//! [`CustodyIdentity::attest_derived_key`], [`CustodyIdentity::sign`] and
-//! [`CustodyIdentity::issue_certificate`], and answers
-//! [`IdentityProvider::derive_secret`] with a declared secret's bytes (D93).
-//! It holds attestations until the vault locks: a watcher on the lock
-//! broadcast drops them the moment djinn reports Locked or goes away.
-//!
-//! Calls run on the provider's own thread, so the provider can be used from
-//! inside or outside a tokio runtime. With djinn absent or Locked,
-//! [`CustodyIdentity::connect`] fails with an error whose
-//! [`is_pending`](CustodyClientError::is_pending) is true and every key
-//! request answers [`IdentityError::Locked`]: the identity is pending, never
-//! replaced by a key of the application's own (D12).
-
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
@@ -74,7 +49,6 @@ impl Job {
     }
 }
 
-/// Own the initializing actor until every fallible constructor step succeeds.
 struct StartingActor {
     sender: Option<mpsc::Sender<Job>>,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -93,7 +67,6 @@ impl Drop for StartingActor {
     }
 }
 
-/// The persona djinn speaks as, reached through the custody route.
 pub struct CustodyIdentity {
     endpoint: String,
     app: AppId,
@@ -109,47 +82,36 @@ pub struct CustodyIdentity {
     locked: Arc<AtomicBool>,
     epoch: Arc<AtomicU64>,
     stop: Arc<AtomicBool>,
-    /// This machine's name, minting its device identity (D97).
     device_label: Option<String>,
 }
 
 impl CustodyIdentity {
-    /// The status djinn answered when this connected.
     pub fn connected_status(&self) -> &ResidentStatus {
         &self.status
     }
 
-    /// The persona in use when this connected.
     pub fn profile(&self) -> Option<&ProfileId> {
         self.status.profile.as_ref()
     }
 
-    /// What protects the vault, as djinn reports it.
     pub fn protection(&self) -> String {
         format!("{:?} (held by djinn)", self.status.protection)
     }
 
-    /// Whether djinn has reported the vault Locked (or gone) since this
-    /// connected: every key request is pending until it unlocks.
     pub fn is_locked(&self) -> bool {
         self.locked.load(Ordering::SeqCst)
     }
 
-    /// Monotonic local binding generation, including lock/loss followed by
-    /// unlock between UI turns. It is not a wallet epoch or an authorization.
     pub fn custody_epoch(&self) -> Option<u64> {
         let epoch = self.epoch.load(Ordering::SeqCst);
         (!self.is_locked() && epoch != 0 && self.epoch.load(Ordering::SeqCst) == epoch)
             .then_some(epoch)
     }
 
-    /// The lock, the protection and the public roots, now.
     pub fn status(&self) -> Result<ResidentStatus, CustodyClientError> {
         self.ask(|client| client.status())
     }
 
-    /// A bounded, read-only status check independent of the provider job queue.
-    /// Timeout drops this fresh conversation; no consequential call is retried.
     pub fn status_timeout(&self, timeout: Duration) -> Result<ResidentStatus, CustodyClientError> {
         let endpoint = self.endpoint.clone();
         let app = self.app.clone();
@@ -174,20 +136,15 @@ impl CustodyIdentity {
         result
     }
 
-    /// The vault's personas, for a picker. Answered while Locked too.
     pub fn roster(&self) -> Result<Roster, CustodyClientError> {
         self.ask(|client| client.roster())
     }
 
-    /// Switch the persona djinn speaks as. Keys held for the old one are
-    /// dropped; this provider keeps answering for the persona it connected
-    /// as, so reconnect to speak as the new one.
     pub fn choose_profile(&self, profile: ProfileId) -> Result<(), CustodyClientError> {
         self.forget();
         self.ask(move |client| done(client.call(CustodyCall::ChooseProfile { profile })?))
     }
 
-    /// Mint a persona in djinn's vault and switch to it.
     pub fn create_profile(
         &self,
         profile: ProfileId,
@@ -203,8 +160,6 @@ impl CustodyIdentity {
         })
     }
 
-    /// Sign `message` inside djinn with the key `salt` derives: the signing
-    /// key's public half and the signature (D11).
     pub fn sign(&self, salt: &[u8], message: &[u8]) -> Result<([u8; 32], Vec<u8>), IdentityError> {
         self.pending()?;
         let (salt, message) = (salt.to_vec(), message.to_vec());
@@ -212,8 +167,6 @@ impl CustodyIdentity {
             .map_err(identity_error)
     }
 
-    /// Issue a delegation certificate as this persona, signed inside djinn:
-    /// the scope's signing key never leaves it.
     pub fn issue_certificate(
         &self,
         certificate: DelegationCertificate,
@@ -235,7 +188,6 @@ impl CustodyIdentity {
         ))
     }
 
-    /// Issue a delegation revocation as this persona, signed inside djinn.
     pub fn issue_revocation(
         &self,
         revocation: DelegationRevocation,
@@ -255,7 +207,6 @@ impl CustodyIdentity {
         ))
     }
 
-    /// Drop every key held so far.
     pub fn forget(&self) {
         advance_epoch(&self.epoch);
         self.held.lock().unwrap_or_else(|e| e.into_inner()).clear();
@@ -301,7 +252,6 @@ impl CustodyIdentity {
 }
 
 fn advance_epoch(epoch: &AtomicU64) {
-    // Exhaustion permanently closes the generation instead of reusing one.
     let _ = epoch.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |value| {
         Some(if value == 0 {
             0
@@ -373,16 +323,12 @@ impl IdentityProvider for CustodyIdentity {
         self.master
     }
 
-    /// Custody hands out no keypair (persona document D92): sign with
-    /// [`Self::sign_derived`], or ask for a declared secret's bytes.
     fn derive_keypair(&self, _salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {
         Err(IdentityError::DerivationFailed(
             "custody hands out no keypair; sign in custody or declare a secret".into(),
         ))
     }
 
-    /// The bytes of the declared secret `salt`, released by djinn (D93);
-    /// [`IdentityError::Locked`] while pending.
     fn derive_secret(&self, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>, IdentityError> {
         self.pending()?;
         let asked = salt.to_vec();
@@ -403,7 +349,6 @@ impl IdentityProvider for CustodyIdentity {
         Ok(secret)
     }
 
-    /// The master's attestation for `salt`'s key, signed inside djinn.
     fn attest_derived_key(&self, salt: &[u8]) -> Result<DerivedKeyAttestation, IdentityError> {
         self.pending()?;
         if let Some(attestation) = self
@@ -433,12 +378,10 @@ impl IdentityProvider for CustodyIdentity {
         }
     }
 
-    /// `salt`'s public half, from djinn's attestation; nothing is released.
     fn derived_public_key(&self, salt: &[u8]) -> Result<Ed25519PublicKey, IdentityError> {
         self.attest_derived_key(salt)?.derived_public_key()
     }
 
-    /// Signed inside djinn (persona document D92), and checked here.
     fn sign_derived(
         &self,
         salt: &[u8],
@@ -473,8 +416,6 @@ fn closed() -> CustodyClientError {
     CustodyClientError::Transport(AppClientError::Closed)
 }
 
-/// Isolate synchronous one-shot Tokio runtimes from any caller runtime.
-/// The one-shot transport has its own deadline and is never retried.
 fn bounded_worker<T: Send + 'static>(
     operation: impl FnOnce() -> Result<T, CustodyClientError> + Send + 'static,
 ) -> Result<T, CustodyClientError> {
@@ -485,7 +426,6 @@ fn bounded_worker<T: Send + 'static>(
     thread.join().map_err(|_| closed())?
 }
 
-/// A pending identity reads as Locked; anything else keeps its reason.
 fn identity_error(error: CustodyClientError) -> IdentityError {
     match error {
         error if error.is_pending() => IdentityError::Locked,
@@ -494,7 +434,6 @@ fn identity_error(error: CustodyClientError) -> IdentityError {
     }
 }
 
-/// Run `call` on the provider's own thread and wait for its answer.
 fn ask_on_bounded<T: Send + 'static>(
     jobs: &mpsc::Sender<Job>,
     timeout: Option<Duration>,

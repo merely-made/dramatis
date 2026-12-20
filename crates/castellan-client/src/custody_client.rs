@@ -1,26 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The application side of the custody route: how an app reaches identity
-//! and secrets by calling djinn (dramatis repo plan, D5).
-//!
-//! [`CustodyClient`] is async, for an app that already runs tokio;
-//! [`BlockingCustodyClient`] owns a current-thread runtime, for a CLI or a
-//! synchronous seam, and must not be used from inside a runtime.
-//!
-//! **Pending (D12).** When djinn is absent or Locked an app shows the identity
-//! as pending: it never falls back to a key of its own and never writes
-//! unsealed, and it may still read already-public state.
-//! [`CustodyClientError::is_pending`] is the one test for that.
-//!
-//! **Secrets (persona document D93).** [`CustodyClient::release`] returns
-//! the bytes of the declared secrets asked for, never a keypair; keys custody
-//! keeps sign and attest there. An app holding a secret watches
-//! [`CustodyClient::watch_lock`] and drops it when the vault locks.
-
 use dramatis::roster::Roster;
 use dramatis::view::VaultLockView;
 use insigne::DerivedKeyAttestation;
@@ -36,33 +13,24 @@ use ostiary::app_admission::{AppId, AppRouteId, configured_app_endpoint};
 use ostiary::app_client::{AppClientError, AppConnection};
 use ostiary::declaration::AppDeclaration;
 
-/// Why a custody call did not answer.
 #[derive(Debug, thiserror::Error)]
 pub enum CustodyClientError {
-    /// djinn's door could not be reached: the resident is not running, or
-    /// this app is not admitted to the custody route.
     #[error("djinn is not reachable: {0}")]
     Absent(AppClientError),
-    /// djinn answered with a refusal.
     #[error(transparent)]
     Refused(#[from] CustodyRefusal),
-    /// The conversation broke after it opened.
     #[error(transparent)]
     Transport(#[from] AppClientError),
-    /// djinn answered a different question.
     #[error("djinn answered {got} to a {asked} call")]
     UnexpectedAnswer {
         asked: &'static str,
         got: &'static str,
     },
-    /// A release did not check out against its own attestations.
     #[error("the released keys did not verify: {0}")]
     Release(IdentityError),
 }
 
 impl CustodyClientError {
-    /// Whether the app must show its identity as pending (D12): djinn is
-    /// absent, or the vault is Locked. Every other error is a real failure.
     pub fn is_pending(&self) -> bool {
         matches!(
             self,
@@ -71,19 +39,16 @@ impl CustodyClientError {
     }
 }
 
-/// An open custody session against djinn, as one application.
 pub struct CustodyClient {
     inner: AppConnection,
     profile: Option<ProfileId>,
 }
 
 impl CustodyClient {
-    /// Connect to the configured first-party endpoint as `app`.
     pub async fn open(app: AppId) -> Result<Self, CustodyClientError> {
         Self::open_at(&configured_app_endpoint(), app).await
     }
 
-    /// The same, at an explicit endpoint. Tests and receipts use this.
     pub async fn open_at(endpoint: &str, app: AppId) -> Result<Self, CustodyClientError> {
         let route = AppRouteId::new(CUSTODY_ROUTE).expect("the custody route id is valid");
         let inner = AppConnection::open_route_at(endpoint, app, route)
@@ -95,9 +60,6 @@ impl CustodyClient {
         })
     }
 
-    /// Connect to the configured endpoint as `app`, carrying its declaration.
-    /// Djinn then answers only the custody the declaration names and the
-    /// owner grants.
     pub async fn open_declared(
         app: AppId,
         declaration: AppDeclaration,
@@ -105,7 +67,6 @@ impl CustodyClient {
         Self::open_declared_at(&configured_app_endpoint(), app, declaration).await
     }
 
-    /// The same, at an explicit endpoint.
     pub async fn open_declared_at(
         endpoint: &str,
         app: AppId,
@@ -114,7 +75,6 @@ impl CustodyClient {
         Self::open_at_with(endpoint, app, Some(declaration)).await
     }
 
-    /// Connect at `endpoint` as `app`, carrying `declaration` when there is one.
     pub async fn open_at_with(
         endpoint: &str,
         app: AppId,
@@ -133,7 +93,6 @@ impl CustodyClient {
         })
     }
 
-    /// One raw call. The typed calls below are what an app normally uses.
     pub async fn call(&mut self, call: CustodyCall) -> Result<CustodyAnswer, CustodyClientError> {
         let call = match &self.profile {
             Some(profile) if call.answers_as_profile() => CustodyCall::AsProfile {
@@ -148,14 +107,10 @@ impl CustodyClient {
             .await??)
     }
 
-    /// Speak as persona `profile` from now on, without switching djinn to
-    /// it: status, releases, attestations and signatures answer for that
-    /// persona (D13). `None` returns to the persona in use.
     pub fn speak_as(&mut self, profile: Option<ProfileId>) {
         self.profile = profile;
     }
 
-    /// The lock, the protection and the public roots.
     pub async fn status(&mut self) -> Result<ResidentStatus, CustodyClientError> {
         expect_status(self.call(CustodyCall::Status).await?)
     }
@@ -177,17 +132,14 @@ impl CustodyClient {
     pub async fn lock_vault(&mut self) -> Result<(), CustodyClientError> {
         expect_done(self.call(CustodyCall::LockVault).await?)
     }
-    /// The vault's personas, for a picker.
     pub async fn roster(&mut self) -> Result<Roster, CustodyClientError> {
         expect_roster(self.call(CustodyCall::Roster).await?)
     }
 
-    /// Switch the persona in use.
     pub async fn choose_profile(&mut self, profile: ProfileId) -> Result<(), CustodyClientError> {
         expect_done(self.call(CustodyCall::ChooseProfile { profile }).await?)
     }
 
-    /// Mint a persona and switch to it.
     pub async fn create_profile(
         &mut self,
         profile: ProfileId,
@@ -203,7 +155,6 @@ impl CustodyClient {
         )
     }
 
-    /// The bytes of the declared secrets `salts` (persona document D93).
     pub async fn release(
         &mut self,
         source: KeySource,
@@ -212,7 +163,6 @@ impl CustodyClient {
         expect_secrets(self.call(CustodyCall::Release { source, salts }).await?)
     }
 
-    /// The master's attestation for the key `salt` derives.
     pub async fn attest(
         &mut self,
         source: KeySource,
@@ -221,8 +171,6 @@ impl CustodyClient {
         expect_attestation(self.call(CustodyCall::Attest { source, salt }).await?)
     }
 
-    /// Sign `message` inside djinn with the key `salt` derives: the signing
-    /// key's public half and the signature.
     pub async fn sign(
         &mut self,
         source: KeySource,
@@ -239,7 +187,6 @@ impl CustodyClient {
         )
     }
 
-    /// Issue a sited station's grant with the wallet (D17).
     pub async fn issue_station_grant(
         &mut self,
         request: StationGrantRequest,
@@ -254,7 +201,6 @@ impl CustodyClient {
         )
     }
 
-    /// Revoke one delegated device in the wallet.
     pub async fn revoke_device(
         &mut self,
         device_id: DeviceId,
@@ -267,8 +213,6 @@ impl CustodyClient {
         )
     }
 
-    /// Keys derived from `persona`'s current private epoch, released under
-    /// djinn's policy (D11), in request order.
     pub async fn release_epoch_keys(
         &mut self,
         persona: uuid::Uuid,
@@ -285,11 +229,6 @@ impl CustodyClient {
         )
     }
 
-    /// This machine's carrier key for wallet `persona` under `label`.
-    ///
-    /// # Errors
-    ///
-    /// The application's or the custodian's refusal, or a transport error.
     pub async fn device_carrier_key(
         &mut self,
         persona: uuid::Uuid,
@@ -304,11 +243,6 @@ impl CustodyClient {
         expect_device_carrier(self.call(call).await?)
     }
 
-    /// This machine's X25519 key-agreement key for `persona` under `label`.
-    ///
-    /// # Errors
-    ///
-    /// The application's or the custodian's refusal, or a transport error.
     pub async fn device_agreement_key(
         &mut self,
         persona: uuid::Uuid,
@@ -323,11 +257,6 @@ impl CustodyClient {
         expect_device_agreement(self.call(call).await?)
     }
 
-    /// The public key of this machine's author key under `label`.
-    ///
-    /// # Errors
-    ///
-    /// The application's or the custodian's refusal, or a transport error.
     pub async fn device_author_key(
         &mut self,
         persona: uuid::Uuid,
@@ -342,12 +271,6 @@ impl CustodyClient {
         expect_device_author(self.call(call).await?)
     }
 
-    /// Sign `message` in djinn with this machine's author key under `label`:
-    /// the author's public key and the signature.
-    ///
-    /// # Errors
-    ///
-    /// The application's or the custodian's refusal, or a transport error.
     pub async fn device_author_sign(
         &mut self,
         persona: uuid::Uuid,
@@ -364,7 +287,6 @@ impl CustodyClient {
         expect_signature(self.call(call).await?)
     }
 
-    /// Wait until the lock leaves `seen`; the new state.
     pub async fn watch_lock(
         &mut self,
         seen: VaultLockView,
@@ -429,12 +351,8 @@ fn expect_done(answer: CustodyAnswer) -> Result<(), CustodyClientError> {
     }
 }
 
-/// Secrets custody released (persona document D93), in request order, with
-/// the persona they come from. Prints its salts, never a secret.
 pub struct Secrets {
-    /// The persona's master public key.
     pub master: Ed25519PublicKey,
-    /// Each salt with its 32 bytes.
     pub secrets: Vec<(Vec<u8>, Zeroizing<[u8; 32]>)>,
 }
 
@@ -448,7 +366,6 @@ impl std::fmt::Debug for Secrets {
 }
 
 impl Secrets {
-    /// The bytes for `salt`, taken out.
     pub fn take(&mut self, salt: &[u8]) -> Option<Zeroizing<[u8; 32]>> {
         let at = self.secrets.iter().position(|(asked, _)| asked == salt)?;
         Some(self.secrets.swap_remove(at).1)

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::InMemoryProvider;
 use crate::carry::{DeviceId, device_capability_scope};
@@ -68,8 +62,6 @@ fn clean() -> crate::ssh_krl::RevocationLedger {
     crate::ssh_krl::RevocationLedger::new()
 }
 
-/// The plan's first validation: `ssh-key` 0.6 can mint and verify an
-/// Ed25519 certificate, so the projection needs no new dependency.
 #[test]
 fn a_minted_certificate_validates_against_the_ca() {
     let provider = InMemoryProvider::from_seed([1; 32]);
@@ -85,7 +77,6 @@ fn a_minted_certificate_validates_against_the_ca() {
 
     assert!(cert.validate_at(NOW_MS / 1000, [&ca.fingerprint()]).is_ok());
     assert_eq!(cert.cert_type(), CertType::User);
-    // A different CA must not validate it.
     let other = SshCertAuthority::derive(&InMemoryProvider::from_seed([9; 32])).unwrap();
     assert!(
         cert.validate_at(NOW_MS / 1000, [&other.fingerprint()])
@@ -93,7 +84,6 @@ fn a_minted_certificate_validates_against_the_ca() {
     );
 }
 
-/// The CA is a derived key like any other: same master, same CA.
 #[test]
 fn the_ca_key_is_deterministic_and_master_attested() {
     let provider = InMemoryProvider::from_seed([1; 32]);
@@ -113,7 +103,6 @@ fn the_ca_key_is_deterministic_and_master_attested() {
     assert_ne!(first.fingerprint(), other.fingerprint());
 }
 
-/// Actions the grant omits become extensions the certificate lacks.
 #[test]
 fn extensions_are_exactly_the_actions_the_grant_carries() {
     let provider = InMemoryProvider::from_seed([1; 32]);
@@ -146,7 +135,6 @@ fn extensions_are_exactly_the_actions_the_grant_carries() {
     );
 }
 
-/// A certificate must never outlive the authority it projects.
 #[test]
 fn the_window_is_the_grant_intersected_with_the_ttl_ceiling() {
     let provider = InMemoryProvider::from_seed([1; 32]);
@@ -166,29 +154,24 @@ fn the_window_is_the_grant_intersected_with_the_ttl_ceiling() {
     assert_eq!(cert.valid_before(), (NOW_MS + MAX_CERT_TTL_MS) / 1000);
 }
 
-/// Every refusal the mint owes its caller, and the reason it owes it.
 #[test]
 fn minting_refuses_what_it_cannot_honestly_project() {
     let provider = InMemoryProvider::from_seed([1; 32]);
     let ca = SshCertAuthority::derive(&provider).unwrap();
     let subject = PublicKey::from(&subject_key());
 
-    // No ssh.login: the grant is about some other device capability.
     let no_login = grant_with(&provider, &[crate::carry::ACTION_PRIVATE_READ], None);
     assert_eq!(
         ca.mint_user_cert(&request(&no_login, &subject, &clean()), NOW_MS),
         Err(CertMintError::NoLoginAction)
     );
 
-    // Expired.
     let expired = grant_with(&provider, &[ACTION_SSH_LOGIN], Some(NOW_MS - 1));
     assert_eq!(
         ca.mint_user_cert(&request(&expired, &subject, &clean()), NOW_MS),
         Err(CertMintError::OutsideGrantWindow { at_ms: NOW_MS })
     );
 
-    // Tampered: the check fails at the signature, so the projection never
-    // begins.
     let mut tampered = grant_with(&provider, &[ACTION_SSH_LOGIN], None);
     tampered
         .certificate
@@ -200,7 +183,6 @@ fn minting_refuses_what_it_cannot_honestly_project() {
         Err(CertMintError::UnverifiedGrant(CheckFault::BadSignature))
     );
 
-    // No principals is OpenSSH's "golden ticket": valid everywhere.
     let grant = grant_with(&provider, &[ACTION_SSH_LOGIN], None);
     let empty = clean();
     let mut bare = request(&grant, &subject, &empty);
@@ -210,7 +192,6 @@ fn minting_refuses_what_it_cannot_honestly_project() {
         Err(CertMintError::NoPrincipals)
     );
 
-    // A grant from another application's vocabulary.
     let mut foreign_cert = grant.certificate.clone();
     foreign_cert.scope.domain = "moot".into();
     let foreign = SignedDelegationCertificate::issue(&provider, foreign_cert).unwrap();
@@ -220,8 +201,6 @@ fn minting_refuses_what_it_cannot_honestly_project() {
     );
 }
 
-/// The key id is the grant id, which is what makes revocation possible
-/// without a second ledger.
 #[test]
 fn the_key_id_is_the_grant_id() {
     let provider = InMemoryProvider::from_seed([1; 32]);
@@ -261,10 +240,6 @@ fn a_host_certificate_names_its_hostnames() {
     );
 }
 
-/// Known answers for what the CA puts on the wire: its `TrustedUserCAKeys`
-/// line, its fingerprint, and a user and a host certificate minted from fixed
-/// inputs. Ed25519 signing is deterministic, so the certificates are fixed
-/// bytes. Recorded with ssh-key 0.6.7; an ssh-key move must leave them as is.
 #[test]
 fn ca_line_fingerprint_and_certificates_are_known_answers() {
     let provider = InMemoryProvider::from_seed([1; 32]);

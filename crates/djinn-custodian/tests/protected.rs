@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The custodian as a real process on Linux in protected mode (no
-//! `development`), against a temporary root and vault. Ignored by default:
-//! it needs Landlock ABI 6, the system bus and `ssh-keygen`, and at a
-//! desktop session it raises a real polkit dialog.
-//!
-//! `cargo test -p djinn-custodian --test protected -- --ignored --nocapture`
-//!
-//! Failures name answer variants and refusal codes only; key and seed bytes
-//! are never printed.
-
 #![cfg(target_os = "linux")]
 
 use std::collections::BTreeSet;
@@ -31,14 +15,12 @@ use insigne::delegation::{CapabilityScope, DelegationCertificate, DelegationPare
 
 const PASSPHRASE: &str = "protected run passphrase";
 const WAIT: Duration = Duration::from_secs(30);
-/// The salt Djinn signs carriage leases under (persona document D30).
 const LEASE_SALT: &[u8] = b"mere.graphshell/carriage-lease-key/v1";
 
 fn binary() -> &'static str {
     env!("CARGO_BIN_EXE_djinn-custodian")
 }
 
-/// The answer's variant name or the refusal code; nothing else.
 fn shape(outcome: &Outcome) -> String {
     match outcome {
         Outcome::Success { answer } => {
@@ -50,7 +32,6 @@ fn shape(outcome: &Outcome) -> String {
     }
 }
 
-/// The serving custodian; killed however the test ends.
 struct Serving(Child);
 
 impl Drop for Serving {
@@ -92,7 +73,6 @@ fn protected_mode_on_this_host() {
     let done = init.wait_with_output().unwrap();
     assert!(done.status.success(), "init: {}", String::from_utf8_lossy(&done.stderr));
 
-    // Serve with no `development` in the configuration: protected mode.
     let log_path = root.join("custodian.stderr");
     let mut serving = Serving(
         Command::new(binary())
@@ -136,8 +116,6 @@ fn protected_mode_on_this_host() {
         Outcome::Success { answer: Answer::Status { status } } => {
             assert!(!status.locked);
             assert_eq!(status.profile.as_deref(), Some("work"));
-            // This isolated Linux process has neither an OS wallet store nor
-            // an opened wallet padlock. A profile unlock cannot create one.
             let reason = status.wallet_carry.as_deref().expect("why the wallet is pending");
             assert!(reason.contains("no open sealed store"), "{reason}");
             assert!(!reason.contains(PASSPHRASE));
@@ -147,7 +125,6 @@ fn protected_mode_on_this_host() {
         other => panic!("status: {}", shape(&other)),
     };
 
-    // Per-generation grants ride the unlock alone.
     assert_eq!(shape(&client.call(release(), WAIT)), "success:Secrets");
     let lease = Operation::SignDerived {
         source: Source::Persona,
@@ -167,7 +144,6 @@ fn protected_mode_on_this_host() {
         other => panic!("face --json: {}", shape(&other)),
     }
 
-    // An operator key made here; only its public half is read.
     let key = root.join("opkey");
     let made = Command::new("ssh-keygen").args(["-q", "-t", "ed25519", "-N", "", "-f", key.to_str().unwrap()]).status();
     assert!(made.is_ok_and(|status| status.success()), "ssh-keygen made no key");
@@ -191,8 +167,6 @@ fn protected_mode_on_this_host() {
         other => panic!("mint: {}", shape(&other)),
     }
 
-    // The per-operation grant asks the owner. With no agent (SSH, or polkit
-    // not declaring the action) it refuses; at a desktop the owner decides.
     let statement = DelegationCertificate::new(
         DelegationParent::Root([7; 32]),
         master,

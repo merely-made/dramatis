@@ -1,14 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! The owner's unlock is the unlocking principal's consent for that
-//! generation (custody D20); nobody else's, and never a root signature's.
-
 use super::*;
 use crate::core::Decider;
 
 impl Harness {
-    /// Unlock as a principal that holds no release grant, so Djinn has no consent yet.
     pub fn unlock_apart(&mut self) {
         let other = self.open(Peer::Unix { uid: 1002, gid: 1002, pid: Some(9) });
         self.unlock(other);
@@ -60,20 +53,16 @@ fn the_unlocking_principal_releases_without_a_petition_and_each_unlock_consents_
     assert!(matches!(outcome_for(&effects, session, id), Some(Outcome::Success { .. })), "no petition after unlock");
     assert!(prompt_in(&effects).is_none());
 
-    // Another principal did not unlock, so it still petitions.
     let (id, effects) = h.request(tool, release(&["mesh-author"]));
     assert!(outcome_for(&effects, tool, id).is_none());
     assert_eq!(prompt_in(&effects).expect("petitioned").principal, "tool");
-    // Petitions are heard one at a time; settle this one so the next is heard.
     let (denied, _) = h.core.decide(Decider::Mechanism, id, &prompt_in(&effects).unwrap().digest, h.core.generation(), false, h.now);
     denied.unwrap();
 
-    // Root signing stays per-operation.
     let (id, effects) = h.request(session, root());
     assert!(outcome_for(&effects, session, id).is_none());
     assert_eq!(prompt_in(&effects).expect("petitioned").operation, "sign");
 
-    // A lock drops the consent; the next unlock is a new generation and records it afresh.
     assert!(matches!(h.outcome(session, Operation::Lock {}), Outcome::Success { .. }));
     assert_eq!(code(&h.outcome(session, release(&["mesh-author"]))), "locked");
     h.unlock(session);

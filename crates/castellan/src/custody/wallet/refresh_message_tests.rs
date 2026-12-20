@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A refresh after a rotation, between a first machine and one it enrolled
-//! (persona document D47 to D50): taken once, in order, by its own device.
-
 use std::io::ErrorKind;
 use std::path::Path;
 
@@ -26,8 +17,6 @@ fn tag(n: u8) -> String {
     char::from(b'a' + n).to_string().repeat(16)
 }
 
-/// Enrol `local` from the first machine at `first`: the bundle, and the
-/// second machine's end of the pairing.
 fn enrol(
     first: &Path,
     local: &LocalDeviceIdentity,
@@ -101,13 +90,11 @@ fn a_refresh_moves_an_enrolled_machine_to_the_new_epoch_once_and_in_order() {
     assert_eq!(head(&second), head(&first));
     assert_eq!(head(&first).2, 0);
 
-    // With no rotation since the pairing there is nothing newer to take.
     assert_eq!(
         refused(&second, &refresh_for(&first, &stays)),
         ErrorKind::AlreadyExists
     );
 
-    // Revoking one device rotates, counts, and names its tag to unlist.
     assert!(
         revoked_document_tags(&first, fixture_persona())
             .unwrap()
@@ -124,7 +111,6 @@ fn a_refresh_moves_an_enrolled_machine_to_the_new_epoch_once_and_in_order() {
         make_remote_auth_refresh(&first, gone.device_id, fixture_persona(), DOCUMENT.into());
     assert_eq!(revoked.unwrap_err().kind(), ErrorKind::PermissionDenied);
 
-    // Another device's refresh and a changed one do not open here.
     let ours = refresh_for(&first, &stays);
     assert_eq!(
         refused(&second, &refresh_for(&first, &other)),
@@ -134,7 +120,6 @@ fn a_refresh_moves_an_enrolled_machine_to_the_new_epoch_once_and_in_order() {
     *changed.sealed.last_mut().unwrap() ^= 1;
     assert_eq!(refused(&second, &changed), ErrorKind::PermissionDenied);
 
-    // Its own is checked without a write, then installed.
     let before = tree(&second);
     let opened = check_remote_auth_refresh(&second, &ours).unwrap();
     assert_eq!(tree(&second), before);
@@ -146,13 +131,11 @@ fn a_refresh_moves_an_enrolled_machine_to_the_new_epoch_once_and_in_order() {
     );
     install_remote_auth_refresh(&second, opened).unwrap();
     assert_eq!(head(&second), head(&first));
-    // The epoch it read under before is still held.
     let staged = load_persona_epoch_bridge(&second, fixture_persona())
         .unwrap()
         .unwrap();
     assert_eq!(staged.epochs.len(), 2);
 
-    // Taken again, and after a later rotation, the earlier one is refused.
     assert_eq!(refused(&second, &ours), ErrorKind::AlreadyExists);
     revoke_remote_auth_device(&first, other.device_id, &masters()[..]).unwrap();
     let later = refresh_for(&first, &stays);
@@ -177,7 +160,6 @@ fn a_machine_that_kept_no_wrapping_key_takes_no_refresh() {
     enrol(&first, &gone, 4);
     let (bundle, pairing) = enrol(&first, &stays, 5);
     save_local_device_identity(&second, &stays).unwrap();
-    // Installed as before P3d: the enrollment alone, the key not kept.
     let body = pairing.open_bundle(&bundle).unwrap();
     install_remote_auth_enrollment_bundle_with_wrapping_key(
         &second,

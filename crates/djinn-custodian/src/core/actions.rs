@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl Core {
@@ -59,7 +53,6 @@ impl Core {
         }
     }
 
-    /// Run one authorized operation against the vault, wallet or catalog.
     pub(super) fn perform(&mut self, operation: Operation) -> Outcome {
         let success = |answer| Outcome::Success { answer };
         let refuse = |refusal: Refusal| Outcome::refused(refusal.0);
@@ -305,8 +298,6 @@ impl Core {
             return Outcome::refused("generation-exhausted");
         }
         if !self.vault.is_locked() {
-            // An idempotent unlock request is not fresh owner authorization.
-            // In particular it must not slide an existing absolute deadline.
             return Outcome::Success { answer: Answer::Unlocked { generation: self.generation } };
         }
         let deadline = match self.config.max_unlocked_seconds {
@@ -332,8 +323,6 @@ impl Core {
         }
     }
 
-    /// The owner's unlock is the unlocking principal's consent for this
-    /// generation (custody D20). Root signing stays per-operation.
     fn consent_by_unlock(&mut self, principal: &Principal) {
         let per_generation = Consent::PerGeneration.name();
         for (index, scope) in principal.scopes().iter().enumerate() {
@@ -343,7 +332,6 @@ impl Core {
         }
     }
 
-    /// Close admission, drop the root and every grant, persist the barrier.
     pub(super) fn lock(&mut self, effects: &mut Effects) -> LockReport {
         self.unlock_deadline = None;
         let was_unlocked = !self.vault.is_locked();
@@ -355,8 +343,6 @@ impl Core {
         let report = LockReport {
             generation: self.generation,
             memory_locked: true,
-            // Operations run to completion under the custodian's lock before
-            // this one starts; petitions were cancelled above.
             drained: true,
             durable,
         };

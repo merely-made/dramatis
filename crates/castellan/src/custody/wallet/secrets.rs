@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The unlock ladder and the sealed-record stores it opens, plus the identity
-//! seed those stores are keyed from.
-//!
-//! Startup-unlock mode is device policy (`device_settings_store`), so it is
-//! read here rather than modelled in `personae::carry`: the carry model
-//! travels, this policy is about one machine.
-
 use std::path::Path;
 use std::{fs, io};
 
@@ -35,8 +22,6 @@ pub(super) fn wallet_startup_unlock_mode(data_root: &Path) -> StartupUnlockMode 
         .unwrap_or_default()
 }
 
-/// Whether this launch's startup policy is Prompt or Locked with no session
-/// unlock active, so no sealed store opens for the wallet's local secrets.
 pub(super) fn wallet_startup_policy_locked(data_root: &Path) -> bool {
     !root::session_active(data_root)
         && matches!(
@@ -60,8 +45,6 @@ pub(super) fn looks_like_sealed_record(path: &Path) -> bool {
         && object.contains_key("ciphertext")
 }
 
-/// The wallet's local sealed store: keyed by the padlock's root (or a legacy
-/// auto-unlock root not yet migrated) when one is open this launch.
 pub(super) fn wallet_local_secret_store(
     data_root: &Path,
 ) -> io::Result<Option<SealedRecordStorage>> {
@@ -106,11 +89,6 @@ pub(super) fn wallet_persona_secret_store(
     Ok(None)
 }
 
-/// Load the shared master seed, or `None` when the file is absent or its
-/// sealed record is locked under the current startup policy.
-///
-/// A sealed-read failure is returned. A raw legacy seed is refused with
-/// `WalletSecretRefusal::LegacyRaw`, never read (custody D5).
 pub fn load_identity_seed(data_root: &Path) -> io::Result<Option<[u8; 32]>> {
     let path = identity_seed_path(data_root);
     if !path.is_file() {
@@ -125,12 +103,6 @@ pub fn load_identity_seed(data_root: &Path) -> io::Result<Option<[u8; 32]>> {
         .map_err(io_backend_error)
 }
 
-/// Read the shared master seed without creating a local unlock root.
-///
-/// An accessible sealed record is decrypted in place; one unavailable under
-/// the current startup lock policy returns `None` so callers can refuse the
-/// operation before creating any other state. A raw legacy seed is refused
-/// as in [`load_identity_seed`].
 pub fn load_identity_seed_read_only(data_root: &Path) -> io::Result<Option<[u8; 32]>> {
     let path = identity_seed_path(data_root);
     if !path.is_file() {
@@ -150,8 +122,6 @@ fn relative_to<'a>(data_root: &Path, path: &'a Path) -> &'a Path {
         .expect("wallet path under data root")
 }
 
-/// Whether the startup seed record exists but is currently inaccessible because
-/// the install stayed locked at launch.
 pub fn identity_seed_locked_at_startup(data_root: &Path) -> bool {
     let path = identity_seed_path(data_root);
     path.is_file()
@@ -159,13 +129,10 @@ pub fn identity_seed_locked_at_startup(data_root: &Path) -> bool {
         && load_identity_seed(data_root).ok().flatten().is_none()
 }
 
-/// Whether any device-local sealed wallet secret is still unavailable this launch.
 pub fn wallet_local_secrets_locked(data_root: &Path) -> bool {
     identity_seed_locked_at_startup(data_root) || local_device_identity_locked_at_startup(data_root)
 }
 
-/// Explicitly unlock device-local sealed wallet secrets with the local OS store for this
-/// session only, without changing the persisted startup policy.
 pub fn unlock_wallet_with_auto_os(data_root: &Path) -> io::Result<bool> {
     let Some(key) = root::auto_root(data_root, Access::Create)? else {
         return Ok(false);
@@ -179,14 +146,10 @@ pub fn unlock_wallet_with_auto_os(data_root: &Path) -> io::Result<bool> {
     Ok(unlocked)
 }
 
-/// Clear the session-scoped explicit unlock override so later secret loads respect the
-/// persisted startup policy again.
 pub fn relock_wallet_after_manual_unlock(data_root: &Path) {
     root::clear_session(data_root);
 }
 
-/// Save the shared master seed as a sealed record. With no sealed store this
-/// is `WalletSecretRefusal::NoSealedStore` and nothing is written.
 pub fn save_identity_seed(data_root: &Path, seed: [u8; 32]) -> io::Result<()> {
     let path = identity_seed_path(data_root);
     let store =

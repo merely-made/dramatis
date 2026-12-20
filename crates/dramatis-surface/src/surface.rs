@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The endpoint a host mounts.
 use std::collections::BTreeMap;
 
 use chirograph::{
@@ -26,23 +19,13 @@ use crate::cards::{ModelCard, Target, model};
 use crate::intents::*;
 use crate::state::{Reply, Request, State};
 
-/// The projection session this surface serves.
 pub const SURFACE_SESSION: &str = "native:dramatis";
 
-/// How the surface reaches Djinn, without blocking its caller.
-///
-/// A request is sent and its reply comes back later through `drain`, because
-/// Djinn may wait on the person at a native prompt. [`crate::Worker`] is the
-/// real implementation; tests supply a recording one.
 pub trait Custody {
-    /// Send one request. The previous request has already been answered.
     fn send(&mut self, request: Request);
-    /// Replies that arrived since the last call, each with whether it answers
-    /// a request the person made (as opposed to a background reading).
     fn drain(&mut self) -> Vec<(Reply, bool)>;
 }
 
-/// A host that chooses its custody at run time boxes it.
 impl<C: Custody + ?Sized> Custody for Box<C> {
     fn send(&mut self, request: Request) {
         (**self).send(request);
@@ -77,7 +60,6 @@ const WIDTH: f32 = 360.0;
 const HEIGHT: f32 = 136.0;
 const GAP: f32 = 16.0;
 
-/// Dramatis's projection endpoint over a [`Custody`].
 pub struct DramatisSurface<C: Custody> {
     custody: C,
     state: State,
@@ -105,7 +87,6 @@ impl<C: Custody> DramatisSurface<C> {
         self.session.clone()
     }
 
-    /// The request a host passes to [`ProjectionSource::snapshot`].
     pub fn request(&self) -> ProjectionRequest {
         ProjectionRequest {
             version: ProtocolVersion::V1,
@@ -114,15 +95,10 @@ impl<C: Custody> DramatisSurface<C> {
         }
     }
 
-    /// The custody state the cards are built from, for hosts and tests that
-    /// read it directly.
     pub fn state(&self) -> &State {
         &self.state
     }
 
-    /// Take in what the worker has answered. Background readings do not
-    /// erase an acknowledged owner action, and none replaces a request still
-    /// in flight, as the application did.
     pub fn pump(&mut self) {
         for (reply, owned) in self.custody.drain() {
             if owned {
@@ -206,8 +182,6 @@ impl<C: Custody> DramatisSurface<C> {
             session: self.session(),
             scene,
             presentation,
-            // The public cards name stores and titles. Nothing here is worth
-            // keeping past the session or exporting.
             cache_policy: CachePolicy {
                 retention: CacheRetention::MemoryOnly,
                 expires_at_ms: None,
@@ -216,7 +190,6 @@ impl<C: Custody> DramatisSurface<C> {
         })
     }
 
-    /// What `intent` means on the card the host acted on.
     fn request_for(
         &self,
         card: &ModelCard,
@@ -279,8 +252,6 @@ impl<C: Custody> PresentationSource for DramatisSurface<C> {
 impl<C: Custody> IntentSink for DramatisSurface<C> {
     type Error = SurfaceError;
 
-    /// Queue one request. Returns at once: Djinn may be waiting on the person,
-    /// and the answer arrives in the next snapshot.
     fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, Self::Error> {
         if intent.session != self.session {
             return Err(SurfaceError::WrongSession);

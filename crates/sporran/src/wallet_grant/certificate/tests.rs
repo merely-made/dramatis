@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use personae::carry::{ACTION_TRANSPORT_EGRESS, KeyEpochId};
 use personae::carry::{DevicePublicKey, issue_persona_device_grant};
 
@@ -12,7 +6,6 @@ use super::*;
 const WALLET_SEED: [u8; 32] = [0x6d; 32];
 const NOW_MS: u64 = 1_770_000_000_000;
 
-/// Profile master `n` (persona document D21).
 fn master(n: u8) -> personae::InMemoryProvider {
     personae::InMemoryProvider::from_seed([n; 32])
 }
@@ -26,7 +19,6 @@ fn persona() -> PersonaId {
     persona_of(1)
 }
 
-/// Custody's lookup over masters 1 and 2.
 fn lookup(id: PersonaId) -> Result<personae::InMemoryProvider, personae::delegation::DelegationError> {
     (1..=2)
         .find(|&n| persona_of(n) == id)
@@ -87,9 +79,6 @@ fn an_absent_certificate_reads_as_none() {
     );
 }
 
-/// The reason the split exists. Under the old envelope this operation
-/// re-signed the capability and produced a new content ref for a
-/// statement that had not changed.
 #[test]
 fn appending_an_epoch_leaves_the_certificate_untouched() {
     let root = tempfile::tempdir().unwrap();
@@ -146,8 +135,6 @@ fn a_private_read_grant_with_matching_material_passes() {
     .unwrap();
 }
 
-/// A grant that never promised private reading owes no carriage, so the
-/// invariant must not fire on it.
 #[test]
 fn a_transport_only_grant_needs_no_epoch_material() {
     let root = tempfile::tempdir().unwrap();
@@ -178,8 +165,6 @@ fn issue_set(actions: &[&str], personas: &[PersonaId]) -> DeviceGrantSet {
     .expect("issuing the grant set")
 }
 
-/// The station shape end to end: one file on disk, and reading it back
-/// without being told which personas to look for still recovers the set.
 #[test]
 fn a_station_set_round_trips_through_storage() {
     let root = tempfile::tempdir().unwrap();
@@ -223,8 +208,6 @@ fn an_unknown_device_loads_as_an_empty_set() {
     assert!(set.is_empty());
 }
 
-/// The roster keeps one ref per device, so that ref has to move whenever
-/// any member of the set does.
 #[test]
 fn the_set_ref_tracks_every_member() {
     let station = issue_set(&[ACTION_TRANSPORT_EGRESS], &[]);
@@ -246,7 +229,6 @@ fn the_set_ref_tracks_every_member() {
     );
 }
 
-/// D239: a record ciborium wrote, fields in declaration order, is refused.
 #[test]
 fn a_record_in_ciborium_field_order_is_refused() {
     let mut record = WrappedEpochRecord::new(grant(&[ACTION_PRIVATE_READ]).certificate.id());

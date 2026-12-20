@@ -1,20 +1,10 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Content refs for carry records: [`CarryRef`] and its display/serde forms.
-
 use std::fmt;
 use std::str::FromStr;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// The hash function behind a [`CarryRef`]. BLAKE3-256 today.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CarryHashFn {
-    /// BLAKE3-256, 32-byte digest.
     Blake3,
 }
 
@@ -26,8 +16,6 @@ impl CarryHashFn {
     }
 }
 
-/// A content ref in a carry record: a digest tagged with the function that
-/// produced it, serialized as the display string `<fn>:<hex>`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CarryRef {
     func: CarryHashFn,
@@ -35,7 +23,6 @@ pub struct CarryRef {
 }
 
 impl CarryRef {
-    /// Compute the BLAKE3-256 ref of a byte slice.
     pub fn of(bytes: &[u8]) -> Self {
         Self {
             func: CarryHashFn::Blake3,
@@ -43,12 +30,10 @@ impl CarryRef {
         }
     }
 
-    /// The raw digest bytes.
     pub fn digest(&self) -> &[u8; 32] {
         &self.digest
     }
 
-    /// The hash function tag.
     pub fn func(&self) -> CarryHashFn {
         self.func
     }
@@ -70,7 +55,6 @@ impl fmt::Debug for CarryRef {
     }
 }
 
-/// Error parsing a [`CarryRef`] display string.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CarryRefParseError(String);
 

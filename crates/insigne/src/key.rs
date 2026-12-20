@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Public keys, typed by the family that minted them.
-//!
-//! A 32-byte Ed25519 key and a 32-byte Nostr key are not the same thing, so a
-//! key carries its family. Each family keeps its own standard text form: the
-//! multicodec families are written as `did:key` (base58btc multibase over a
-//! multicodec prefix), and a Reticulum identity, which has no multicodec, is
-//! written the way Reticulum's `rnid` exports one, as 128 lowercase hex
-//! characters.
-
 use core::fmt;
 use core::str::FromStr;
 
@@ -26,42 +11,23 @@ const ED25519_CODEC: [u8; 2] = [0xed, 0x01];
 const SECP256K1_CODEC: [u8; 2] = [0xe7, 0x01];
 const P256_CODEC: [u8; 2] = [0x80, 0x24];
 
-/// A public key and the family it belongs to.
-///
-/// insigne's lowest grade, the bare key: continuity, "same me as last time".
-/// Plain data, like everything insigne's core holds. Nothing here verifies a
-/// signature, so a keeper of keys such as gaz takes on no cryptography.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TypedKey {
-    /// Ed25519: what `personae` mints, and what murm, iroh and the mesh sign
-    /// with.
     Ed25519([u8; 32]),
-    /// A compressed secp256k1 point: atproto signing and rotation keys, and
-    /// Nostr keys lifted from x-only form.
     Secp256k1([u8; 33]),
-    /// A compressed P-256 point: most atproto signing keys issued today.
     P256([u8; 33]),
-    /// A whole Reticulum identity: the X25519 exchange half, then the Ed25519
-    /// signing half. Reticulum fingerprints the two together, so they are
-    /// never split.
     Reticulum([u8; 64]),
 }
 
-/// Which family a [`TypedKey`] belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum KeyAlgorithm {
-    /// Ed25519.
     Ed25519,
-    /// secp256k1, compressed.
     Secp256k1,
-    /// P-256, compressed.
     P256,
-    /// A Reticulum identity, X25519 then Ed25519.
     Reticulum,
 }
 
 impl KeyAlgorithm {
-    /// insigne's own tag for the binary form. The text form carries the standard.
     const fn tag(self) -> u8 {
         match self {
             Self::Ed25519 => 1,
@@ -73,33 +39,24 @@ impl KeyAlgorithm {
 }
 
 impl TypedKey {
-    /// Wrap an Ed25519 public key.
     pub const fn ed25519(bytes: [u8; 32]) -> Self {
         Self::Ed25519(bytes)
     }
 
-    /// Wrap a compressed secp256k1 point.
     pub fn secp256k1(bytes: [u8; 33]) -> Result<Self, KeyParseError> {
         compressed(&bytes)?;
         Ok(Self::Secp256k1(bytes))
     }
 
-    /// Wrap a compressed P-256 point.
     pub fn p256(bytes: [u8; 33]) -> Result<Self, KeyParseError> {
         compressed(&bytes)?;
         Ok(Self::P256(bytes))
     }
 
-    /// Wrap a whole Reticulum public identity, X25519 half first, as
-    /// `RNS.Identity.get_public_key()` returns it.
     pub const fn reticulum(bytes: [u8; 64]) -> Self {
         Self::Reticulum(bytes)
     }
 
-    /// Lift a Nostr x-only key (BIP-340) into compressed form.
-    ///
-    /// Lossless: BIP-340 fixes the point with the even Y, which is the `0x02`
-    /// prefix.
     pub fn from_nostr_x_only(x: [u8; 32]) -> Self {
         let mut bytes = [0u8; 33];
         bytes[0] = 0x02;
@@ -107,7 +64,6 @@ impl TypedKey {
         Self::Secp256k1(bytes)
     }
 
-    /// Which family this key belongs to.
     pub const fn algorithm(&self) -> KeyAlgorithm {
         match self {
             Self::Ed25519(_) => KeyAlgorithm::Ed25519,
@@ -117,7 +73,6 @@ impl TypedKey {
         }
     }
 
-    /// The raw key bytes, for handing to a verifier that does own crypto.
     pub fn as_bytes(&self) -> &[u8] {
         match self {
             Self::Ed25519(bytes) => bytes,
@@ -126,7 +81,6 @@ impl TypedKey {
         }
     }
 
-    /// The family's standard text form: a `did:key`, or `rnid`'s hex.
     pub fn to_text(&self) -> String {
         match self {
             Self::Ed25519(bytes) => did_key(ED25519_CODEC, bytes),
@@ -136,13 +90,10 @@ impl TypedKey {
         }
     }
 
-    /// The first eight hex characters of the key bytes, for logs and compact
-    /// UI. A prefix is never an identity: compare whole keys.
     pub fn short(&self) -> String {
         hex_encode(&self.as_bytes()[..4])
     }
 
-    /// Read the binary form: one tag byte, then the key bytes.
     fn from_tagged(tagged: &[u8]) -> Result<Self, KeyParseError> {
         let Some((&tag, key)) = tagged.split_first() else {
             return Err(KeyParseError::Length {
@@ -207,8 +158,6 @@ fn compressed(bytes: &[u8; 33]) -> Result<(), KeyParseError> {
 impl FromStr for TypedKey {
     type Err = KeyParseError;
 
-    /// Read a `did:key`, or a Reticulum identity as `rnid` writes it (either
-    /// case is accepted; insigne writes lowercase).
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         if let Some(multibase) = text.strip_prefix(DID_KEY) {
             return from_did_key(multibase);
@@ -222,24 +171,18 @@ impl FromStr for TypedKey {
     }
 }
 
-/// The standard text form, so a key round-trips through `to_string` and
-/// `parse`.
 impl fmt::Display for TypedKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.to_text())
     }
 }
 
-/// Abbreviated, so a log line stays readable.
 impl fmt::Debug for TypedKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{:?}({})", self.algorithm(), self.short())
     }
 }
 
-/// The text form in human-readable formats, so a stored book stays readable
-/// and a key can serve as a JSON string. Binary formats get the tag and the
-/// raw bytes.
 impl Serialize for TypedKey {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         if serializer.is_human_readable() {
@@ -296,27 +239,17 @@ impl<'de> Visitor<'de> for TaggedVisitor {
     }
 }
 
-/// Why text or bytes were not a key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyParseError {
-    /// Neither a `did:key` nor a 128-character Reticulum identity.
     Form,
-    /// A `did:key` whose multibase is not base58btc (`z`).
     Multibase,
-    /// A character outside the base58btc alphabet.
     Base58,
-    /// A multicodec prefix, or a binary tag, insigne does not hold.
     Codec,
-    /// The right family, the wrong number of bytes.
     Length {
-        /// How many bytes the family takes.
         expected: usize,
-        /// How many were supplied.
         found: usize,
     },
-    /// A secp256k1 or P-256 key that is not a compressed point.
     NotCompressed,
-    /// A Reticulum identity with a character outside `[0-9a-fA-F]`.
     Hex,
 }
 
@@ -344,18 +277,14 @@ impl core::error::Error for KeyParseError {}
 mod tests {
     use super::*;
 
-    // The did:key spec's own worked example.
     const SPEC_ED25519: &str = "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK";
     const SPEC_ED25519_HEX: &str =
         "2e6fcce36701dc791488e0d0b1745cc1e33a4c1c9fcc41c63bd343dbbe0970e6";
-    // bsky.app's live atproto signing key, from its PLC document.
     const BSKY_SECP256K1: &str = "did:key:zQ3shQo6TF2moaqMTrUZEM1jeuYRQXeHEx4evX9751y2qPqRA";
     const BSKY_SECP256K1_HEX: &str =
         "023249d921a1da482dc7117e9451bf2ae48ef641dc87bd9c9ea3648f3e81cce249";
-    // A live P-256 signing key from a 2026-08-01 PLC export sample.
     const PLC_P256: &str = "did:key:zDnaeyxJYdUvhr4FR6YwqWXutZp6YzQP4wisXUFaftZpyB4wY";
     const PLC_P256_HEX: &str = "03f217243a9bb95f6c851b406f50c5a167b9fe81de8d470abbee15801120449cb7";
-    // Project-selected 64-byte parser fixture; not an identity ownership proof.
     const RNS_IDENTITY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f";
 
     fn from_hex<const N: usize>(text: &str) -> [u8; N] {
@@ -377,10 +306,6 @@ mod tests {
         }
     }
 
-    // Written by insigne's own base58 encoder before `bs58` replaced it
-    // (persona document D16): seeds 0, 1, 0x7f and 0xff, Ed25519 as
-    // `[seed; 32]`, secp256k1 as `02` then `[seed; 32]`, P-256 as `03` then
-    // `[seed; 32]`.
     const PRE_BS58: [(u8, &str, &str, &str); 4] = [
         (
             0,
@@ -426,14 +351,11 @@ mod tests {
                 assert_eq!(text.parse::<TypedKey>(), Ok(key));
             }
         }
-        // The fixtures from the specs and live records, and the Reticulum
-        // hex, which base58 never touched.
         for text in [SPEC_ED25519, BSKY_SECP256K1, PLC_P256, RNS_IDENTITY] {
             assert_eq!(text.parse::<TypedKey>().unwrap().to_text(), text);
         }
     }
 
-    // The examples published in the IETF base58 draft (draft-msporny-base58).
     #[test]
     fn bs58_matches_the_draft_vectors() {
         let vectors: [(&[u8], &str); 3] = [
@@ -489,7 +411,6 @@ mod tests {
             ("alice", KeyParseError::Form),
             ("did:key:f00", KeyParseError::Multibase),
             ("did:key:z0OIl", KeyParseError::Base58),
-            // A valid base58 payload whose prefix is no family insigne holds.
             ("did:key:z2NEpo7TZRRrLZSi2U", KeyParseError::Codec),
         ];
         for (text, error) in cases {
@@ -542,7 +463,6 @@ mod tests {
         for text in [SPEC_ED25519, BSKY_SECP256K1, PLC_P256, RNS_IDENTITY] {
             let key: TypedKey = text.parse().unwrap();
             let bytes = postcard::to_allocvec(&key).unwrap();
-            // A length prefix, the tag, then the key: no text form inside.
             assert_eq!(bytes.len(), 2 + key.as_bytes().len(), "{text}");
             assert_eq!(bytes[1], key.algorithm().tag());
             assert_eq!(postcard::from_bytes::<TypedKey>(&bytes).unwrap(), key);
@@ -551,7 +471,6 @@ mod tests {
 
     #[test]
     fn a_bad_binary_tag_fails_to_deserialize() {
-        // postcard bytes: length 3, then tag 9 (no family), then two bytes.
         let error = postcard::from_bytes::<TypedKey>(&[3, 9, 1, 2]).unwrap_err();
         assert!(
             matches!(error, postcard::Error::SerdeDeCustom),

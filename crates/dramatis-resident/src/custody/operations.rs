@@ -1,15 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// Derive `requests` from `persona`'s current private epoch under
-/// `data_root`, each checked against `policy`, in this process. Only builds
-/// with `in-process-custody` (tests and receipt hosts) have it; a resident
-/// with a custodian asks [`crate::custody_host::ResidentCustody::epoch_keys`].
 #[cfg(feature = "in-process-custody")]
 pub fn epoch_keys(
     policy: &ReleasePolicy,
@@ -42,8 +32,6 @@ pub fn epoch_keys(
         .collect()
 }
 
-/// The secret bytes of `salts` from `source` (persona document D93). The
-/// declaration and grant admitted them as secrets; the floors hold here.
 pub(super) async fn release(
     keeper: &Keeper,
     app: &AppId,
@@ -68,7 +56,6 @@ pub(super) async fn release(
     Ok(CustodyAnswer::Secrets { master, secrets })
 }
 
-/// The root's attestation of `salt`'s key; no key crosses.
 pub(super) async fn attest(
     keeper: &Keeper,
     source: KeySource,
@@ -85,9 +72,6 @@ pub(super) async fn attest(
         .map(CustodyAnswer::Attestation)
 }
 
-/// Sign `message` with `salt`'s key where the key is; only the signature
-/// crosses. A Graphshell guest delegation is decoded and checked for its
-/// audience, issuer and scope key before it is signed.
 pub(super) async fn sign(
     keeper: &Keeper,
     source: KeySource,
@@ -118,8 +102,6 @@ pub(super) async fn sign(
     })
 }
 
-/// Refuse while the vault is Locked: every act and release waits for an
-/// unlock (D12).
 pub(super) fn unlocked(keeper: &Keeper) -> Result<(), CustodyRefusal> {
     match keeper.is_locked() {
         true => Err(CustodyRefusal::Locked),
@@ -131,8 +113,6 @@ pub(super) fn status(keeper: &Keeper) -> Result<ResidentStatus, CustodyRefusal> 
     keeper.host().application_status(keeper.wallet_root().as_deref())
 }
 
-/// The roster from the keeper's public view, which it keeps while Locked
-/// (vault lock ruling 11), so a picker draws either way.
 pub(super) fn roster(keeper: &Keeper) -> Result<Roster, CustodyRefusal> {
     let snapshot = keeper.snapshot().map_err(failed)?;
     let mut entries: Vec<RosterEntry> = snapshot

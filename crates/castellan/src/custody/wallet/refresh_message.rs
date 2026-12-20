@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The refresh message after a rotation (persona document D47 to D49). The
-//! first machine makes one for a device it enrolled; that device checks it
-//! and, only then, moves its epoch head. An app carries the bytes.
-
 use std::io;
 use std::path::Path;
 
@@ -20,14 +10,6 @@ fn refused(kind: io::ErrorKind, why: impl Into<String>) -> io::Error {
     io::Error::new(kind, why.into())
 }
 
-/// Make the refresh for `device_id` and `persona` on the machine that
-/// enrolled the device: the persona's head epoch wrapped for it, the
-/// rotation count and `persona_document`, sealed under its wrapping key.
-///
-/// # Errors
-///
-/// `PermissionDenied` for a revoked device or certificate, `NotFound` when
-/// no wrapping key, grant or wrapped head epoch is held for the device.
 pub fn make_remote_auth_refresh(
     data_root: &Path,
     device_id: DeviceId,
@@ -97,8 +79,6 @@ pub fn make_remote_auth_refresh(
     sealed.map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
-/// A refresh checked on the machine it is for. Nothing is written until
-/// [`install_remote_auth_refresh`].
 pub struct OpenedRefresh {
     wallet: PersonaWalletManifest,
     rotation: u64,
@@ -108,38 +88,23 @@ pub struct OpenedRefresh {
 }
 
 impl OpenedRefresh {
-    /// The persona whose epoch it moves.
     pub fn persona(&self) -> PersonaId {
         self.wallet.persona_id
     }
 
-    /// The persona's master key, as this machine's wallet holds it.
     pub fn master(&self) -> [u8; 32] {
         self.wallet.chain_root.0
     }
 
-    /// The rotation count it brings.
     pub fn rotation(&self) -> u64 {
         self.rotation
     }
 
-    /// The signed persona document it carried, unchecked.
     pub fn persona_document(&self) -> &str {
         &self.persona_document
     }
 }
 
-/// Check a refresh on the enrolled machine, writing nothing: it opens under
-/// the wrapping key kept for its persona, is for this device, brings a
-/// rotation count above the one held (D48), and its epoch unwraps.
-///
-/// # Errors
-///
-/// `NotFound` when this machine has no device identity, kept key, wallet
-/// record or grant for the persona; `PermissionDenied` when the seal does
-/// not open here; `AlreadyExists` when the count is not above the one
-/// held; `InvalidData` when a privately reading device is brought no epoch
-/// or one that does not unwrap.
 pub fn check_remote_auth_refresh(
     data_root: &Path,
     refresh: &RemoteAuthRefresh,
@@ -190,12 +155,6 @@ pub fn check_remote_auth_refresh(
     opened
 }
 
-/// Install a checked refresh: stage its epoch, then move the persona's head
-/// and count to it. The rest of the wallet record stands.
-///
-/// # Errors
-///
-/// A storage error.
 pub fn install_remote_auth_refresh(data_root: &Path, opened: OpenedRefresh) -> io::Result<()> {
     let persona = opened.persona();
     if let Some((record, secret)) = &opened.epoch {

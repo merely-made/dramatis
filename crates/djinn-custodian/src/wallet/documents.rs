@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A persona's signed documents in this wallet (persona document plan,
-//! phase Pub): the persona document the master signs and this machine's
-//! device document, built here from what custody itself derives (D34, D37)
-//! and stored as the text that was signed. Callers own lock and admission
-//! and supply the signing step and the clock.
-
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::Path;
@@ -31,21 +19,13 @@ use zeroize::Zeroize;
 use super::{local_device, storage};
 use crate::Refusal;
 
-/// What a publishing step did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Published {
-    /// The stored document already says this; no byte was written.
     Unchanged,
-    /// A new document was signed and stored.
     Signed,
-    /// The clock is not past the stored document's `created`; it stands and
-    /// nothing was signed (D36).
     ClockBehind,
 }
 
-/// The time to sign with: given the `created` of the document being
-/// replaced, a later time in UTC whole seconds, or `None` when the clock is
-/// not past it.
 pub type Clock<'a> = &'a dyn Fn(Option<&str>) -> Option<String>;
 
 fn utc_seconds(time: SystemTime) -> Option<String> {
@@ -54,13 +34,9 @@ fn utc_seconds(time: SystemTime) -> Option<String> {
     is_utc_seconds(&text).then_some(text)
 }
 
-/// The system clock as a [`Clock`]. A document made within the second of
-/// the one it replaces waits that second out, so the two never tie (D36).
 #[must_use]
 pub fn system_clock(held: Option<&str>) -> Option<String> {
     let mut now = utc_seconds(SystemTime::now())?;
-    // The sleep runs on another clock than the one read, so the second may
-    // not have turned when it returns: look again, a bounded number of times.
     for _ in 0..SAME_SECOND_LOOKS {
         if held != Some(now.as_str()) {
             break;
@@ -73,15 +49,8 @@ pub fn system_clock(held: Option<&str>) -> Option<String> {
     held.is_none_or(|held| now.as_str() > held).then_some(now)
 }
 
-/// How often [`system_clock`] looks again while the second has not turned.
 const SAME_SECOND_LOOKS: usize = 64;
 
-/// This machine's tag and document key for `persona`, or `None` when it has
-/// no device identity. A `device_label` mints the identity when none.
-///
-/// # Errors
-///
-/// `locked` when the identity is sealed, or a storage refusal.
 pub fn device_face(
     root: &Path,
     persona: PersonaId,
@@ -115,12 +84,6 @@ fn bad<E>(_: E) -> Refusal {
     Refusal("operation-or-scope")
 }
 
-/// The stored documents of `persona` as text, unchecked: its persona
-/// document and every device document. Public, readable while locked.
-///
-/// # Errors
-///
-/// A storage refusal.
 pub fn held(root: &Path, persona: PersonaId) -> Result<(Option<String>, Vec<String>), Refusal> {
     Ok((
         load_document(&persona_document_path(root, persona)).map_err(storage)?,
@@ -128,7 +91,6 @@ pub fn held(root: &Path, persona: PersonaId) -> Result<(Option<String>, Vec<Stri
     ))
 }
 
-/// The stored persona document of `master`, if it verifies under it.
 pub(super) fn held_persona(root: &Path, master: &[u8; 32]) -> Result<Option<Dated<PersonaDocument>>, Refusal> {
     let path = persona_document_path(root, PersonaId::for_master(master));
     let text = load_document(&path).map_err(storage)?;
@@ -137,16 +99,6 @@ pub(super) fn held_persona(root: &Path, master: &[u8; 32]) -> Result<Option<Date
         .filter(|held| held.document().controller() == master))
 }
 
-/// Bring `master`'s persona document up to date (D37): the purpose keys
-/// (D35), every device the stored document lists, and this machine's own
-/// tag and key. Signed through `sign` and stored only when the content
-/// differs from the stored document's. Returns the document that stands.
-///
-/// # Errors
-///
-/// A storage refusal, `sign`'s refusal, `document-invalid` for content the
-/// document type refuses, or `clock-behind` when there is no stored document
-/// and the clock gives no time.
 pub fn publish_persona(
     root: &Path,
     master: &[u8; 32],
@@ -158,12 +110,6 @@ pub fn publish_persona(
     publish_persona_listing(root, master, purposes, device.as_slice(), clock, sign)
 }
 
-/// As [`publish_persona`], with every device to list or replace named: this
-/// machine's own, and one being enrolled (D17, phase E3).
-///
-/// # Errors
-///
-/// As [`publish_persona`].
 pub fn publish_persona_listing(
     root: &Path,
     master: &[u8; 32],
@@ -177,8 +123,6 @@ pub fn publish_persona_listing(
     for (name, key) in purposes {
         wanted = wanted.with_purpose_key(name, *key).map_err(invalid)?;
     }
-    // A device leaves only by being dropped on purpose: the ones listed
-    // stay, but for a revoked device's (D50).
     let persona = PersonaId::for_master(master);
     let revoked = castellan::custody::wallet::revoked_document_tags(root, persona);
     let revoked = revoked.map_err(storage)?;
@@ -208,16 +152,6 @@ pub fn publish_persona_listing(
     Ok((wanted, Published::Signed))
 }
 
-/// Take the persona document a pairing bundle carried, on the machine it
-/// enrolled (phase E3). The document must verify, be `persona`'s, and list
-/// `tag` with `key`. It is stored unless the one held is as new (D36), and
-/// this machine's device document is then signed under whichever stands.
-///
-/// # Errors
-///
-/// `document-invalid`, `persona-not-enrolled` for another persona's
-/// document, `device-not-listed`, `clock-behind` (D36), or a storage
-/// refusal. A refusal before the store writes nothing.
 pub fn adopt_persona(
     root: &Path,
     persona: PersonaId,
@@ -250,15 +184,6 @@ pub fn adopt_persona(
         .map(|(_, published)| published)
 }
 
-/// Take a persona document an app carried (persona document plan, P3c):
-/// stored only where a document of the same persona is already held and
-/// this one is later (D36). Returns the persona's master key and whether
-/// it was stored.
-///
-/// # Errors
-///
-/// `document-invalid` for one that does not verify, or that shares the held
-/// one's time with other content; `persona-not-held`; a storage refusal.
 pub fn take_persona(root: &Path, text: &str) -> Result<([u8; 32], bool), Refusal> {
     let (master, stored) = weigh_persona(root, text)?;
     if stored {
@@ -268,12 +193,6 @@ pub fn take_persona(root: &Path, text: &str) -> Result<([u8; 32], bool), Refusal
     Ok((master, stored))
 }
 
-/// What [`take_persona`] would do with `text`, writing nothing: the
-/// persona's master key, and whether the document would be stored.
-///
-/// # Errors
-///
-/// As [`take_persona`], but for storage on the write.
 pub fn weigh_persona(root: &Path, text: &str) -> Result<([u8; 32], bool), Refusal> {
     let brought = PersonaDocument::parse_signed(text).map_err(invalid)?;
     let master = *brought.document().controller();
@@ -282,12 +201,6 @@ pub fn weigh_persona(root: &Path, text: &str) -> Result<([u8; 32], bool), Refusa
     Ok((master, stored))
 }
 
-/// Whether the persona document held for `master` lists this machine: its
-/// tag, under its own document key. `None` with no device identity.
-///
-/// # Errors
-///
-/// `locked` when the identity is sealed, or a storage refusal.
 pub fn lists_this_machine(root: &Path, master: &[u8; 32]) -> Result<Option<bool>, Refusal> {
     let Some((tag, key)) = device_face(root, PersonaId::for_master(master), None)? else {
         return Ok(None);
@@ -297,14 +210,6 @@ pub fn lists_this_machine(root: &Path, master: &[u8; 32]) -> Result<Option<bool>
     Ok(held.map(|held| held.document().device_key(&tag) == Some(&own)))
 }
 
-/// Bring this machine's device document under `listed` to what `change`
-/// makes of the stored one (an empty one when none verifies), signed with
-/// `key` and stored only when it differs. Returns the stored text.
-///
-/// # Errors
-///
-/// A storage refusal, `change`'s refusal, `device-not-listed` if `listed`
-/// lacks `tag`, or `clock-behind` (D36).
 pub fn publish_device(
     root: &Path,
     listed: &PersonaDocument,
@@ -337,15 +242,6 @@ pub fn publish_device(
     Ok((text, Published::Signed))
 }
 
-/// `base` with every label `entries` names replaced by what it asks for
-/// (D34, D39): custody derives each author, carrier and agreement key from
-/// this machine's device seed and takes the services as given. A label named with nothing
-/// is removed; labels not named keep what they hold.
-///
-/// # Errors
-///
-/// `operation-or-scope` for a label named twice or any name the document
-/// type refuses, and the device identity's refusals.
 pub fn with_entries(
     root: &Path,
     listed: &PersonaDocument,

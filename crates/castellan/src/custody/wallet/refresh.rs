@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Re-issuing the private-read grants of the devices that remain after a
-//! revocation, so they can still read under the rotated epoch.
-
 use std::io;
 use std::path::Path;
 
@@ -95,11 +86,6 @@ pub(crate) fn refresh_remote_auth_private_read_grant(
         let id = certificate.certificate.id();
         let mut record = load_wrapped_epoch_record(data_root, id)?
             .unwrap_or_else(|| WrappedEpochRecord::new(id));
-        // Replace rather than filter. The record is keyed by *this persona's*
-        // certificate, so by construction every entry in it is this persona's;
-        // there is nothing to keep. That also means the blinded entries never
-        // need to be read to be superseded, which is the property that lets the
-        // identifiers stay blinded.
         record.epochs.clear();
         record.epochs.push(
             wrap_private_epoch_material(persona, epoch.epoch_id, &epoch.epoch_secret, wrapping_key)
@@ -112,11 +98,6 @@ pub(crate) fn refresh_remote_auth_private_read_grant(
         return Ok(None);
     }
 
-    // Nothing else is written. The capability statement did not change, so its
-    // certificate, its signature, and every ref standing for it are untouched.
-    // Under the old envelope this same rotation re-signed the grant and pushed
-    // a new grant_ref through the roster, the wallet index, and every persona
-    // capability slot.
     Ok(Some(device_id))
 }
 
@@ -233,12 +214,6 @@ mod tests {
         assert_ne!(refreshed_epoch.epoch_id, initial_epoch.epoch_id);
 
         let refreshed_second_grant = load_device_grant_set(&root, second_device).unwrap();
-        // The ref is UNCHANGED, and that is the point of the split. Rotating a
-        // private epoch replaces key material the device holds; it does not
-        // change what the device is permitted to do. Under the old envelope
-        // this assertion was assert_ne!, because appending an epoch re-signed
-        // the capability statement and pushed a new ref through the roster,
-        // the wallet index, and every persona capability slot.
         let refreshed_second_grant_ref = device_grant_set_ref(&refreshed_second_grant);
         assert_eq!(refreshed_second_grant_ref, second_grant_ref_before);
         assert_eq!(
@@ -255,8 +230,6 @@ mod tests {
             unwrap_private_epoch_material(
                 &stored_epochs_for(&root, &refreshed_second_grant, fixture_persona())[0],
                 fixture_persona(),
-                // The refreshed epoch, not the original: a refresh replaces the
-                // entry, so asking for the old pair now fails at the index.
                 refreshed_epoch.epoch_id,
                 pairing_b.wrapping_key(),
             )

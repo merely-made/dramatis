@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The transitional per-persona private-epoch bridge: epoch material staged
-//! for pairing-time wrapping, only ever at rest as a sealed record.
-
 use std::io;
 use std::path::Path;
 
@@ -18,7 +9,6 @@ use super::{KeyEpochId, PersonaEpochBridge, PrivateEpochRecord};
 use sporran::wallet_store::load_persona_wallet;
 use sporran::wallet_store::persona_epoch_bridge_path;
 
-/// Load one persona epoch bridge, or `None` when absent.
 pub fn load_persona_epoch_bridge(
     data_root: &Path,
     persona: PersonaId,
@@ -30,7 +20,6 @@ pub fn load_persona_epoch_bridge(
     let relative = path
         .strip_prefix(data_root)
         .expect("wallet path under data root");
-    // Custody D5: a raw legacy bridge is refused, a sealed-read failure returned.
     refuse_raw(&path)?;
     let Some(store) = wallet_persona_secret_store(data_root)? else {
         return Ok(None);
@@ -38,8 +27,6 @@ pub fn load_persona_epoch_bridge(
     store.load_record(relative).map_err(io_backend_error)
 }
 
-/// Save one persona epoch bridge as a sealed record; with no sealed store
-/// this is refused and nothing is written.
 pub fn save_persona_epoch_bridge(data_root: &Path, bridge: &PersonaEpochBridge) -> io::Result<()> {
     let path = persona_epoch_bridge_path(data_root, bridge.persona_id);
     let store = wallet_persona_secret_store(data_root)?
@@ -53,7 +40,6 @@ pub fn save_persona_epoch_bridge(data_root: &Path, bridge: &PersonaEpochBridge) 
         .map_err(io_backend_error)
 }
 
-/// Ensure the temporary plaintext epoch bridge contains `epoch_id`.
 pub fn ensure_persona_epoch_bridge(
     data_root: &Path,
     persona: PersonaId,
@@ -74,7 +60,6 @@ pub fn ensure_persona_epoch_bridge(
     Ok(bridge)
 }
 
-/// Stage a known plaintext private epoch in the temporary host bridge.
 pub fn stage_persona_private_epoch(
     data_root: &Path,
     persona: PersonaId,
@@ -109,8 +94,6 @@ pub fn stage_persona_private_epoch(
     Ok(bridge)
 }
 
-/// Load the current plaintext private epoch for `persona`, if the temporary
-/// host bridge has one matching the wallet's `private_epoch_head`.
 pub fn load_current_private_epoch(
     data_root: &Path,
     persona: PersonaId,
@@ -138,7 +121,6 @@ mod tests {
     #[test]
     fn persona_epoch_bridge_round_trips() {
         let root = temp_data_root("epoch-bridge");
-        // A bridge is sealed under the seed's store (custody D5).
         save_identity_seed(&root, [0x45; 32]).unwrap();
         let bridge = PersonaEpochBridge {
             schema_version: WALLET_SCHEMA_VERSION,
@@ -248,7 +230,6 @@ mod tests {
     #[test]
     fn ensure_persona_epoch_bridge_is_idempotent_for_the_same_epoch() {
         let root = temp_data_root("ensure-epoch-bridge");
-        // A bridge is sealed under the seed's store (custody D5).
         save_identity_seed(&root, [0x45; 32]).unwrap();
         let first = ensure_persona_epoch_bridge(&root, fixture_persona(), fixture_epoch()).unwrap();
         let second =
@@ -261,7 +242,6 @@ mod tests {
     #[test]
     fn stage_persona_private_epoch_replaces_existing_secret() {
         let root = temp_data_root("stage-epoch-bridge");
-        // A bridge is sealed under the seed's store (custody D5).
         save_identity_seed(&root, [0x45; 32]).unwrap();
         ensure_persona_epoch_bridge(&root, fixture_persona(), fixture_epoch()).unwrap();
 

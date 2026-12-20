@@ -1,34 +1,14 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! `djinn-custodian setup`: the owner's configuration, in the owner's
-//! profile (custody D11). It holds only the owner's choices: the vault
-//! directories and the owner's account. Djinn's grants live in the binary,
-//! the consent mode is read from the host at start, and the client side is
-//! derived from the owner's account. Run under the owner's account; it needs
-//! no elevation and registers nothing with a service manager.
-//!
-//! An existing file is left as it is: the configuration is the owner's
-//! policy, and setup is not the way to change it. macOS is not set up here:
-//! its custodian is identified by code signature and holds a Keychain
-//! envelope, which `install-macos.sh` writes from the signed bundle.
-
 use std::path::{Path, PathBuf};
 
 use custody_wire::place;
 use serde_json::{Value, json};
 
-/// What setup wrote and what it left.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Written {
     pub created: Vec<PathBuf>,
     pub kept: Vec<PathBuf>,
 }
 
-/// The owner this process runs under, as the configuration names them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Owner {
     Unix(u32),
@@ -36,10 +16,6 @@ pub enum Owner {
 }
 
 impl Owner {
-    /// The account this process runs under.
-    ///
-    /// # Errors
-    /// The OS would not say.
     pub fn current() -> Result<Self, String> {
         #[cfg(windows)]
         return custody_wire::peer::current_user_sid().map(Self::Windows).map_err(|e| e.to_string());
@@ -54,11 +30,6 @@ fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-/// The configuration setup writes: the vault and data root under `root` and
-/// the owner. Djinn is implied from the owner by the policy.
-///
-/// # Errors
-/// None today; the result keeps the signature stable.
 pub fn configuration(root: &Path, owner: &Owner) -> Result<Value, String> {
     let vault = json!({"directory": text(&place::vault_dir(root)), "data_root": text(&place::data_root(root))});
     let account = match owner {
@@ -68,16 +39,8 @@ pub fn configuration(root: &Path, owner: &Owner) -> Result<Value, String> {
     Ok(json!({"vault": vault, "owner": account}))
 }
 
-/// The one-line step that installs the action file, for the owner to run
-/// once. It writes the name the service-era install used, so an old install
-/// is replaced rather than joined by a second file for the same action.
-/// Run it from the root of the Dramatis checkout (the source path is relative).
 pub const POLKIT_INSTALL: &str = "sudo install -m 644 crates/djinn-custodian/packaging/linux/com.merely.djinn.custody.policy.in /usr/share/polkit-1/actions/com.merely.djinn.custody.policy";
 
-/// Create the root's directories and write the configuration if it is not there.
-///
-/// # Errors
-/// A directory or file could not be written, or the owner is not known.
 pub fn run(root: &Path) -> Result<(), String> {
     if cfg!(target_os = "macos") {
         return Err("macOS is installed with install-macos.sh: its custodian is identified by code signature".into());
@@ -97,10 +60,6 @@ pub fn run(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// [`run`] for a named owner.
-///
-/// # Errors
-/// As [`run`].
 pub fn write(root: &Path, owner: &Owner) -> Result<Written, String> {
     for dir in [place::vault_dir(root), place::data_root(root)] {
         private_dir(root, &dir)?;
@@ -117,8 +76,6 @@ pub fn write(root: &Path, owner: &Owner) -> Result<Written, String> {
     Ok(written)
 }
 
-/// A directory only the owner's account reads, and the root above it (the
-/// socket sits there). On Windows the profile's own permissions already say so.
 fn private_dir(root: &Path, dir: &Path) -> Result<(), String> {
     #[cfg(unix)]
     {

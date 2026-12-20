@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use tempfile::tempdir;
 
@@ -115,9 +109,6 @@ fn cloned_store_updates_are_one_load_modify_replace_transaction() {
     assert_eq!(restored.value, 100);
 }
 
-/// The cross-process test spawns a child; on Unix a child forked while
-/// another test holds its `flock` keeps a copy of the lock until it execs,
-/// so the two authority tests take turns (vault lock plan, ruling 86).
 static AUTHORITY_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn authoritative_store(root: &Path, freshness: &Path) -> SealedRecordStorage {
@@ -288,10 +279,6 @@ fn authoritative_tombstone_rejects_resurrection_after_delete() {
     assert!(error.to_string().contains("rollback detected"));
 }
 
-/// A record written before sealing existed is plain JSON on disk. Saving over
-/// it has to work, or the migration that seals it can never run: the save reads
-/// the current revision first, and that read used to reject anything that was
-/// not already an envelope.
 #[test]
 fn a_pre_sealing_plaintext_record_can_be_sealed_over() {
     let dir = tempdir().unwrap();
@@ -311,7 +298,6 @@ fn a_pre_sealing_plaintext_record_can_be_sealed_over() {
         .unwrap()
         .unwrap();
     assert_eq!(restored, legacy);
-    // And what is on disk is now sealed, not the plaintext it started as.
     let sealed = std::fs::read_to_string(&path).unwrap();
     assert!(
         !sealed.contains("Tablet"),
@@ -319,8 +305,6 @@ fn a_pre_sealing_plaintext_record_can_be_sealed_over() {
     );
 }
 
-/// A seed written before sealing is not JSON at all. It must take the same path
-/// as plaintext JSON rather than being mistaken for a damaged envelope.
 #[test]
 fn a_pre_sealing_raw_record_can_be_sealed_over() {
     let dir = tempdir().unwrap();
@@ -342,11 +326,6 @@ fn a_pre_sealing_raw_record_can_be_sealed_over() {
     );
 }
 
-/// The other half of that leniency, and the reason it is shaped as it is: a
-/// sealed record that is damaged rather than absent must still refuse to be
-/// written over. Treating it as "nothing is here" would let a rollback replace
-/// a real record unnoticed, which is precisely what the freshness ledger
-/// exists to catch.
 #[test]
 fn a_damaged_sealed_record_is_not_mistaken_for_a_pre_sealing_one() {
     let dir = tempdir().unwrap();
@@ -357,9 +336,6 @@ fn a_damaged_sealed_record_is_not_mistaken_for_a_pre_sealing_one() {
     };
     store.save_record("identity/real.json", &value).unwrap();
 
-    // Envelope-shaped — version, nonce, ciphertext all present — but the
-    // version is the wrong type, so it parses as a value and not as an
-    // envelope. Exactly the shape a truncated or tampered record takes.
     let path = dir.path().join("identity/real.json");
     std::fs::write(
         &path,

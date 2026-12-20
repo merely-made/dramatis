@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! This device's keys through the resident to a served custodian (persona
-//! document D3, D4, D6): admitted by label at the application layer and
-//! again by the custodian's own device grant; refused while locked. Its
-//! entries in the device's signed document go the same way (D34, Pub5).
-
 #![cfg(all(any(unix, windows), feature = "in-process-custody"))]
 
 use std::sync::Arc;
@@ -43,14 +32,10 @@ const DEVICE: &[CustodyOperation] = &[
 
 const OWNER_SEED: [u8; 32] = [7; 32];
 
-/// The owner profile's persona, computed from its master (D23).
 fn owner_persona() -> PersonaId {
     PersonaId::for_master(&personae::Ed25519Keypair::from_seed(OWNER_SEED).public_key().to_bytes())
 }
 
-/// A served custodian holding `persona`, its grants
-/// the built-ins, which cover device keys under any label, unless
-/// `device_grant` is false.
 fn custodian(
     root: &std::path::Path,
     persona: PersonaId,
@@ -59,7 +44,6 @@ fn custodian(
 ) -> (Arc<Keeper>, fixture::Fixture) {
     let mut grants = djinn_custodian::policy::djinn_grants("none", "none");
     if !device_grant {
-        // The built-ins carry the device grant; this one custodian lacks it.
         grants.as_array_mut().unwrap().retain(|grant| grant["purpose"]["purpose"] != "device");
     }
     let profiles = [("owner", "Owner", OWNER_SEED)];
@@ -71,7 +55,6 @@ fn custodian(
         mechanism: None,
     };
     let served = fixture::start(root, spec).unwrap();
-    // The owner's own wallet beside the vault (D21, D24).
     castellan::custody::os_kek::install_memory_os_kek(&served.wallet);
     let owner = personae::carry::PersonaChainRoot(
         personae::Ed25519Keypair::from_seed(OWNER_SEED).public_key().to_bytes(),
@@ -89,7 +72,6 @@ fn custodian(
     (Arc::new(Keeper::new(remote)), served)
 }
 
-/// An application declaring `declared` labels, granted `granted`.
 fn authority(declared: &[&str], granted: &[&str]) -> AppAuthority {
     let labels = |names: &[&str]| {
         names
@@ -279,7 +261,6 @@ async fn an_app_publishes_its_labels_and_reads_both_documents_back() {
     let (keeper, _served) = custodian(root.path(), persona, true, true);
     let granted = authority(&["mesh"], &["mesh"]);
     let held = documents(&keeper, &granted, publish(persona, &["mesh"])).await;
-    // Both verify: the persona's under its master, the device's through it.
     let listed = PersonaDocument::parse_signed(held.persona.as_deref().unwrap()).unwrap();
     let master = personae::Ed25519Keypair::from_seed(OWNER_SEED).public_key();
     assert_eq!(listed.document().controller(), &master.to_bytes());
@@ -289,7 +270,6 @@ async fn an_app_publishes_its_labels_and_reads_both_documents_back() {
         panic!("one device document")
     };
     let own = DeviceDocument::parse_signed(listed.document(), device).unwrap();
-    // Custody derived the keys the device calls answer.
     let [carrier, author, _, agree] = calls(persona, b"mesh");
     let Ok(CustodyAnswer::DeviceAgreementKey(agreement)) = ask(&keeper, &granted, agree).await
     else {
@@ -311,7 +291,6 @@ async fn an_app_publishes_its_labels_and_reads_both_documents_back() {
         own.services().get(&("iroh".into(), "mesh".into())),
         Some(&Service::new("IrohEndpoint", "node-id"))
     );
-    // Reading answers the same text, for the persona in use or by name.
     for persona in [None, Some(*persona.as_uuid())] {
         let read = documents(&keeper, &granted, CustodyCall::Documents { persona }).await;
         assert_eq!(read, held);
@@ -358,8 +337,6 @@ async fn a_locked_custodian_reads_the_documents_and_refuses_to_publish() {
     );
 }
 
-/// An application that reads the documents and, when `declared`, may hand
-/// custody a newer persona document.
 fn taking(declared: bool) -> AppAuthority {
     let take = declared.then_some(CustodyOperation::TakePersonaDocument);
     let usage = CustodyUse {
@@ -396,13 +373,11 @@ async fn an_app_hands_custody_a_newer_persona_document_and_the_later_one_stands(
     let read = || CustodyCall::Documents { persona: None };
     let granted = taking(true);
 
-    // Not declared, the document never reaches custody.
     let refused = ask(&keeper, &taking(false), take(&later)).await;
     assert!(
         matches!(refused, Err(CustodyRefusal::Undeclared { .. })),
         "{refused:?}"
     );
-    // An earlier one is left out; a changed one is refused by name.
     let kept = ask(&keeper, &granted, take(&earlier)).await;
     let unchanged = TakenDocument {
         stored: false,
@@ -420,7 +395,6 @@ async fn an_app_hands_custody_a_newer_persona_document_and_the_later_one_stands(
     );
     assert_eq!(documents(&keeper, &granted, read()).await, held);
 
-    // The later one stands, and this machine's device document with it.
     let stored = ask(&keeper, &granted, take(&later)).await;
     let replaced = TakenDocument {
         stored: true,
@@ -444,8 +418,6 @@ async fn a_locked_custodian_is_still_handed_a_document_and_answers_by_what_it_ho
     let sign = |hash: &[u8; 64]| Ok::<_, std::convert::Infallible>(master.sign(hash).to_bytes());
     let signed = listing.sign("2099-01-01T00:00:00Z", sign).unwrap();
     let document = serde_json::Value::Object(signed).to_string();
-    // Never unlocked, custody holds no document for the persona: refused
-    // for that, and not for being locked.
     let call = CustodyCall::TakePersonaDocument { document };
     let refused = ask(&keeper, &taking(true), call).await;
     assert!(
@@ -454,9 +426,6 @@ async fn a_locked_custodian_is_still_handed_a_document_and_answers_by_what_it_ho
     );
 }
 
-/// The same keys as personae's provider, which an application beside Djinn
-/// asks: each answer checked against its public half, the author's
-/// signatures made in custody, one key per label and role (D3, D39).
 #[test]
 fn the_resident_device_keys_answer_as_personae_asks() {
     use dramatis_resident::custody_host::ResidentDeviceKeys;
@@ -492,7 +461,6 @@ async fn the_remote_roster_id_refuses_lock_and_answers_the_enrolled_id_without_m
         ask(&keeper, &authority, CustodyCall::RosterDeviceId).await,
         Err(CustodyRefusal::Locked)
     );
-    // The typed host path also reaches the remote custodian's lock refusal.
     assert_eq!(keeper.roster_device_id(&served.wallet), Err(CustodyRefusal::Locked));
     assert!(!local_path.exists());
 

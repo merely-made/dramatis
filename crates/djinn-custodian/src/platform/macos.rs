@@ -1,21 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! macOS: a process under the owner's account, started by Djinn from the
-//! signed bundle (custody D11), binding its own 0600 socket under the owner's
-//! profile. Both ends of the custody socket identify each other by team and
-//! identifier through the socket's audit token. The process refuses debugger
-//! attachment and core files before input. Protected mode also requires the
-//! running code to be validly signed with the hardened runtime and without
-//! `get-task-allow`, which is what keeps another same-user process out of its
-//! memory, and with the data-protection Keychain envelope ([`envelope`]).
-//! Consent is its own LocalAuthentication prompt ([`consent`]), as Windows
-//! Hello and polkit are on the other platforms. `testing/macos-castellan-custodian-h1`
-//! keeps the synthetic fixture's earlier evidence.
-
 use super::{Applied, Confinement};
 
 pub mod consent;
@@ -34,10 +16,8 @@ const CS_VALID: u32 = 0x1;
 const CS_GET_TASK_ALLOW: u32 = 0x4;
 const CS_RUNTIME: u32 = 0x1_0000;
 
-/// Apply the recipe.
 pub fn confine(plan: &Confinement) -> Result<Applied, String> {
     let mut applied = Applied::default();
-    // SAFETY: constant arguments; PT_DENY_ATTACH affects only this process.
     unsafe {
         let none = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
         if libc::setrlimit(libc::RLIMIT_CORE, &none) != 0 {
@@ -49,7 +29,6 @@ pub fn confine(plan: &Confinement) -> Result<Applied, String> {
     }
     applied.notes.push("no core files, debugger attachment denied".into());
     let mut flags: u32 = 0;
-    // SAFETY: a status query into a u32 for this process.
     let rc = unsafe { csops(0, CS_OPS_STATUS, (&mut flags as *mut u32).cast(), 4) };
     let hardened = rc == 0 && flags & CS_VALID != 0 && flags & CS_RUNTIME != 0 && flags & CS_GET_TASK_ALLOW == 0;
     if hardened {

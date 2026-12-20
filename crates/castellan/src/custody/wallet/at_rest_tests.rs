@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Custody D5: no raw write, no raw read, migration only on request.
-//! `Prompt` startup stands for "no sealed store" on every platform; the
-//! store-backed cases need Windows' DPAPI root.
-
 use std::fs;
 use std::path::Path;
 
@@ -154,8 +144,6 @@ fn migration_refuses_a_raw_file_that_is_not_a_seed_and_leaves_it() {
     let _ = fs::remove_dir_all(&root);
 }
 
-/// A raw seed, a raw epoch bridge and a raw device identity: migrate, then
-/// read everything back from the sealed records.
 #[test]
 fn migration_seals_every_raw_secret_and_reads_back_equal() {
     let root = temp_data_root("at-rest-migrate");

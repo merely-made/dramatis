@@ -11,14 +11,9 @@ keywords = ["identity", "attestation", "proof", "persona", "petname"]
 categories = ["authentication", "cryptography"]
 
 [features]
-# Certificate ids and attenuation, which hash with BLAKE3.
 digest = ["dep:blake3"]
-# Signature checks on ed25519-dalek, the version personae signs with.
 verify = ["digest", "dep:ed25519-dalek"]
-# A persona's UUID from its master key (persona document D23).
 persona-id = ["dep:uuid"]
-# The W3C Data Integrity proof `eddsa-jcs-2022` over JSON documents, signed
-# under a did:key (persona document D5, D9).
 document = [
     "persona-id",
     "dep:ed25519-dalek",
@@ -30,27 +25,19 @@ document = [
 
 [dependencies]
 blake3 = { version = "1.5", optional = true }
-# Base58btc for every did:key and proof value (persona document D16).
 bs58 = ">=0.5.1"
 ed25519-dalek = { version = "3", optional = true }
 serde.workspace = true
 serde_json = { workspace = true, optional = true }
 serde_json_canonicalizer = { version = ">=0.4.1", optional = true }
 sha2 = { workspace = true, optional = true }
-# Version 5 ids: a persona's, and the documents' (persona document D11, D23).
 uuid = { version = ">=1", default-features = false, features = ["v5"], optional = true }
 
 [dev-dependencies]
-# The cross-check of the `document` proof against an independent
-# implementation; never a normal dependency (persona document D9).
 affinidi-data-integrity = ">=0.10.0"
 affinidi-secrets-resolver = ">=0.7.0"
 ed25519-dalek = "3"
-# The checks under test sit behind `verify`; this turns it on for every test
-# target, so `cargo test -p insigne` cannot silently skip them.
 insigne = { path = ".", features = ["verify"] }
-# The binary codec muniment stores with, so the binary serde path is tested
-# against the format a gaz persists in.
 postcard = { version = "1", features = ["alloc"] }
 serde_json = "1"
 

@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl Core {
@@ -25,8 +22,6 @@ impl Core {
             .map(|_| ())
     }
 
-    /// Both local and remote consent reach this one serialized commit barrier.
-    /// Remote consent is cached separately, with its root grant and expiry.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn finish_petition(
         &mut self,
@@ -75,8 +70,6 @@ impl Core {
         Ok(success)
     }
 
-    /// Requests that were already waiting can use the same local approval as
-    /// requests received after it. Keep other grants in the consent queue.
     fn reuse_local_approval(
         &mut self,
         approved: &(String, usize, u64),

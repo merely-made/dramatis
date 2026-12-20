@@ -1,16 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
 import Foundation
 import Security
 import AppKit
 import LocalAuthentication
 import Darwin
 
-// Linked only into CUSTODIAN. The expected path is compiled into the binary;
-// a copied bundle or changed resources cannot choose another privileged root.
 func validateCustodianInstallation() throws {
     guard Bundle.main.bundleURL.standardizedFileURL.path == expectedCustodianBundlePath else {
         throw NSError(domain:"CustodianInstallation",code:1)
@@ -70,7 +63,6 @@ enum RustCustody {
         return bytes.withUnsafeBytes { p in result { djinn_custodian_confirm(p.bindMemory(to:UInt8.self).baseAddress!,bytes.count,accepted,$0,$1) } }
     }
     static func ask(_ facts:[String:Any], reply:@escaping (NSDictionary)->Void) {
-        // The facts/ticket come from Rust's pending request, not client fields.
         DispatchQueue.main.async {
             let app=NSApplication.shared;app.setActivationPolicy(.accessory);app.activate(ignoringOtherApps:true)
             let alert=NSAlert();alert.messageText="Djinn H1 · Synthetic Castellan confirmation"

@@ -1,32 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! How the resident reaches its custody without the environment (vault lock
-//! rulings 42 and 62 to 66; custody isolation plan, H2).
-//!
-//! With an installed custodian (every production build), the resident opens
-//! no vault: [`open_custody`] connects to the custodian and, while it is
-//! locked, asks for the passphrase on the same native box or terminal and
-//! sends it once over the checked channel. With neither a box nor a terminal
-//! it returns the locked host and the resident starts with identity pending:
-//! the owner unlocks the custodian from Djinn's own unlock command (custody
-//! D20), and the host follows the custodian's lock fact. Builds with
-//! `in-process-custody` (tests and receipt hosts) keep the in-process open
-//! below when no custodian is installed.
-//!
-//! A passphrase vault starts locked: the resident asks before it builds any
-//! storage key, profile, door or lane (ruling 66), first in a native box and
-//! else at its terminal (ruling 63). A cancel, a mismatch or a refused open
-//! asks again after a backoff; with neither a box nor a terminal there is
-//! nothing to ask with, and the start fails naming both. With no vault the
-//! prompt creates one, asking twice (ruling 64). The OS-rooted vault (DPAPI)
-//! still opens unattended, unless its vault carries the persisted lock: then
-//! the start waits at the same prompt, Hello first (rulings 5, 76, 80). The
-//! environment is never read (ruling 7).
-
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -41,19 +12,12 @@ use zeroize::Zeroizing;
 
 use crate::custody_host::ResidentCustody;
 
-/// Which vault a start opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VaultChoice {
-    /// The OS-held root opens it unattended (DPAPI).
     AutoOs,
-    /// The passphrase vault, which starts locked.
     Passphrase,
 }
 
-/// The passphrase vault when the platform holds no root, when the directory
-/// already holds one, or when a passphrase was handed over and no OS-rooted
-/// vault is there yet; else the OS's (whose persisted lock a handed-over
-/// passphrase then answers).
 #[cfg(feature = "in-process-custody")]
 pub fn choose(vault_dir: &Path, passphrase_given: bool) -> VaultChoice {
     let os_root = cfg!(windows);
@@ -66,19 +30,14 @@ pub fn choose(vault_dir: &Path, passphrase_given: bool) -> VaultChoice {
     }
 }
 
-/// What a prompt is for, so each source can word it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ask {
-    /// Unlock the existing vault; `retry` carries why the last try failed.
     Unlock { retry: Option<String> },
-    /// First run: choose the new vault's passphrase.
     Create { retry: Option<String> },
-    /// First run: type it again.
     Confirm,
 }
 
 impl Ask {
-    /// The words a box or a terminal shows.
     pub fn message(&self) -> String {
         let (base, retry) = match self {
             Ask::Unlock { retry } => ("Enter the vault passphrase to start.", retry),
@@ -95,32 +54,22 @@ impl Ask {
     }
 }
 
-/// One answer from a prompt.
 pub enum Answer {
-    /// What was typed.
     Passphrase(Zeroizing<String>),
-    /// Closed without an answer.
     Cancelled,
-    /// Nothing can ask here: no native box and no terminal. Why, in words.
     Unavailable(String),
 }
 
-/// A source of passphrases: the native box, the terminal, or a script.
 pub trait Prompt {
-    /// Ask once. `Err` when this source cannot ask at all.
     fn ask(&mut self, ask: &Ask) -> Result<Answer, String>;
 
-    /// The OS's own check of the user (Windows Hello), where this source
-    /// offers one; `None` when unavailable, cancelled or not verified.
     #[cfg(feature = "in-process-custody")]
     fn presence(&mut self) -> Option<OsPresence> {
         None
     }
 }
 
-/// The native box where the desktop has one, else the terminal (ruling 63).
 pub struct NativeOrTerminal<U> {
-    /// The native identity UI.
     pub native: U,
 }
 
@@ -146,28 +95,22 @@ impl<U: crate::identity_ui::NativeIdentityUi> Prompt for NativeOrTerminal<U> {
     }
 }
 
-/// The opened vault, in a build with `in-process-custody`.
 #[cfg(feature = "in-process-custody")]
 pub struct Started {
-    /// The opened storage.
     pub opened: OpenedStorage,
-    /// Which vault it is.
     pub choice: VaultChoice,
     passphrase: Option<Zeroizing<Vec<u8>>>,
 }
 
 #[cfg(feature = "in-process-custody")]
 impl Started {
-    /// The storage and the choice; the passphrase is dropped with this.
     pub fn into_parts(self) -> (OpenedStorage, VaultChoice) {
         drop(self.passphrase);
         (self.opened, self.choice)
     }
 }
 
-/// What a start reports while it waits, for the event file.
 pub trait Waiting {
-    /// One event and its fields.
     fn emit(&mut self, event: &str, fields: serde_json::Value);
 }
 
@@ -177,13 +120,10 @@ impl<F: FnMut(&str, serde_json::Value)> Waiting for F {
     }
 }
 
-/// The wait before asking again, after `misses` misses: 1 s doubling to 30 s.
 pub fn backoff(misses: u32) -> Duration {
     Duration::from_secs((1u64 << misses.min(5)).min(30))
 }
 
-/// Open the vault for a start, in this process. A passphrase vault waits on
-/// `prompt`; `sleep` is the backoff (injected for tests).
 #[cfg(feature = "in-process-custody")]
 pub fn open(
     vault_dir: &Path,
@@ -265,8 +205,6 @@ pub fn open(
                     passphrase: Some(bytes),
                 });
             },
-            // Argon2id's cost is the throttle on a wrong passphrase (ruling
-            // 19); any refusal is shown and asked again.
             Err(error) => {
                 waiting.emit(
                     "unlock-refused",
@@ -278,9 +216,6 @@ pub fn open(
     }
 }
 
-/// An OS-rooted vault whose lock persisted: open it locked and wait for a
-/// user act, Hello once and then the passphrase box, before anything else
-/// exists (rulings 5, 76). The marker clears with the unlock.
 #[cfg(feature = "in-process-custody")]
 fn open_under_persisted_lock(
     vault_dir: &Path,
@@ -346,9 +281,6 @@ fn open_under_persisted_lock(
     })
 }
 
-/// Custody for a start: the installed custodian, waited on until it holds an
-/// unlocked identity; else, in a build with `in-process-custody`, the vault
-/// opened here. Without either the start fails: nothing falls back.
 pub fn open_custody(
     vault_dir: &Path,
     profile: Option<&personae::ProfileId>,
@@ -360,9 +292,6 @@ pub fn open_custody(
     open_custody_carrying(vault_dir, profile, &[], passphrase_given, prompt, waiting, sleep)
 }
 
-/// [`open_custody`], naming old wallet directories a persona may be carried
-/// from when the vault opens in this process (D25). An installed custodian
-/// reads its own from its configuration; these are not sent to it.
 pub fn open_custody_carrying(
     vault_dir: &Path,
     profile: Option<&personae::ProfileId>,
@@ -426,8 +355,6 @@ pub fn open_custody_carrying(
     }
 }
 
-/// The vault opened in this process, its wallet beside it (persona document
-/// D24) and the open profile's persona record made there (D22).
 #[cfg(feature = "in-process-custody")]
 pub fn in_process_host(
     vault_dir: &Path,
@@ -450,21 +377,13 @@ pub fn in_process_host(
     host
 }
 
-/// Custody a start reached.
 pub struct OpenedCustody {
     pub host: Arc<dyn ResidentCustody>,
-    /// How the vault is protected: a custodian's is always a passphrase vault.
     pub protection: dramatis::view::VaultProtectionView,
-    /// Castellan's host itself, when the vault was opened in this process (a
-    /// test or receipt build); it serves the SSH agent there. A custodian
-    /// serves its own.
     #[cfg(feature = "in-process-custody")]
     pub in_process: Option<Arc<castellan::authority::PersonaeHost<Box<dyn IdentityStorage>>>>,
 }
 
-/// Wait until the custodian holds an unlocked identity, asking for its
-/// passphrase while it is locked. A cancel asks again after a backoff; a
-/// refusal says why and asks again.
 pub fn unlock_custodian(
     host: &dyn ResidentCustody,
     prompt: &mut dyn Prompt,
@@ -518,8 +437,6 @@ pub fn unlock_custodian(
     }
 }
 
-/// One passphrase from standard input, for the harness (ruling 65): one
-/// line, read once, never the environment. Only fd 0 exists everywhere.
 #[cfg(feature = "passphrase-fd")]
 pub fn read_passphrase_fd(fd: u32) -> Result<Zeroizing<String>, String> {
     use std::io::BufRead;
@@ -538,15 +455,12 @@ pub fn read_passphrase_fd(fd: u32) -> Result<Zeroizing<String>, String> {
     Ok(line)
 }
 
-/// A handed-over passphrase: one try at unlocking or creating (it answers
-/// the confirmation too), so a refused passphrase ends the start.
 pub struct Given {
     passphrase: Zeroizing<String>,
     tried: bool,
 }
 
 impl Given {
-    /// A prompt that answers with `passphrase`.
     pub fn new(passphrase: Zeroizing<String>) -> Self {
         Self {
             passphrase,

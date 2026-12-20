@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The H2 operations at the core: the public model and profile intents,
-//! derived keys of either root, the wallet's epochs and retained payloads,
-//! each checked against the
-//! vault or wallet opened directly and each refused without its grant.
-
 use std::path::{Path, PathBuf};
 
 use castellan::custody::bootstrap::{self, Unlock};
@@ -26,7 +15,6 @@ use crate::policy::Config;
 pub(super) const WORK: [u8; 32] = [0x31; 32];
 const HOME: [u8; 32] = [0x32; 32];
 
-/// A passphrase vault with `work` and `home`, and a data root beside it.
 pub(super) fn vault() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let opened = bootstrap::open_storage(&dir.path().join("vault"), Unlock::passphrase(PASSPHRASE)).unwrap();
@@ -34,17 +22,14 @@ pub(super) fn vault() -> tempfile::TempDir {
         opened.storage.save_profile(&Profile::new(ProfileId(id.into()), id, Ed25519Keypair::from_seed(seed))).unwrap();
     }
     std::fs::create_dir(dir.path().join("data")).unwrap();
-    // The wallet beside the vault (D24), through the test seam (custody D9).
     castellan::custody::os_kek::install_memory_os_kek(&wallet(&dir));
     dir
 }
 
-/// The credential catalog's root.
 pub(super) fn data(dir: &tempfile::TempDir) -> PathBuf {
     dir.path().join("data")
 }
 
-/// The wallet, beside the vault (persona document D24).
 pub(super) fn wallet(dir: &tempfile::TempDir) -> PathBuf {
     personae::wallet_dir(&dir.path().join("vault"))
 }
@@ -139,7 +124,6 @@ fn derived_keys_of_either_root_are_answered_where_the_key_is() {
     for refused in ["other", "", "act/a"] {
         assert_eq!(code(&h.outcome(session, derive(Source::Persona, None, refused))), "operation-or-scope");
     }
-    // A secret is never attested or signed with (persona document D93).
     let secret_attest = Operation::Attest { source: Source::Persona, profile: None, salt: Bytes(b"app/a".to_vec()) };
     assert_eq!(code(&h.outcome(session, secret_attest)), "operation-or-scope");
     let secret_sign = Operation::SignDerived { source: Source::Persona, profile: None, salt: Bytes(b"app/a".to_vec()), message: Bytes(b"act".to_vec()) };
@@ -159,8 +143,6 @@ fn derived_keys_of_either_root_are_answered_where_the_key_is() {
     let home_key = Operation::PublicKey { source: Source::Persona, profile: Some("home".into()) };
     assert!(matches!(answer(h.outcome(session, home_key)), Answer::PublicKey { key } if key == direct(dir.path(), "home").master_public_key().to_bytes()));
 
-    // Unlocking made the open profile's wallet beside the vault (D22, D24),
-    // and the wallet root answers from there.
     let work_root = personae::carry::PersonaChainRoot(work.master_public_key().to_bytes());
     let seed = castellan::custody::wallet::ensure_wallet_state(&wallet(&dir), work_root, "fixture").unwrap();
     let Answer::Secrets { master_public_key, secrets } = answer(h.outcome(session, derive(Source::Wallet, None, "app/w"))) else { panic!() };
@@ -255,7 +237,6 @@ fn the_door_keys_sign_here_through_a_lock_and_are_never_released() {
     let dir = vault();
     let work = direct(dir.path(), "work");
     let door = crate::policy::door_salts(&work.master_public_key().to_bytes());
-    // Even a grant naming them releases no door key.
     let releasing = base(json!([{"operation": "release", "profile": "any", "salts": [{"named": "djinn-door"}], "consent": "none"}]));
     let mut r = Harness::new(config(&dir, "deny", releasing));
     let session = r.open(djinn());
@@ -264,7 +245,6 @@ fn the_door_keys_sign_here_through_a_lock_and_are_never_released() {
     assert_eq!(code(&r.outcome(session, derive)), "door-key-never-released");
     drop(r);
 
-    // Per-generation, with no consent mechanism: the unlock's consent alone.
     let grants = base(json!([
         {"operation": "sign", "profile": "current", "purpose": {"purpose": "derived", "salts": [{"named": "djinn-door"}]}, "consent": "per-generation"}
     ]));
@@ -285,7 +265,6 @@ fn the_door_keys_sign_here_through_a_lock_and_are_never_released() {
         let key = work.derive_keypair(salt).unwrap();
         assert_eq!(signed_by(&mut h, salt), (key.public_key().to_bytes(), key.sign(b"hello").to_bytes()));
     }
-    // Locked, the custodian still signs with them and nothing else (D107).
     assert!(matches!(answer(h.outcome(session, Operation::Lock {})), Answer::Lock { .. }));
     for salt in &door {
         let key = work.derive_keypair(salt).unwrap();
@@ -323,7 +302,6 @@ fn the_installed_grants_parse_on_every_platform_and_cover_djinns_own_keys() {
         prekey.extend_from_slice(&graph);
         let mut group = b"graphshell.personal-graph.group-session/v1/".to_vec();
         group.extend_from_slice(&graph);
-        // Data keys are released as secrets (persona document D93).
         let secrets: Vec<Vec<u8>> = vec![
             b"mere.djinn/inference/data/v1".to_vec(),
             group,
@@ -333,9 +311,6 @@ fn the_installed_grants_parse_on_every_platform_and_cover_djinns_own_keys() {
         ];
         let derive = Operation::Derive { source: Source::Persona, profile: None, salts: secrets.into_iter().map(Bytes).collect() };
         assert!(matches!(answer(h.outcome(session, derive)), Answer::Secrets { secrets, .. } if secrets.len() == 5));
-        // Authors, carriers and agreement keys are never released (D92):
-        // the writers sign here, and the old persona-wide carriers and the
-        // Noise agreement key are not granted at all.
         let door = crate::policy::door_salts(&master).to_vec();
         let never: Vec<Vec<u8>> = [door, vec![writer.clone(), prekey.clone(),
             b"mere.gemot.objects.v1/place".to_vec(), b"mesh-author".to_vec(),

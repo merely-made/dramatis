@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The Graphshell door's frame (one JSON message behind a native-endian
-//! 32-bit length), with clearing buffers. Reads land in a zeroizing buffer
-//! of the exact announced size; writes measure first and serialize into one
-//! zeroizing buffer of exact capacity, so no reallocation leaves a copy of a
-//! released seed or passphrase behind. End of stream between frames is a
-//! clean close; a partial prefix or body is an error.
-
 use std::io::{Read, Write};
 
 use serde::Serialize;
@@ -19,7 +6,6 @@ use zeroize::Zeroizing;
 
 use crate::limits::MAX_FRAME_BYTES;
 
-/// Why a frame could not be read, written or decoded.
 #[derive(Debug)]
 pub enum FrameError {
     TooLarge(u64),
@@ -45,7 +31,6 @@ impl From<std::io::Error> for FrameError {
     }
 }
 
-/// Read one frame body. `None` on a clean end of stream.
 pub fn read_frame<R: Read + ?Sized>(reader: &mut R) -> Result<Option<Zeroizing<Vec<u8>>>, FrameError> {
     let mut prefix = [0u8; 4];
     let mut read = 0;
@@ -72,19 +57,16 @@ pub fn read_frame<R: Read + ?Sized>(reader: &mut R) -> Result<Option<Zeroizing<V
     Ok(Some(body))
 }
 
-/// Decode one frame body.
 pub fn decode<T: DeserializeOwned>(body: &[u8]) -> Result<T, FrameError> {
     serde_json::from_slice(body).map_err(FrameError::Json)
 }
 
-/// Read and decode one frame.
 pub fn read_message<R: Read + ?Sized, T: DeserializeOwned>(
     reader: &mut R,
 ) -> Result<Option<T>, FrameError> {
     read_frame(reader)?.map(|body| decode(&body)).transpose()
 }
 
-/// Serialize and write one frame.
 pub fn write_message<W: Write + ?Sized, T: Serialize>(
     writer: &mut W,
     message: &T,

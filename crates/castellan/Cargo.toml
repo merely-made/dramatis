@@ -11,14 +11,6 @@ keywords = ["identity", "vault", "custody", "persona"]
 categories = ["authentication"]
 
 [features]
-# Secret custody moved here from personae and pandect in DR-B (dramatis repo
-# plan, rulings D3, D8, D9 and D22): the vault, its passphrase and OS-sealed
-# storages, the unlock ladder, the SSH agent, and the wallet's seeds and
-# private epochs. Only djinn may link this crate (D4, D16: `deny.toml`).
-#
-# The persona certificate authority's custody half: face policies, the
-# revocation ledger, SSH key slots and certificate minting. No agent: fleet
-# login is the OS agent's (custody D14).
 ssh-ca = [
   "personae/ssh",
   "dep:ssh-key",
@@ -26,31 +18,19 @@ ssh-ca = [
   "ssh-key/p384",
   "ssh-key/p521",
 ]
-# Windows Hello as the unlock gate (vault lock rulings 21, 28). Elsewhere
-# presence reports unavailable.
 os-presence = ["dep:windows"]
-# The wallet's secret half, moved from pandect (D8): the identity seed, the
-# delegated-device identity, the remote-auth wrapping keys, the private-epoch
-# bridge, and the grant flows that sign or wrap with them. pandect keeps the
-# public manifests, roster and grant vocabulary.
 wallet = ["dep:sporran", "dep:eidetic"]
-# The keeper surface (founded 2026-08-14): the secret-free read model and the
-# resident PersonaeHost authority. The cards went back to graphshell in DR-C.
 keeper = [
   "ssh-ca",
   "wallet",
   "dep:thiserror",
   "dep:tokio",
 ]
-# An in-memory OS-KEK store (`custody::os_kek::MemoryOsKek`) for tests and
-# examples that need no OS store; never for a production build.
 test-support = []
 
 [dependencies]
-# The check conclusions and faults, named directly (insigne proofs plan, B).
 insigne = { workspace = true, features = ["verify"] }
 base64.workspace = true
-# The identity surface's plain types (dramatis repo plan, DR-A).
 dramatis.workspace = true
 notochord.workspace = true
 personae.workspace = true
@@ -59,35 +39,25 @@ uuid.workspace = true
 sporran = { workspace = true, optional = true }
 eidetic = { workspace = true, optional = true }
 zeroize = "1"
-# ── custody (DR-B) ────────────────────────────────────────────────────────
-# Passphrase-encrypted storage and the wrapped vault root. `zeroize` clears
-# the working memory we hand it (vault lock ruling 33).
 argon2 = { version = "0.6", features = ["zeroize"] }
 blake3.workspace = true
 constant_time_eq = ">=0.6"
-# `zeroize` clears the cipher's copy of the key on drop (ruling 37).
 chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
 getrandom = { version = "0.4", features = ["sys_rng"] }
-# The padlock (design_docs/2026-11-14_padlock_profile.md): a COSE_Encrypt
-# profile. coset reads and writes the structures, aes-kw is A256KW (RFC 3394),
-# icu_normalizer is the passphrase's NFC step (already in the graph via idna).
 aes-kw = "0.3"
 coset = "0.4.2"
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 serde_json = { workspace = true, features = ["raw_value"] }
 tracing.workspace = true
-# ── keeper ────────────────────────────────────────────────────────────────
 ssh-key = { version = "0.7.0", features = ["ed25519"], optional = true }
 thiserror = { version = "2", optional = true }
 tokio = { version = "1", features = ["sync"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
-# DPAPI, the `AutoOs` root's wrap on Windows.
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
   "Win32_Security_Cryptography",
 ] }
-# `os-presence`: UserConsentVerifier, and its window-parented interop.
 windows = { version = "0.62", optional = true, features = [
   "Security_Credentials_UI",
   "Win32_Foundation",
@@ -95,7 +65,6 @@ windows = { version = "0.62", optional = true, features = [
 ] }
 
 [dev-dependencies]
-# The wallet sealer's moved tests seal through eidetic's trait (DR-B).
 eidetic.workspace = true
 hex = "0.4"
 ssh-key = { version = "0.7.0", features = ["ed25519"] }
@@ -106,11 +75,6 @@ pollster = "1"
 serde_json.workspace = true
 tempfile = "3"
 
-# Vault lock ruling 6's no-residue instrument over the resident's lock path
-# (L2). The residue tracker installs its own global allocator, so this runs
-# outside libtest's harness, on one thread.
-# Its wallets get their store through the test seam (custody D9), in one
-# helper, so it runs the same on every platform.
 [[test]]
 name = "wallet_authority"
 path = "tests/wallet_authority.rs"
@@ -131,9 +95,6 @@ name = "snapshot_golden"
 path = "tests/snapshot_golden.rs"
 required-features = ["keeper"]
 
-# Vault lock ruling 6's no-residue instrument over the vault and its storages,
-# moved from personae with the code it measures (DR-B). It installs its own
-# global allocator, so it runs outside libtest's harness, on one thread.
 [[test]]
 name = "vault_residue"
 path = "tests/vault_residue.rs"

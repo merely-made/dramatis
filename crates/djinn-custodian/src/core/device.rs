@@ -1,18 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Device-key admission and handling (persona document D6): a signing grant
-//! whose device rules name the label admits the carrier key, the
-//! key-agreement key, the author public key and author signatures alike, and publishing a device's
-//! entries under labels it names every one of (D34).
-
 use super::*;
 use crate::host::Documents;
 
-/// The documents answer on the wire.
 pub(super) fn documents_answer(held: Documents) -> Answer {
     Answer::Documents {
         persona: held.persona,
@@ -21,14 +9,12 @@ pub(super) fn documents_answer(held: Documents) -> Answer {
     }
 }
 
-/// One label, and how a petition's summary names it.
 fn one(label: &Bytes) -> (Vec<&[u8]>, String) {
     let digest = blake3::hash(&label.0).to_hex();
     (vec![label.0.as_slice()], format!("device:{digest}"))
 }
 
 impl Core {
-    /// The grant that admits a device operation, its consent and summary.
     pub(super) fn authorize_device(
         &self,
         principal: &Principal,
@@ -78,7 +64,6 @@ impl Core {
         if signed.len() > MAX_SIGNED_BYTES {
             return Err(Refusal("message-too-large"));
         }
-        // The grant names the labels; the open profile must be in its scope.
         let current = self.vault.profile().unwrap_or_default();
         let (index, consent) = principal
             .grants
@@ -99,7 +84,6 @@ impl Core {
                 _ => None,
             })
             .ok_or(Refusal("operation-or-scope"))?;
-        // A public key is public: no petition, as for `PublicKey`.
         let consent = match operation {
             Operation::DeviceAuthorKey { .. } => Consent::None,
             _ => consent,
@@ -111,7 +95,6 @@ impl Core {
         ))
     }
 
-    /// Run one admitted device-key operation.
     pub(super) fn perform_device(&mut self, operation: Operation) -> Outcome {
         let answer = match operation {
             Operation::DeviceCarrierKey {

@@ -1,22 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// A directory in canonical form, so two of them compare soundly by prefix
-/// (the record and freshness roots must not overlap).
-///
-/// [`Self::resolve`] canonicalizes once, where that is allowed; [`Self::child`]
-/// descends without resolving again, refusing any component that is not a
-/// plain directory, so the result stays canonical.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResolvedDirectory(pub(super) PathBuf);
 
 impl ResolvedDirectory {
-    /// Create `path` if missing and resolve it to its canonical form.
     pub fn resolve(path: impl Into<PathBuf>) -> Result<Self, IdentityError> {
         let path = path.into();
         std::fs::create_dir_all(&path).map_err(|error| {
@@ -27,8 +14,6 @@ impl ResolvedDirectory {
             .map_err(|error| IdentityError::Backend(format!("resolve directory {path:?}: {error}")))
     }
 
-    /// The directory `relative` below this one, created if missing. Only plain
-    /// components are accepted, and each must be a directory, never a link.
     pub fn child(&self, relative: impl AsRef<Path>) -> Result<Self, IdentityError> {
         let relative = relative.as_ref();
         let mut path = self.0.clone();
@@ -65,7 +50,6 @@ impl ResolvedDirectory {
         Ok(Self(path))
     }
 
-    /// The canonical path.
     pub fn path(&self) -> &Path {
         &self.0
     }

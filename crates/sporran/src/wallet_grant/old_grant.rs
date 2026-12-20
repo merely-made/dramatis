@@ -1,24 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The refusal for a device whose only grant predates the certificate format.
-//!
-//! Such a grant lives at `identity/grants/<device_id>.cbor`, beside the
-//! certificate sets at `identity/grants/<device_id>/`. Nothing reads or
-//! re-issues it (Graphshell long-runs D77): the device is refused by name at
-//! the seams that need its certificates, and the file is left alone.
-
 use std::path::Path;
 
 use crate::wallet_store::device_grant_path;
 
 use super::DeviceId;
 
-/// The error text for a device with no grant certificates: names the old
-/// grant file when one is there, so the refusal does not read as corruption.
 pub fn legacy_grant_hint(data_root: &Path, device_id: DeviceId) -> String {
     let path = device_grant_path(data_root, device_id);
     if path.exists() {

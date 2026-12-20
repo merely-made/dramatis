@@ -1,45 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! [`SealedProfileStorage`] — profile storage over sealed records.
-//!
-//! Fills the `OsKeychainStorage` role from
-//! [`mere/design_docs/mere_docs/implementation_strategy/2026-05-05_protocol_architecture_plan.md`](../../../../../design_docs/archive_docs/2026-10-28/2026-05-05_protocol_architecture_plan.md)
-//! §3.2: the desktop-default [`crate::custody::vault::IdentityStorage`] backend whose
-//! unlock rides OS-protected local storage rather than a passphrase. It
-//! composes two existing layers instead of adding cryptography:
-//!
-//! - [`personae::SealedRecordStorage`] holds one sealed record per profile
-//!   (ChaCha20-Poly1305, record path bound as AEAD associated data).
-//! - [`crate::custody::startup_unlock`] supplies the 32-byte root key for the
-//!   `AutoOs` mode (DPAPI-wrapped on Windows; other platforms report
-//!   honest absence rather than falling back to plaintext).
-//!
-//! The unlock ceremony stays outside, mirroring `SealedRecordStorage`:
-//! [`SealedProfileStorage::open_with_key`] takes an already-unlocked root,
-//! and [`SealedProfileStorage::open_auto_os`] is the convenience that
-//! sources it from the auto-unlock ladder, returning `Ok(None)` where that
-//! backend does not exist yet.
-//!
-//! ## Layout
-//!
-//! One directory, one record per profile at `profiles/<blake3(id)>.json`,
-//! plus the `AutoOs` root at `auto-unlock-root.json` when `open_auto_os`
-//! manages the key. Profile ids are hashed for the filename (ids are
-//! user-chosen strings; hashing keeps them filesystem-safe), and the id
-//! itself is stored inside the sealed record.
-//!
-//! ## Locking
-//!
-//! Locking forgets the root key. Unlocking takes one of two user acts:
-//! the passphrase, which unwraps the same root from [`PASSPHRASE_ROOT_FILE`]
-//! (see [`crate::custody::passphrase_root`]), or OS presence, after which the root is
-//! read back from the `AutoOs` store. Either needs its file in this
-//! directory; [`IdentityStorage::unlock_methods`] reports which exist.
-
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -56,35 +14,22 @@ use personae::Ed25519Keypair;
 use personae::IdentityError;
 
 const PROFILE_DIR: &str = "profiles";
-/// The `AutoOs` root's file inside a vault directory.
 pub const AUTO_UNLOCK_ROOT_FILE: &str = "auto-unlock-root.json";
 
-/// Where the passphrase-wrapped copy of the root lives, beside the profiles
-/// (a [`crate::custody::PassphraseWrappedRoot`], written by
-/// [`crate::custody::save_passphrase_root`]).
 pub const PASSPHRASE_ROOT_FILE: &str = "passphrase-root.json";
 
-/// One profile's sealed record. The id rides inside the plaintext so a
-/// directory listing can recover it (filenames are hashes).
 #[derive(Debug, Serialize, Deserialize)]
 struct SealedProfileRecord {
     id: String,
     profile: PlaintextProfile,
 }
 
-/// Sealed-record-backed [`IdentityStorage`].
-///
-/// See the module docs for the layering. Send + Sync because the record
-/// store holds only a path and a zeroizing key.
 pub struct SealedProfileStorage {
     records: SealedRecordStorage,
     root: PathBuf,
 }
 
 impl SealedProfileStorage {
-    /// Open profile storage rooted at `root` with an already-unlocked
-    /// 32-byte root key (any key ladder: auto-unlock, passphrase-wrapped
-    /// vault root, test fixture).
     pub fn open_with_key(root: impl Into<PathBuf>, key: [u8; 32]) -> Self {
         let root = root.into();
         Self {
@@ -93,13 +38,6 @@ impl SealedProfileStorage {
         }
     }
 
-    /// Open profile storage rooted at `root`, sourcing the key from the
-    /// [`crate::custody::startup_unlock`] `AutoOs` ladder (DPAPI on Windows).
-    ///
-    /// Returns `Ok(None)` on platforms where the auto-unlock backend is
-    /// not implemented, so callers surface a degraded state (or fall back
-    /// to [`crate::custody::PassphraseEncryptedStorage`]) instead of silently
-    /// storing plaintext.
     pub fn open_auto_os(root: impl Into<PathBuf>) -> Result<Option<Self>, IdentityError> {
         let root: PathBuf = root.into();
         let Some(key) = crate::custody::startup_unlock::load_or_create_auto_unlock_root(
@@ -111,8 +49,6 @@ impl SealedProfileStorage {
         Ok(Some(Self::open_with_key(root, key)))
     }
 
-    /// Open over `root` without its key: locked until a user act unlocks it
-    /// (vault lock rulings 38, 76). Nothing is read until then.
     pub fn open_locked(root: impl Into<PathBuf>) -> Self {
         let root = root.into();
         Self {
@@ -121,8 +57,6 @@ impl SealedProfileStorage {
         }
     }
 
-    /// Open over an `AutoOs` root that already exists, never minting one.
-    /// `Ok(None)` when there is none here (or no backend on this platform).
     pub fn open_existing_auto_os(root: impl Into<PathBuf>) -> Result<Option<Self>, IdentityError> {
         let root: PathBuf = root.into();
         let Some(key) = crate::custody::startup_unlock::load_existing_auto_unlock_root(
@@ -225,8 +159,6 @@ impl IdentityStorage for SealedProfileStorage {
                     IdentityError::Backend("no passphrase is enrolled for this vault".to_string())
                 })?,
             ),
-            // The gate has been passed; the key comes from the OS store. The
-            // persisted lock waits for exactly this act, so its loader passes.
             UnlockMethod::OsPresence(verified) => Zeroizing::new(
                 crate::custody::startup_unlock::load_existing_auto_unlock_root_after_presence(
                     self.root.join(AUTO_UNLOCK_ROOT_FILE),
@@ -256,7 +188,6 @@ impl IdentityStorage for SealedProfileStorage {
                         .map_err(|_| E::IncorrectCurrent)?
                         .ok_or(E::Unsupported)?,
                 );
-                // Verify that the current credential names this live vault root.
                 if !constant_time_eq::constant_time_eq(root.as_ref(), held) {
                     return Err(E::IncorrectCurrent);
                 }
@@ -270,8 +201,6 @@ impl IdentityStorage for SealedProfileStorage {
             .map_err(|_| E::Locked)?
     }
 
-    /// Wrap the root this storage holds under `passphrase`, beside the
-    /// profiles: the same root, never a new one (see `passphrase_root`).
     fn enroll_passphrase(&self, passphrase: &[u8]) -> Result<(), IdentityError> {
         if passphrase.is_empty() {
             return Err(IdentityError::Backend(
@@ -424,8 +353,6 @@ mod tests {
 
     #[test]
     fn awkward_profile_ids_are_filesystem_safe() {
-        // Ids with separators / traversal shapes must round-trip because
-        // filenames are hashes, not the id text.
         let dir = tempdir().unwrap();
         let storage = SealedProfileStorage::open_with_key(dir.path(), [0x66; 32]);
         let id = ProfileId("../weird/../id with spaces".to_string());

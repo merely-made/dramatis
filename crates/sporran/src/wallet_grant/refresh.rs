@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The refresh a first machine makes for an enrolled one after a rotation
-//! (persona document D47 to D49): the persona's head epoch, its rotation
-//! count and its newest signed document, sealed whole with
-//! XChaCha20-Poly1305 under a key derived from the wrapping key the two
-//! kept from their pairing. An app carries it and reads nothing inside.
-
 use std::fmt;
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
@@ -20,54 +8,34 @@ use zeroize::Zeroize;
 
 use super::*;
 
-/// Schema version of a refresh message.
 pub const REMOTE_AUTH_REFRESH_SCHEMA_VERSION: u32 = 1;
 
-/// Derivation context turning a device's wrapping key into its refresh
-/// key, so a refresh and a wrapped epoch are never sealed under one key.
 const REFRESH_KEY_CONTEXT: &str = "dramatis.remote-auth.refresh.key.v1";
 const REFRESH_AAD_LABEL: &[u8] = b"dramatis.remote-auth.refresh.v1";
 const NONCE_LEN: usize = 24;
 
-/// What a refresh carries.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RemoteAuthRefreshBody {
-    /// The device the refresh is for.
     pub device_id: DeviceId,
-    /// The persona whose epoch rotated.
     pub persona_id: PersonaId,
-    /// The persona's rotation count on the first machine (D48).
     pub rotation: u64,
-    /// The head epoch at that count.
     pub epoch_id: KeyEpochId,
-    /// The head epoch's secret wrapped for the device; absent for a device
-    /// that reads no private lane.
     pub epoch: Option<WrappedEpochMaterial>,
-    /// The persona's signed document as the first machine holds it.
     pub persona_document: String,
 }
 
-/// A refresh as an app carries it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RemoteAuthRefresh {
     pub schema_version: u32,
-    /// Which persona's kept wrapping key opens it.
     pub persona_id: PersonaId,
-    /// A 24-byte nonce, then the sealed body.
     pub sealed: Vec<u8>,
 }
 
-/// Why a refresh was not made or not opened.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RefreshError {
-    /// A schema version this build does not read.
     UnsupportedVersion(u32),
-    /// The body did not encode, or the opened bytes are not a body.
     Encode,
-    /// The seal does not open under this device's key: another device's
-    /// message, another persona's, or changed bytes.
     Sealed,
-    /// The opened body names another device or persona than its seal.
     Misaddressed,
 }
 
@@ -103,11 +71,6 @@ fn cipher(wrapping_key: [u8; 32]) -> XChaCha20Poly1305 {
     cipher
 }
 
-/// Seal `body` for its device under that device's wrapping key.
-///
-/// # Errors
-///
-/// [`RefreshError::Encode`] if the body does not encode.
 pub fn seal_remote_auth_refresh(
     body: &RemoteAuthRefreshBody,
     wrapping_key: [u8; 32],
@@ -133,13 +96,6 @@ pub fn seal_remote_auth_refresh(
     })
 }
 
-/// Open a refresh on the device it was made for.
-///
-/// # Errors
-///
-/// [`RefreshError`]: a version this build does not read, a seal that does
-/// not open for `device_id` under `wrapping_key`, or a body that names
-/// another device or persona.
 pub fn open_remote_auth_refresh(
     refresh: &RemoteAuthRefresh,
     device_id: DeviceId,
@@ -168,20 +124,10 @@ pub fn open_remote_auth_refresh(
     Ok(body)
 }
 
-/// Canonical CBOR bytes of a refresh, for an app to carry.
-///
-/// # Errors
-///
-/// [`RefreshError::Encode`].
 pub fn encode_remote_auth_refresh(refresh: &RemoteAuthRefresh) -> Result<Vec<u8>, RefreshError> {
     encode_cbor(refresh).map_err(|_| RefreshError::Encode)
 }
 
-/// Read a refresh from the bytes an app carried.
-///
-/// # Errors
-///
-/// [`RefreshError::Encode`] for anything but one canonical refresh.
 pub fn decode_remote_auth_refresh(bytes: &[u8]) -> Result<RemoteAuthRefresh, RefreshError> {
     decode_cbor(bytes).map_err(|_| RefreshError::Encode)
 }
@@ -216,7 +162,6 @@ mod tests {
         assert_eq!(read, sealed);
         let opened = open_remote_auth_refresh(&read, fixture_device(), KEY).unwrap();
         assert_eq!(opened, body);
-        // Two seals of one body differ: the nonce is fresh each time.
         assert_ne!(seal_remote_auth_refresh(&body, KEY).unwrap().sealed, sealed.sealed);
     }
 
@@ -250,8 +195,6 @@ mod tests {
 
     #[test]
     fn a_wrapped_epoch_is_not_sealed_under_the_refresh_key() {
-        // The epoch wrap uses the wrapping key itself; the refresh a key
-        // derived from it. Bytes sealed as one do not open as the other.
         let wrapped = wrap_private_epoch_material(fixture_persona(), second_epoch(), b"s", KEY);
         let as_refresh = RemoteAuthRefresh {
             schema_version: REMOTE_AUTH_REFRESH_SCHEMA_VERSION,

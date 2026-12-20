@@ -12,7 +12,6 @@ categories = ["authentication"]
 
 [features]
 default = []
-# The custody and identity clients, over the door's native client.
 client = ["ostiary/native", "dep:tokio", "dep:tracing"]
 
 [target.'cfg(all(not(target_arch = "wasm32"), any(unix, windows)))'.dependencies]

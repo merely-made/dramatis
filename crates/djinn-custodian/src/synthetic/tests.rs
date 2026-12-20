@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use personae::{Ed25519PublicKey, Ed25519Signature};
 
@@ -197,7 +191,6 @@ fn persisted_lock_blocks_reopen_before_decrypting_any_profile() {
     let config = core.config.clone();
     core.lock().unwrap();
     drop(core);
-    // Even a wrong key is not used before explicit native unlock.
     let mut reopened = Custodian::open_synthetic(config, Zeroizing::new([0; 32])).unwrap();
     assert!(reopened.vault.is_none());
     assert!(reopened.public_key.is_none());

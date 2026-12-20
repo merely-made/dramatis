@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Persona document D26: an adoption puts Djinn's wallet beside the vault
-//! and its credential catalog in the data root.
-
 use castellan::custody::os_kek::{install_memory_os_kek, install_os_kek_store, os_kek_store};
 use castellan::custody::wallet::{ensure_wallet_state, load_identity_seed};
 
@@ -14,8 +5,6 @@ use super::adopt_beside_tests::{CATALOG, catalog, wallet, write};
 use super::adopt_sealed_tests::raw_wallet;
 use crate::wallet::{PASSPHRASE_FLAG, adopt_split, wallet_files};
 
-/// Djinn's data root holding a sealed wallet and a catalog, and the two
-/// places they go, the wallet's sharing the source's store.
 fn djinn_root() -> (tempfile::TempDir, tempfile::TempDir) {
     let source = tempfile::tempdir().unwrap();
     install_memory_os_kek(source.path());
@@ -62,7 +51,6 @@ fn a_catalog_alone_goes_to_the_data_root_and_a_rerun_finishes() {
     write(source.path(), &CATALOG);
     let places = tempfile::tempdir().unwrap();
     let (to_wallet, to_catalog) = (places.path().join("wallet"), places.path().join("data"));
-    // An earlier run that copied the catalog and stopped.
     write(&to_catalog, &CATALOG);
     let adopted = adopt_split(source.path(), &to_wallet, &to_catalog, None).unwrap();
     assert!(adopted.left.is_empty(), "{:?}", adopted.left);

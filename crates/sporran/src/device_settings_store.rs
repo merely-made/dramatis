@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Device-local settings.
-//!
-//! Device policy must not follow a graph session or silently become persona
-//! truth. The data root is the install-local persistence boundary supplied by
-//! the host.
-
 use std::collections::HashSet;
 use std::fs;
 use std::io;
@@ -21,27 +9,15 @@ use serde::{Deserialize, Serialize};
 pub const DEVICE_SETTINGS_DIR: &str = "device";
 pub const DEVICE_SETTINGS_FILENAME: &str = "settings.json";
 
-/// Device-local policy for startup wallet handling.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DeviceSettings {
-    /// scope=device; movement=local-only; mutability=startup-only;
-    /// security=secret-reference (the secret stays in Personae or the vault).
     pub startup_unlock_mode: StartupUnlockMode,
 
-    /// Compute-lending posture for mesh work on this device. Absent means this
-    /// device has never stated one, and a composition that needs it must refuse
-    /// rather than assume.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mesh_lending: Option<MeshLendingSettings>,
 }
 
-/// A local-wall-clock window during which this device does not lend to mesh
-/// work. `start_hour == end_hour` means the whole day; a window may wrap
-/// midnight (interpretation is the consumer's job — this is plain data).
-/// Each bound is `0..24`.
-///
-/// scope=device; movement=local-only; mutability=owner-set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct QuietHoursSettings {
@@ -49,17 +25,6 @@ pub struct QuietHoursSettings {
     pub end_hour: u8,
 }
 
-/// The owner's fallback claims for conditions this device cannot sense on its
-/// own (no battery driver, no thermal sensor the OS exposes, and so on).
-///
-/// Every field is optional, and the meaning of absence is load-bearing:
-/// `None` means "not stated," not "favorable." A composition that needs a
-/// signal this device can neither sense nor recall a stated value for must
-/// treat the signal as absent and disable whichever lending rule depends on
-/// it — never assume a value on the owner's behalf. A stated claim is not a
-/// live reading either; it is the owner's word, held until they change it.
-///
-/// scope=device; movement=local-only; mutability=owner-set.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StatedConditionSettings {
@@ -67,71 +32,24 @@ pub struct StatedConditionSettings {
     pub battery_pct: Option<u8>,
     pub on_mains: Option<bool>,
     pub thermal_c: Option<u16>,
-    /// Same closed set as [`MeshLendingSettings::min_network`].
     pub network: Option<String>,
     pub bandwidth_in_use_kbps: Option<u32>,
 }
 
-/// Compute-lending posture for mesh work on this device: what the owner will
-/// lend, and their stated fallbacks for what the host cannot sense.
-///
-/// This is plain, serializable data shaped after (but not coupled to) the
-/// mesh crate's `DevicePolicy` and `DeviceConditions` — pandect must not
-/// depend on `mesh`, so the consumer (Djinn) converts these fields into mesh
-/// types at composition time.
-///
-/// No [`Default`] impl on purpose: every field here is an owner statement,
-/// not a plausible starting point. A default would let a caller manufacture
-/// a lending posture nobody actually agreed to; the doctrine this module
-/// states is that device policy must not silently become anything but what
-/// the device's owner said.
-///
-/// scope=device; movement=local-only; mutability=owner-set.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MeshLendingSettings {
-    /// Work only after this much continuous idleness. `0` lends immediately.
     pub min_idle_ms: u64,
-    /// Refuse below this battery percentage unless on mains. `0` disables the
-    /// check.
     pub min_battery_pct: u8,
-    /// Refuse at or above this package temperature. `0` disables the check.
     pub max_thermal_c: u16,
-    /// Slowest link this device will work over: one of `"offline"`,
-    /// `"metered"`, `"wifi"`, `"wired"`. `"offline"` disables the check (any
-    /// link, including none, is accepted).
     pub min_network: String,
-    /// Refuse when this much of the link is already spoken for, in kbps. `0`
-    /// disables the check.
     pub max_bandwidth_in_use_kbps: u32,
     pub quiet_hours: Option<QuietHoursSettings>,
-    /// Must be at least 1.
     pub max_concurrent_jobs: u32,
-    /// Mesh resource ids this device will run work for. A written `[]` is
-    /// the owner stating "no restriction" — mesh reads an empty allowlist as
-    /// "every resource this device has registered", and that is exactly what
-    /// an owner who wrote `[]` meant. This field carries no
-    /// `#[serde(default)]`: a file that omits it entirely has not made that
-    /// statement, and the existing required-field behaviour refuses it
-    /// rather than guessing which the owner meant. Pandect stays mesh-free,
-    /// so `validate` checks only that each entry could plausibly be an
-    /// identifier (non-empty, no whitespace, no duplicates) — the consumer
-    /// parses each one with the real grammar.
     pub allowed_resources: Vec<String>,
-    /// Which interruption promises this device is willing to take on, from
-    /// the closed set `"restart"`, `"resumable"`, `"non-interruptible"`. Same
-    /// absence discipline as `allowed_resources`: a written `[]` is the
-    /// owner's own "every class", and omitting the field is refused rather
-    /// than defaulted.
     pub accepted_checkpoints: Vec<String>,
-    /// How long a non-interruptible job may keep running after the owner
-    /// asks for the device back.
     pub reclaim_grace_ms: u64,
-    /// Whether this host actually supervises running work (heartbeats
-    /// progress, can stop a run on reclaim). `false` until a supervisor
-    /// exists on this device.
     pub supervises_leases: bool,
-    /// The owner's fallback claims for signals the platform cannot sense.
     pub stated: StatedConditionSettings,
 }
 
@@ -154,13 +72,6 @@ fn validate_checkpoint_class(value: &str, field: &str) -> Result<(), String> {
 }
 
 impl MeshLendingSettings {
-    /// Rejects a block that could not be an honest owner statement: a
-    /// percentage over 100, an hour outside `0..24`, a network string
-    /// outside the closed set, a concurrency cap of `0`, a stated
-    /// temperature of `0` (temperature is never stated as "disabled" the way
-    /// the live check is — `stated.thermal_c` absent already means that), a
-    /// resource id that is empty, contains whitespace, or repeats, or a
-    /// checkpoint-class string outside its closed set or repeated.
     pub fn validate(&self) -> Result<(), String> {
         if self.min_battery_pct > 100 {
             return Err(format!(
@@ -452,8 +363,6 @@ mod tests {
         let _ = fs::remove_dir_all(root);
     }
 
-    /// Writes `settings.json` directly, bypassing `save_device_settings`'s own
-    /// validation, so a load-time rejection is what's under test.
     fn write_raw_mesh_lending(data_root: &Path, mesh_lending: &MeshLendingSettings) {
         let settings = DeviceSettings {
             startup_unlock_mode: StartupUnlockMode::default(),

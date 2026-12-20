@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 #![cfg(any(unix, windows))]
 
 use std::sync::Arc;
@@ -49,8 +43,6 @@ async fn remote_keeper_reports_status_without_snapshot_grant() {
     let remote =
         RemoteHost::connect(InstalledCustodian::from_path(&custodian.client_file).unwrap())
             .unwrap();
-    // A custodian holds its wallet in its own process (D24): a remote keeper
-    // names none.
     let keeper = Arc::new(Keeper::new(remote.clone()));
 
     let app = AppId::new("isocosm");
@@ -99,8 +91,6 @@ async fn remote_keeper_reports_status_without_snapshot_grant() {
     assert_eq!(open_epoch.instance, initial_epoch.instance);
     assert!(open_epoch.generation > initial_epoch.generation);
 
-    // Size the public UI reply offline. The compact application reply stays
-    // valid even when a long roster cannot fit in a snapshot frame.
     use custody_wire::{Outcome, ServerMessage, contract::Answer, frame, limits};
     use dramatis::view::ProfileView;
     let mut snapshot = custodian

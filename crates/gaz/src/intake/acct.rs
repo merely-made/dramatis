@@ -1,26 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Bounded acct identity comparison, with no network or IDNA construction.
-
 use std::net::Ipv6Addr;
 
 use super::IntakeError;
 
-/// Normalize an ASCII `acct:user@host` or bare `user@host` for identity intake.
-///
-/// Scheme and DNS host case fold; account-name case stays significant.
-/// Unreserved ASCII escapes decode, while other escapes retain uppercase hex.
-/// Encoded controls/spaces are refused. Leading escapes are accepted, as in
-/// RFC 7565's reported erratum 7998; this is not a full PRECIS validator.
-/// Hosts are ASCII DNS/A-labels or bracketed IPv6 literals.
-/// DNS trailing dots remain significant; provider alias equivalence is not
-/// inferred. IPv6 literals use their parsed canonical spelling.
-/// Constructing internationalized names and interpreting provider-specific
-/// aliases belongs to the caller. No port, query, fragment or lookup is accepted.
 pub fn normalize_acct_handle(value: &str) -> Result<String, IntakeError> {
     let invalid = || IntakeError::InvalidClaim("acct handle");
     let value = value.trim();

@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The profile's own vectors (profile §6.2, §6.3), from
-//! `tests/fixtures/padlock/vectors.json`, which `crosscheck.py` produces
-//! independently. Every positive entry is rebuilt here from the fixed inputs.
-
 use coset::{CoseEncrypt, TaggedCborSerializable};
 use serde_json::Value as Json;
 
@@ -51,7 +41,6 @@ fn kek_input(kek: &[u8; 32]) -> SlotInput<'_> {
     }
 }
 
-/// The body's three fields, which no slot change may touch (profile §3.3).
 fn body_of(bytes: &[u8]) -> (Option<Vec<u8>>, Vec<u8>, Option<Vec<u8>>) {
     let cose = CoseEncrypt::from_tagged_slice(bytes).unwrap();
     (
@@ -208,7 +197,6 @@ fn v7_unknown_slot_opens_and_survives_rewrites() {
         container("unknown_slot_os_readded")
     );
     lock.remove_slot("keychain/test").unwrap();
-    // Only the foreign slot would remain.
     assert_eq!(
         lock.remove_slot("pass/1").err(),
         Some(PadlockError::LastSlot)
@@ -308,7 +296,6 @@ fn unlock_failures() {
         os_only.unlock(&pass, |_| true).err(),
         Some(PadlockError::NoMatchingSlot)
     );
-    // The last ciphertext byte flipped: the slot unwraps, the body does not open.
     let mut bytes = container("two_slot");
     let ct = get("steps", "ciphertext");
     let at = bytes.windows(ct.len()).position(|w| w == ct).unwrap() + ct.len() - 1;
@@ -367,7 +354,6 @@ fn the_writer_refuses_what_the_reader_would() {
         Padlock::create(&root, &blob).err(),
         Some(PadlockError::OsBlob)
     );
-    // A random padlock round-trips through its own reader and opens.
     let ok = NewSlot::Kek {
         kid: "secsvc/a",
         kek: &kek,
@@ -384,7 +370,6 @@ fn the_writer_refuses_what_the_reader_would() {
 
 #[test]
 fn v11_one_lane_slot_at_the_floor() {
-    // OP 5 as amended: the floor is on memory and passes; one lane opens.
     let params = Argon2Params {
         p: 1,
         ..Argon2Params::FLOOR

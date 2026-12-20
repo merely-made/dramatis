@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Wallet secrets at rest (custody D5, 2026-11-14: "Refuse; never write or
-//! read raw"). A secret is saved only into a sealed store and read only from
-//! one. A raw legacy file is refused, never read, until the explicit
-//! [`migrate_legacy_wallet_secrets`] seals it under a store that exists.
-
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -29,24 +18,17 @@ use sporran::wallet_store::{
     remote_auth_wrapping_keys_path, save_bytes_atomic,
 };
 
-/// Why a wallet secret was refused at rest. Carried inside the `io::Error`
-/// the wallet functions return; [`WalletSecretRefusal::of`] reads it back.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WalletSecretRefusal {
-    /// No sealed store is open for this secret, so nothing was written.
     NoSealedStore {
-        /// Which secret was refused.
         secret: &'static str,
     },
-    /// The file is a raw legacy secret, which is never read as one.
     LegacyRaw {
-        /// The raw file, left as it was.
         path: PathBuf,
     },
 }
 
 impl WalletSecretRefusal {
-    /// The refusal inside `error`, if it carries one.
     pub fn of(error: &io::Error) -> Option<&Self> {
         error.get_ref()?.downcast_ref()
     }
@@ -84,7 +66,6 @@ pub(super) fn no_sealed_store(secret: &'static str) -> io::Error {
     WalletSecretRefusal::NoSealedStore { secret }.into()
 }
 
-/// Refuse an existing file that is not a sealed record.
 pub(super) fn refuse_raw(path: &Path) -> io::Result<()> {
     if looks_like_sealed_record(path) {
         return Ok(());
@@ -99,15 +80,6 @@ fn is_raw(path: &Path) -> bool {
     path.is_file() && !looks_like_sealed_record(path)
 }
 
-/// Seal every raw legacy wallet secret under `data_root`, returning the
-/// files sealed. The explicit migration custody D5 allows, and the only one.
-///
-/// In order: the identity seed and the delegated-device identity under the
-/// local store, then each persona's private-epoch bridge and the remote-auth
-/// wrapping keys under the seed's store. Each raw file is read, sealed in
-/// place, and read back; only an equal read-back leaves the sealed record,
-/// otherwise the raw bytes are put back and the error returned. A secret whose
-/// store does not exist is refused with nothing changed.
 pub fn migrate_legacy_wallet_secrets(data_root: &Path) -> io::Result<Vec<PathBuf>> {
     let mut sealed = Vec::new();
     let seed_path = identity_seed_path(data_root);
@@ -150,11 +122,6 @@ pub fn migrate_legacy_wallet_secrets(data_root: &Path) -> io::Result<Vec<PathBuf
     Ok(sealed)
 }
 
-/// Every raw legacy wallet secret under `data_root`: each file of a kind
-/// [`migrate_legacy_wallet_secrets`] handles that is not a sealed record.
-///
-/// # Errors
-/// The persona directory cannot be read.
 pub fn raw_legacy_wallet_secrets(data_root: &Path) -> io::Result<Vec<PathBuf>> {
     let mut paths = vec![identity_seed_path(data_root), local_device_identity_path(data_root)];
     for persona in persona_dirs(data_root)? {
@@ -164,18 +131,11 @@ pub fn raw_legacy_wallet_secrets(data_root: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(paths.into_iter().filter(|path| is_raw(path)).collect())
 }
 
-/// Whether `path` holds a sealed record (not a raw legacy secret).
 #[must_use]
 pub fn is_sealed_wallet_record(path: &Path) -> bool {
     looks_like_sealed_record(path)
 }
 
-/// Whether the sealed secret at `path` under `data_root` holds what the raw
-/// legacy bytes `raw` held. Its store must be open (for example inside
-/// `with_wallet_unlocked`).
-///
-/// # Errors
-/// The sealed record cannot be read, or `raw` does not parse as its kind.
 pub fn sealed_secret_matches_raw(data_root: &Path, path: &Path, raw: &[u8]) -> io::Result<bool> {
     fn parse<T: DeserializeOwned>(raw: &[u8]) -> io::Result<T> {
         serde_json::from_slice(raw).map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))
@@ -200,8 +160,6 @@ pub fn sealed_secret_matches_raw(data_root: &Path, path: &Path, raw: &[u8]) -> i
     Err(io::Error::new(io::ErrorKind::InvalidInput, format!("{path:?} is not a wallet secret")))
 }
 
-/// Every persona directory, with or without a manifest: a bridge can
-/// outlive or precede its persona's `wallet.json`.
 fn persona_dirs(data_root: &Path) -> io::Result<Vec<PersonaId>> {
     let entries = match std::fs::read_dir(data_root.join(PERSONAS_DIR)) {
         Ok(entries) => entries,
@@ -256,7 +214,6 @@ where
             )),
         });
     if let Err(error) = outcome {
-        // The raw file was replaced in place; put it back before refusing.
         save_bytes_atomic(path, raw)?;
         return Err(error);
     }

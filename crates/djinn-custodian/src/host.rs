@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Castellan's resident authority, held only here (custody isolation plan,
-//! H2). The same `PersonaeHost` Djinn used to build in its own process now
-//! lives in the custodian with the wallet and the credential catalog, over
-//! Djinn's unchanged vault, wallet and credential formats. Every start is
-//! locked; the host is built at the first unlock and thereafter locks and
-//! unlocks in place, its holders following. Nothing here ever mints a
-//! profile or a replacement root, and no master seed leaves: Djinn receives
-//! public views, results, and the secrets a grant names. The open persona's
-//! two door keys stay here through every lock and sign for Djinn (persona
-//! document D107).
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -42,37 +25,30 @@ pub use crate::wallet::publish::Documents;
 
 type Host = PersonaeHost<Box<dyn IdentityStorage>>;
 
-/// One released secret in a clearing buffer: never a keypair (D93).
 pub struct Released {
     pub salt: Vec<u8>,
     pub secret: Zeroizing<[u8; 32]>,
 }
 
-/// A signature made inside custody.
 pub struct Signed {
     pub public_key: [u8; 32],
     pub signature: [u8; 64],
     pub attestation: Option<AttestationParts>,
 }
 
-/// What a vault command answered.
 pub enum CommandOutput {
     Text(String),
     Enrollment { target: String, script: String, confirmation: String },
 }
 
-/// The vault, wallet and credential catalog as the custodian holds them.
 pub struct HostCustody {
     directory: PathBuf,
-    /// The wallet, beside the vault (persona document D24).
     wallet: PathBuf,
     configured: Option<ProfileId>,
     host: Option<Arc<Host>>,
     known_profile: Option<ProfileId>,
     known_master: Option<[u8; 32]>,
-    /// Old wallet directories a persona may be carried from (D25).
     old_wallets: Vec<PathBuf>,
-    /// The pairing open here, if any (D40).
     pairing: Option<pairing::Pairing>,
 }
 
@@ -89,9 +65,6 @@ fn identity(error: personae::IdentityError) -> Refusal {
 }
 
 impl HostCustody {
-    /// Hold `directory` locked. The wallet is `wallet` beside it (D24);
-    /// `data_root` holds the credential catalog (`castellan/`) in Djinn's
-    /// layout.
     pub fn locked(directory: &Path, profile: Option<&str>) -> Result<Self, Refusal> {
         if !directory.is_absolute() {
             return Err(Refusal("vault-directory-not-absolute"));
@@ -114,13 +87,11 @@ impl HostCustody {
         })
     }
 
-    /// Name old wallet directories a persona may be carried from (D25).
     pub fn with_old_wallets(mut self, dirs: Vec<PathBuf>) -> Self {
         self.old_wallets = dirs;
         self
     }
 
-    /// Why the last look for a carry did or did not carry, for status.
     pub fn wallet_carry(&self) -> Option<String> {
         self.host.as_ref()?.carry_status()?.reason()
     }
@@ -155,35 +126,25 @@ impl HostCustody {
         Ok(&self.wallet)
     }
 
-    /// The wallet directory, derived from the vault directory (D24).
     pub fn wallet_dir(&self) -> &Path {
         &self.wallet
     }
 
-    /// The wallet's public records, answerable while locked.
     pub fn wallet_public(&self) -> Result<(Vec<String>, Option<serde_json::Value>), Refusal> {
         crate::wallet::public_records(self.wallet()?)
     }
 
-    /// This machine's id in the wallet's device roster, while unlocked.
-    ///
-    /// # Errors
-    ///
-    /// The vault or wallet is locked, or its records cannot be read.
     pub fn roster_device_id(&self) -> Result<Option<personae::carry::DeviceId>, Refusal> {
         self.unlocked()?;
         crate::wallet::roster_device_id(self.wallet()?)
     }
 
-    /// The wallet root's public key, while unlocked and present.
     pub fn wallet_public_key(&self) -> Option<[u8; 32]> {
         self.unlocked().ok()?;
         let seed = castellan::custody::wallet::load_identity_seed(&self.wallet).ok()??;
         Some(InMemoryProvider::from_seed(seed).master_public_key().to_bytes())
     }
 
-    /// Open with the passphrase, then bring the open persona's documents up
-    /// to date (persona document D37). Any refusal leaves everything locked.
     pub fn unlock(&mut self, passphrase: &[u8]) -> Result<(), Refusal> {
         self.open(passphrase)?;
         self.keep_door_keys();
@@ -191,21 +152,16 @@ impl HostCustody {
         Ok(())
     }
 
-    /// The open persona's door keys, `djinn-door`.
     fn door_salts(&self) -> Option<[Vec<u8>; 2]> {
         self.known_master.as_ref().map(crate::policy::door_salts)
     }
 
-    /// Keep the open persona's door keys through every lock (D107). One not
-    /// kept leaves a door signature while locked refused as locked.
     fn keep_door_keys(&self) {
         if let (Some(host), Some(salts)) = (&self.host, self.door_salts()) {
             let _ = host.retained_keys(&salts);
         }
     }
 
-    /// Whether `salt` is one of the open persona's door keys, which sign
-    /// here locked or not.
     pub fn keeps(&self, source: Source, profile: Option<&str>, salt: &[u8]) -> bool {
         source == Source::Persona
             && self.host.is_some()
@@ -213,7 +169,6 @@ impl HostCustody {
             && self.door_salts().is_some_and(|salts| salts.iter().any(|s| s == salt))
     }
 
-    /// Build the host at the first unlock, unlock it in place afterwards.
     fn open(&mut self, passphrase: &[u8]) -> Result<(), Refusal> {
         if let Some(host) = &self.host {
             if !host.is_locked() {
@@ -242,7 +197,6 @@ impl HostCustody {
             let _ = host.lock_vault();
             return Err(Refusal("lock-marker-not-cleared"));
         }
-        // The open profile's wallet persona record (D22).
         host.ensure_open_persona_record();
         self.known_master = Some(master);
         self.known_profile = Some(profile);
@@ -250,8 +204,6 @@ impl HostCustody {
         Ok(())
     }
 
-    /// The configured profile, else the remembered choice read directly
-    /// (no environment), else the vault's sole profile.
     fn resolve(&self, opened: &dyn IdentityStorage) -> Result<ProfileId, Refusal> {
         let summaries = opened.list_profiles().map_err(storage)?;
         let present = |id: &ProfileId| summaries.iter().any(|s| &s.id == id);
@@ -271,23 +223,17 @@ impl HostCustody {
         }
     }
 
-    /// Lock the host and every holder; `true` when the restart barrier was
-    /// written and synced. Memory locks either way.
     pub fn lock(&mut self) -> bool {
         self.pairing = None;
         match &self.host {
             Some(host) => {
                 let durable = host.lock_vault().is_ok();
-                // A failed barrier still locks memory (C07); persist again
-                // so the report reflects the disk, not the attempt.
                 durable && castellan::custody::lock_persisted(&self.directory)
             },
             None => castellan::custody::persist_lock(&self.directory).is_ok(),
         }
     }
 
-    /// The public read model; before the first unlock, a locked view with
-    /// no profiles rather than an error.
     pub fn snapshot(&self) -> Result<IdentitySurfaceSnapshot, Refusal> {
         match &self.host {
             Some(host) => host.snapshot().map_err(storage),
@@ -303,8 +249,6 @@ impl HostCustody {
         }
     }
 
-    /// A provider for `source` and `profile`. A named persona's master stays
-    /// in this process for the length of the call.
     fn provider(&self, source: Source, profile: Option<&str>) -> Result<Box<dyn IdentityProvider>, Refusal> {
         let host = self.unlocked()?;
         match source {
@@ -324,13 +268,10 @@ impl HostCustody {
         }
     }
 
-    /// The public key of `source`'s root.
     pub fn public_key(&self, source: Source, profile: Option<&str>) -> Result<[u8; 32], Refusal> {
         self.provider(source, profile).map(|p| p.master_public_key().to_bytes())
     }
 
-    /// Sign with the key `salt` derives, or with the persona master for an
-    /// empty salt. The key never leaves this call.
     pub fn sign(&self, source: Source, profile: Option<&str>, salt: &[u8], message: &[u8]) -> Result<Signed, Refusal> {
         if self.keeps(source, profile, salt) {
             let salts = self.door_salts().ok_or(Refusal("locked"))?;
@@ -361,8 +302,6 @@ impl HostCustody {
         })
     }
 
-    /// The secret bytes of `salts` (persona document D93): never a keypair,
-    /// an attestation, a root or a door key.
     pub fn release(&self, source: Source, profile: Option<&str>, salts: &[Vec<u8>]) -> Result<([u8; 32], Vec<Released>), Refusal> {
         let provider = self.provider(source, profile)?;
         let secrets = salts
@@ -389,18 +328,13 @@ impl HostCustody {
         provider.attest_derived_key(salt).map(|a| parts(&a)).map_err(identity)
     }
 
-    /// One identity intent.
     pub fn intent(&mut self, intent: &str, payload: &[u8]) -> Result<(), String> {
         use dramatis::intents::VAULT_LOCK_INTENT;
-        // A lock advances the generation and reports its barrier; only the
-        // lock operation does that.
         if intent == VAULT_LOCK_INTENT {
             return Err("lock through the lock operation".into());
         }
         let host = Arc::clone(self.host.as_ref().ok_or("vault is locked")?);
         host.apply_intent(intent, payload).map_err(|error| error.to_string())?;
-        // A switch changes who speaks: the status and `current` grants follow,
-        // and a pairing opened as the other persona is dropped.
         let profile = Some(host.current_profile_id());
         let master = Some(host.master_public_key().to_bytes());
         if (&profile, &master) != (&self.known_profile, &self.known_master) {
@@ -421,9 +355,6 @@ impl HostCustody {
         host.change_passphrase(old, new).map_err(|error| format!("{error:?}"))
     }
 
-    /// Store an OpenSSH private key the owner picked on their own surface.
-    /// A user certificate for `public_key` from the open persona's authority,
-    /// minted here; the authority key never crosses (custody D20).
     pub fn mint_ssh_certificate(&self, profile: Option<&str>, public_key: &str, principals: &[String], valid_for_secs: u64) -> Result<String, &'static str> {
         let host = self.unlocked().map_err(|r| r.0)?;
         let profile = profile.map_or_else(|| host.current_profile_id(), |name| ProfileId(name.to_string()));
@@ -441,14 +372,11 @@ impl HostCustody {
         }
     }
 
-    /// Keys derived from `persona`'s current private epoch, the device root
-    /// mixed in where asked. The epoch itself never crosses.
     pub fn epoch_keys(&self, persona: &str, device_label: Option<&str>, requests: &[EpochKeyRequest]) -> Result<Vec<ReleasedEpochKey>, Refusal> {
         self.unlocked()?;
         crate::wallet::epoch_keys(self.wallet()?, persona_id(persona)?, device_label, requests)
     }
 
-    /// Issue a sited station's narrow RemoteAuth grant with the wallet seed.
     pub fn station_grant(&self, request: &serde_json::Value, issuer_public_key: &[u8]) -> Result<serde_json::Value, String> {
         let host = self.unlocked().map_err(|r| r.0.to_string())?;
         let root = self.wallet().map_err(|r| r.0.to_string())?;
@@ -464,14 +392,10 @@ impl HostCustody {
         let id = uuid::Uuid::parse_str(device_id).map_err(|_| "invalid device id")?;
         let outcome = crate::wallet::revoke_device(root, id, host.as_ref())?;
         let mut value = serde_json::to_value(outcome).map_err(|error| error.to_string())?;
-        // The open persona's document, signed now without the device (D50).
         value["persona_document"] = self.publish_after_revoke().into();
         Ok(value)
     }
 
-    /// Seal or unseal one retained payload under the open persona's wallet
-    /// epoch, bound to `scope`. Plaintext returned to the caller is then in
-    /// its trust boundary (§5.3).
     #[allow(clippy::too_many_arguments)]
     pub fn payload(&self, profile: &str, persona: &str, master: &[u8], scope: &[u8], content_hash: &str, operation: &PayloadOperation) -> Result<(Vec<u8>, Option<serde_json::Value>), Refusal> {
         let host = self.unlocked()?;
@@ -488,7 +412,6 @@ impl HostCustody {
     }
 }
 
-/// The open persona, as an identity provider, without exposing its master.
 struct HostProvider(Arc<Host>);
 
 impl IdentityProvider for HostProvider {
@@ -505,7 +428,6 @@ impl IdentityProvider for HostProvider {
     }
 }
 
-/// The open persona's master signature, made under the host's own lock.
 fn root_sign(host: &Host, message: &[u8]) -> Result<Signed, Refusal> {
     let signed = host.sign_with_master(message).map_err(identity)?;
     Ok(Signed {
@@ -519,7 +441,6 @@ fn persona_id(text: &str) -> Result<PersonaId, Refusal> {
     uuid::Uuid::parse_str(text).map(PersonaId::from_uuid).map_err(|_| Refusal("operation-or-scope"))
 }
 
-/// The credential catalog's directory under a data root, kept for adoption to carry.
 pub const CATALOG_DIR: &str = "castellan";
 
 fn parts(attestation: &insigne::DerivedKeyAttestation) -> AttestationParts {

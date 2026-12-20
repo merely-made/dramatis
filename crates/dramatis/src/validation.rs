@@ -1,17 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use core::fmt;
 
-/// A structural contract violation, not an authority or authenticity decision.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ValidationError {
-    /// The field that failed its structural check.
     pub field: &'static str,
-    /// The violated constraint.
     pub reason: &'static str,
 }
 
@@ -43,9 +34,6 @@ pub(crate) fn nonempty(text: &str, field: &'static str) -> Result<(), Validation
     )
 }
 
-// Each public mutable struct has one validator, used by construction, explicit
-// revalidation, and strict deserialization. The wire field order matches the
-// public struct's Serialize order for binary codecs as well as JSON.
 macro_rules! validated_deserialize {
     ($name:ident { $($field:ident : $ty:ty),* $(,)? }) => {
         impl<'de> serde::Deserialize<'de> for $name {

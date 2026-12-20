@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Publishing (persona document plan, Pub3 and Pub4): what unlock leaves
-//! signed, what an app's entries become, and what a clock behind refuses.
-
 use std::fs;
 use std::path::PathBuf;
 
@@ -30,7 +21,6 @@ use crate::wallet::documents::{Published, publish_device, publish_persona, syste
 const DEVICE: Option<&str> = Some("this device");
 const LEASE: &str = "mere.graphshell/carriage-lease-key/v1";
 
-/// The open profile's master and wallet persona (h2's `work`).
 fn master() -> [u8; 32] {
     Ed25519Keypair::from_seed(WORK).public_key().to_bytes()
 }
@@ -111,7 +101,6 @@ fn publish_for(persona: PersonaId, entries: Vec<DeviceEntry>) -> Operation {
     }
 }
 
-/// Publish, then read this machine's device document through the persona's.
 fn published(h: &mut Harness, session: SessionId, entries: Vec<DeviceEntry>) -> DeviceDocument {
     let (text, devices, _) = held(h.outcome(session, publish_for(persona(), entries)));
     let listed = PersonaDocument::parse_signed(&text.unwrap()).unwrap();
@@ -152,12 +141,10 @@ fn paths(dir: &tempfile::TempDir, tag: &str) -> [PathBuf; 2] {
 fn unlock_leaves_both_documents_signed_and_a_second_unlock_writes_no_byte() {
     let dir = vault();
     let (mut h, session) = custodian(&dir);
-    // No device identity yet: the persona document lists the purpose keys.
     let (text, devices, tag) = documents(&mut h, session, None);
     let first = PersonaDocument::parse_signed(&text.unwrap()).unwrap();
     assert_eq!(first.document().controller(), &master());
     assert!(first.document().devices().is_empty() && devices.is_empty() && tag.is_none());
-    // Each purpose key is the key custody signs with under that purpose.
     let sign = Operation::SignDerived {
         source: Source::Persona,
         profile: None,
@@ -177,7 +164,6 @@ fn unlock_leaves_both_documents_signed_and_a_second_unlock_writes_no_byte() {
     assert_eq!(first.document().purpose_key("ssh-ca"), Some(&authority));
     assert_eq!(first.document().purpose_keys().len(), 2);
 
-    // The machine gets its device identity, and the next unlock lists it.
     answer(h.outcome(session, device_key(b"mesh", true)));
     relock(&mut h, session);
     let (text, devices, tag) = documents(&mut h, session, None);
@@ -207,7 +193,6 @@ fn unlock_leaves_both_documents_signed_and_a_second_unlock_writes_no_byte() {
             .all(|role| own.document().keys(*role).is_empty())
     );
 
-    // Nothing changed: the next unlock writes no byte.
     let stamps = || {
         paths(&dir, &tag).map(|path| {
             let modified = fs::metadata(&path).unwrap().modified().unwrap();
@@ -225,7 +210,6 @@ fn an_app_sets_the_entries_of_the_labels_its_grant_names() {
     let (mut h, session) = custodian(&dir);
     let mesh = entry("mesh", true, true, &[("iroh", "IrohEndpoint", "node-id")]);
     let own = published(&mut h, session, vec![mesh]);
-    // Custody derived both keys; the address is as given.
     let Answer::PublicKey { key: author } = answer(h.outcome(session, device_key(b"mesh", true)))
     else {
         panic!()
@@ -245,14 +229,12 @@ fn an_app_sets_the_entries_of_the_labels_its_grant_names() {
         Some(&Service::new("IrohEndpoint", "node-id"))
     );
 
-    // A label the call does not name is untouched.
     let both = published(&mut h, session, vec![entry("lan", false, true, &[])]);
     assert_eq!(both.keys(Role::Author), own.keys(Role::Author));
     assert_eq!(both.services(), own.services());
     assert_eq!(both.keys(Role::Carrier).get("mesh"), Some(&carrier));
     assert!(both.keys(Role::Carrier).contains_key("lan"));
 
-    // One label outside the grant refuses the whole call and changes nothing.
     let [_, path] = paths(&dir, both.tag());
     let before = fs::read(&path).unwrap();
     let refused = |h: &mut Harness, persona, entries| {
@@ -263,7 +245,6 @@ fn an_app_sets_the_entries_of_the_labels_its_grant_names() {
         entry("other", false, true, &[]),
     ];
     assert_eq!(refused(&mut h, persona(), mixed), "operation-or-scope");
-    // So do a label named twice, no label at all, and another persona.
     let twice = vec![
         entry("lan", true, false, &[]),
         entry("lan", false, true, &[]),
@@ -275,7 +256,6 @@ fn an_app_sets_the_entries_of_the_labels_its_grant_names() {
     assert_eq!(refused(&mut h, other, lan), "persona-not-open");
     assert_eq!(fs::read(&path).unwrap(), before);
 
-    // A label named with nothing is removed.
     let left = published(&mut h, session, vec![entry("mesh", false, false, &[])]);
     assert!(left.keys(Role::Author).is_empty() && left.services().is_empty());
     assert_eq!(
@@ -293,7 +273,6 @@ fn an_entry_that_names_agree_lists_the_devices_own_x25519_key() {
         ..entry("mesh", false, true, &[])
     };
     let own = published(&mut h, session, vec![with(true)]);
-    // The listed key is the public half of the secret custody releases.
     let release = Operation::DeviceAgreementKey {
         persona: persona().as_uuid().to_string(),
         device_label: DEVICE.map(Into::into),
@@ -312,7 +291,6 @@ fn an_entry_that_names_agree_lists_the_devices_own_x25519_key() {
         own.keys(Role::Agree).get("mesh"),
         own.keys(Role::Carrier).get("mesh")
     );
-    // A later call without it removes it and keeps the carrier key.
     let left = published(&mut h, session, vec![with(false)]);
     assert!(left.keys(Role::Agree).is_empty());
     assert_eq!(left.keys(Role::Carrier), own.keys(Role::Carrier));
@@ -332,7 +310,6 @@ fn both_documents_are_read_while_locked_and_need_the_snapshot_grant() {
     let locked = (text.clone(), devices.clone(), None);
     assert_eq!(documents(&mut h, session, None), locked);
     assert_eq!(documents(&mut h, session, Some(persona())), locked);
-    // Before the first unlock the wallet's only persona is the one meant.
     drop(h);
     let mut h = Harness::new(config(&dir, "deny", grants(true)));
     let session = h.open(djinn());
@@ -344,7 +321,6 @@ fn both_documents_are_read_while_locked_and_need_the_snapshot_grant() {
     assert_eq!(code(&h.outcome(session, read)), "operation-denied");
 }
 
-/// A clock stopped at `time`, in the form a [`Clock`](crate::wallet::documents::Clock) takes.
 fn at(time: &'static str) -> impl Fn(Option<&str>) -> Option<String> {
     move |held| {
         held.is_none_or(|held| time > held)
@@ -367,7 +343,6 @@ fn a_clock_behind_the_stored_document_signs_nothing_and_says_so() {
     assert_eq!(made, Published::Signed);
     let path = persona_document_path(root, PersonaId::for_master(&master));
     let before = fs::read(&path).unwrap();
-    // The same content is never signed again, whatever the clock says.
     let (_, made) = publish_persona(
         root,
         &master,
@@ -378,7 +353,6 @@ fn a_clock_behind_the_stored_document_signs_nothing_and_says_so() {
     )
     .unwrap();
     assert_eq!(made, Published::Unchanged);
-    // Changed content under a clock behind: the stored document stands.
     let (stands, made) = publish_persona(
         root,
         &master,
@@ -400,7 +374,6 @@ fn a_clock_behind_the_stored_document_signs_nothing_and_says_so() {
     .unwrap();
     assert_eq!(made, Published::ClockBehind, "the same second is not later");
     assert_eq!(fs::read(&path).unwrap(), before);
-    // A clock past it signs the change, dated then.
     let device = LocalDeviceIdentity::new(DeviceId::new(), [5; 32], String::new());
     let (tag, own) = (
         device_tag(&device, PersonaId::for_master(&master)),
@@ -423,7 +396,6 @@ fn a_clock_behind_the_stored_document_signs_nothing_and_says_so() {
         ("2026-12-07T00:00:11Z", &listed)
     );
 
-    // The device document: a change under a clock behind is refused whole.
     let keep = |held: &DeviceDocument| Ok(held.clone());
     let (text, made) =
         publish_device(root, &listed, &tag, &own, keep, &at("2026-12-07T00:00:20Z")).unwrap();
@@ -446,7 +418,6 @@ fn a_clock_behind_the_stored_document_signs_nothing_and_says_so() {
     let (again, made) =
         publish_device(root, &listed, &tag, &own, keep, &at("2026-12-07T00:00:15Z")).unwrap();
     assert_eq!((again, made), (text, Published::Unchanged));
-    // A document that does not verify is replaced, never built upon.
     fs::write(&path, "{}").unwrap();
     let (_, made) = publish_persona(
         root,

@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The pairing exchange (phase E1): one code and one key for two honest
-//! machines, and a refusal or a different code for everything else.
-
 use super::super::test_support::*;
 use super::*;
 
@@ -26,7 +17,6 @@ fn claims(label: &str) -> PairingClaims {
     }
 }
 
-/// A ticket as the second machine reads it off the first's screen.
 fn scanned(offer: &PairingOffer) -> RemoteAuthPairingTicket {
     let bytes = encode_remote_auth_pairing_ticket(offer.ticket()).unwrap();
     decode_remote_auth_pairing_ticket(&bytes).unwrap()
@@ -43,7 +33,6 @@ fn both_machines_reach_one_code_and_one_wrapping_key() {
     let (reveal, first) = offer.accept(answer.response(), NOW).unwrap();
     let second = answer.reveal(&reveal, NOW).unwrap();
     assert_eq!(first.code(), second.code());
-    // Three numbers of four digits, 1000 to 9191, as Matrix's `decimal` gives.
     let numbers: Vec<u16> = first
         .code()
         .split('-')
@@ -103,7 +92,6 @@ fn a_ticket_changed_on_the_way_fails_its_commitment() {
 fn a_changed_response_gives_another_code_and_another_key() {
     let offer = offer();
     let answer = PairingAnswer::new(scanned(&offer), claims("Pocket"), NOW).unwrap();
-    // Someone between them rewrites what the second machine says of itself.
     let mut changed = answer.response().clone();
     changed.documents[0].key = [8; 32];
     let (reveal, first) = offer.accept(&changed, NOW).unwrap();
@@ -119,8 +107,6 @@ fn a_changed_response_gives_another_code_and_another_key() {
 fn a_machine_in_the_middle_leaves_the_two_screens_with_different_codes() {
     let offer = offer();
     let answer = PairingAnswer::new(scanned(&offer), claims("Pocket"), NOW).unwrap();
-    // It answers the first machine with a key of its own. To the second it
-    // can only pass the first's real key, the one the ticket committed to.
     let middle = Sas::new();
     let mut forged = answer.response().clone();
     forged.exchange_key = middle.public_key().to_bytes();
@@ -142,7 +128,6 @@ fn an_expired_ticket_another_tickets_messages_and_another_version_are_refused() 
         offer_one.accept(answer.response(), late).err(),
         Some(PairingError::Expired)
     );
-    // Another pairing's response and reveal.
     let (one, two) = (offer(), offer());
     let answer_two = PairingAnswer::new(scanned(&two), claims("Pocket"), NOW).unwrap();
     assert_eq!(
@@ -156,7 +141,6 @@ fn an_expired_ticket_another_tickets_messages_and_another_version_are_refused() 
         answer_two.reveal(&reveal_three, NOW).err(),
         Some(PairingError::WrongTicket)
     );
-    // The first machine's reveal arrives after the deadline.
     let four = offer();
     let answer_four = PairingAnswer::new(scanned(&four), claims("Pocket"), NOW).unwrap();
     let (reveal_four, _) = four.accept(answer_four.response(), NOW).unwrap();

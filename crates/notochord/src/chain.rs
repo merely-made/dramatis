@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The delegation adapter: chain validation and the local revocation ledger.
-//!
-//! insigne supplies the statement grammar (certificates, attenuation,
-//! revocations) and its checks, and personae issues statements; this module
-//! walks a presented chain against the owner's accepted roots, depth budget,
-//! clock, and revocation ledger. It works on checked statements only, and
-//! creates none of its own.
-
 use std::collections::BTreeMap;
 
 use insigne::delegation::{
@@ -22,25 +8,12 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::types::ChainFault;
 
-/// A root authority this node accepts chains from.
-///
-/// A chain's first certificate must claim `DelegationParent::Root(authority)`
-/// and be issued by exactly `issuer`; the pair is what the owner trusts, not
-/// the authority id alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrustedRoot {
-    /// Application-owned root authority id.
     pub authority: [u8; 32],
-    /// Personae master public key entitled to issue under that authority.
     pub issuer: [u8; 32],
 }
 
-/// This node's record of certificates their issuers have withdrawn.
-///
-/// The ledger is local (plan D5): it folds verified revocation statements
-/// and answers membership during chain validation. Revoking a parent
-/// cascades to every chain below it, because every chain that relies on the
-/// parent must present it and validation checks each presented certificate.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RevocationLedger {
     revoked: BTreeMap<DelegationId, [u8; 32]>,
@@ -84,49 +57,28 @@ impl<'de> Deserialize<'de> for RevocationLedger {
 }
 
 impl RevocationLedger {
-    /// An empty ledger.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Record one checked revocation statement.
-    ///
-    /// Only a checked statement folds: check it first with
-    /// [`insigne::SignedDelegationRevocation::check`], so the ledger never holds a
-    /// withdrawal whose signature did not check.
     pub fn fold(&mut self, revocation: CheckedRevocation<'_>) {
         let statement = revocation.revocation();
         self.revoked.insert(statement.certificate, statement.issuer);
     }
 
-    /// Whether this ledger revokes the given certificate.
-    ///
-    /// A recorded statement counts only when its declared issuer matches the
-    /// certificate's issuer: nobody withdraws authority they did not grant.
     pub fn revokes(&self, certificate: &DelegationCertificate) -> bool {
         self.revoked.get(&certificate.id()) == Some(&certificate.issuer)
     }
 
-    /// Number of recorded revocations.
     pub fn len(&self) -> usize {
         self.revoked.len()
     }
 
-    /// Whether the ledger is empty.
     pub fn is_empty(&self) -> bool {
         self.revoked.is_empty()
     }
 }
 
-/// Validate one presented delegation chain, root grant first, subject last.
-///
-/// The checks, in order: chain presence and depth budget, every signature
-/// and signer attestation, termination at a locally accepted root, link
-/// integrity and strict attenuation at every step, revocation of any member,
-/// validity window of every member at `now_ms`, and finally that the leaf
-/// names `subject`. Whether the leaf covers a concrete path and action is
-/// the caller's question, asked afterwards via
-/// [`DelegationCertificate::covers`] of the checked leaf this returns.
 pub fn validate_chain<'a>(
     chain: &'a [SignedDelegationCertificate],
     subject: [u8; 32],
@@ -226,7 +178,6 @@ mod tests {
         )
         .unwrap();
 
-        // A tampered statement yields no conclusion, so there is nothing to fold.
         let mut tampered = signed.clone();
         tampered.revocation.at_ms = 51;
         assert_eq!(tampered.check(), Err(insigne::CheckFault::BadSignature));

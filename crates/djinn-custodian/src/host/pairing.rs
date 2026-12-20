@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Enrolling a second machine (persona document D40, phase E5): custody
-//! makes and takes each pairing message as bytes and holds the pairing
-//! between steps. One pairing at a time. Lock, a profile switch, the
-//! deadline, and a response, reveal or code the exchange refuses each drop
-//! it; a step asked out of turn leaves it as it is, and so does a bundle
-//! that is refused, so the right one can still arrive.
-
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use castellan::custody::wallet::{PersonaMasters as _, load_current_private_epoch};
@@ -30,16 +17,10 @@ use crate::wallet::documents::system_clock;
 use crate::wallet::pairing::{self as acts, refusal};
 use crate::wallet::publish;
 
-/// The pairing a custodian holds, by how far it has come.
 pub(super) enum Pairing {
-    /// First machine: the ticket is out.
     Offered(PairingOffer),
-    /// Second machine: the response is out.
     Answered(PairingAnswer),
-    /// Both keys are in hand and the owner has not confirmed the code.
-    /// `issuing` on the first machine.
     Compared { paired: Paired, issuing: bool },
-    /// Second machine: confirmed, waiting for the bundle.
     Confirmed(ConfirmedPairing),
 }
 
@@ -54,16 +35,12 @@ impl Pairing {
     }
 }
 
-/// What a step made: the message to carry to the other machine, and the
-/// code to compare.
 #[derive(Default)]
 pub struct Step {
     pub message: Option<Vec<u8>>,
     pub code: Option<String>,
 }
 
-/// The most scopes or attenuations a pairing names, and the bytes each and
-/// an enrolled profile's display name run to.
 const MAX_TERMS: usize = 16;
 const MAX_TERM_BYTES: usize = 64;
 const MAX_DISPLAY_NAME: usize = 128;
@@ -75,8 +52,6 @@ fn now_ms() -> Result<u64, Refusal> {
     u64::try_from(now.as_millis()).map_err(|_| Refusal("clock-behind"))
 }
 
-/// Why the vault would not take the enrolled profile, by name; the reason
-/// goes to stderr.
 fn profile(error: personae::IdentityError) -> Refusal {
     match error {
         personae::IdentityError::Backend(reason) => {
@@ -88,7 +63,6 @@ fn profile(error: personae::IdentityError) -> Refusal {
 }
 
 impl HostCustody {
-    /// The code of the pairing waiting for its owner, if there is one.
     pub fn pairing_code(&self) -> Option<&str> {
         match &self.pairing {
             Some(Pairing::Compared { paired, .. }) => Some(paired.code()),
@@ -96,13 +70,6 @@ impl HostCustody {
         }
     }
 
-    /// Run one pairing step.
-    ///
-    /// # Errors
-    ///
-    /// `locked`; `pairing-open` when one is already held; `pairing-step`
-    /// for a step out of turn; `pairing-expired` past the deadline (D42);
-    /// and each step's own refusals.
     pub fn pairing(&mut self, step: PairingStep) -> Result<Step, Refusal> {
         self.unlocked()?;
         let now = now_ms()?;
@@ -147,8 +114,6 @@ impl HostCustody {
         }
     }
 
-    /// First machine: a ticket for the open persona, whose master must be
-    /// here to sign what the pairing issues.
     fn pairing_open(
         &mut self,
         now: u64,
@@ -166,8 +131,6 @@ impl HostCustody {
                     .iter()
                     .all(|term| !term.is_empty() && term.len() <= MAX_TERM_BYTES)
         };
-        // What issuing would refuse is refused here, before a code is shown:
-        // the grant is a persona's to give and it expires.
         let granted = scopes.iter().any(|scope| is_persona_scoped_action(scope));
         if !granted || !fits(&scopes) || !fits(&attenuations) || expires_at_ms <= pair_by_ms {
             return Err(Refusal("operation-or-scope"));
@@ -209,7 +172,6 @@ impl HostCustody {
         })
     }
 
-    /// Second machine: this machine's answer to a ticket.
     fn pairing_answer(
         &mut self,
         now: u64,
@@ -222,7 +184,6 @@ impl HostCustody {
         }
         let host = self.unlocked()?;
         let ticket = RemoteAuthPairingTicket::from_bytes(ticket).map_err(refusal)?;
-        // Checked before a label can mint this machine's device identity.
         if ticket.schema_version != REMOTE_AUTH_PAIRING_TICKET_SCHEMA_VERSION {
             return Err(Refusal("pairing-version"));
         }
@@ -230,7 +191,6 @@ impl HostCustody {
             return Err(Refusal("pairing-expired"));
         }
         let persona = acts::persona(&ticket)?;
-        // A vault that holds the persona's master has nothing to enrol for.
         if host.persona_master(persona).is_ok() {
             return Err(Refusal("pairing-own-persona"));
         }
@@ -248,8 +208,6 @@ impl HostCustody {
         })
     }
 
-    /// First machine: the response is in, so the ticket is spent. Whoever
-    /// answered gets this one try (D38).
     fn pairing_accept(&mut self, now: u64, response: &[u8]) -> Result<Step, Refusal> {
         let Some(Pairing::Offered(offer)) = self
             .pairing
@@ -260,7 +218,6 @@ impl HostCustody {
         let response = RemoteAuthPairingResponse::from_bytes(response).map_err(refusal)?;
         let persona = acts::persona(offer.ticket())?;
         let listed = acts::listed(&response, persona)?;
-        // The tag must be free before anyone compares a code.
         self.with_signer(|signer| {
             publish::listable(&self.wallet, signer, &listed.tag, listed.key)
         })??;
@@ -276,8 +233,6 @@ impl HostCustody {
         Ok(step)
     }
 
-    /// Second machine: the first machine's key, checked against the
-    /// ticket's commitment.
     fn pairing_reveal(&mut self, now: u64, reveal: &[u8]) -> Result<Step, Refusal> {
         let Some(Pairing::Answered(answer)) = self
             .pairing
@@ -298,8 +253,6 @@ impl HostCustody {
         })
     }
 
-    /// The owner compared the codes. The first machine lists, issues and
-    /// answers the bundle; the second waits for it.
     fn pairing_confirm(&mut self, code: &str) -> Result<Step, Refusal> {
         let Some(Pairing::Compared { paired, issuing }) = self
             .pairing
@@ -307,8 +260,6 @@ impl HostCustody {
         else {
             return Err(Refusal("pairing-step"));
         };
-        // Admission compared the code before the owner was asked; a
-        // pairing that changed since is not the one they confirmed.
         if paired.code() != code {
             return Err(Refusal("pairing-code"));
         }
@@ -333,9 +284,6 @@ impl HostCustody {
         })
     }
 
-    /// Second machine: the bundle is checked whole and the profile's id
-    /// tried before anything is written. A refusal leaves the pairing held,
-    /// so the owner can name another id before the deadline.
     fn pairing_install(
         &mut self,
         bundle: &[u8],

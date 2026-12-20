@@ -1,25 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Adoption that never leaves a wallet adopted but unusable (custody D9; the
-//! owner: "Adopt with a passphrase, or refuse").
-//!
-//! Before either side is touched, the adoption decides how the adopted
-//! wallet will open:
-//! - nothing raw: the files move as they are ([`super::adopt_files`]);
-//! - raw legacy secrets and an OS store (or the macOS envelope) here: they
-//!   are sealed under it;
-//! - raw legacy secrets, no store, a passphrase: a passphrase padlock is made
-//!   in the custodian's root and they are sealed under it;
-//! - raw legacy secrets, no store, no passphrase: refused, nothing changed.
-//!
-//! The source is retired only after every sealed record has been read back
-//! and compared with the raw bytes it came from. A rerun after a kill at any
-//! step finishes or starts again from the untouched source.
-
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
@@ -35,10 +13,8 @@ use zeroize::Zeroizing;
 
 use super::adopt::{Adopted, Kind, adopt_of, already, carry_of, files_of, held_of, kind, prune};
 
-/// The flag a store-less custodian needs, named in its refusal.
 pub const PASSPHRASE_FLAG: &str = "--passphrase stdin";
 
-/// How the custodian's copy will be opened to seal it.
 enum Opener<'a> {
     Os,
     Passphrase(&'a str),
@@ -55,15 +31,10 @@ impl Opener<'_> {
     }
 }
 
-/// Where an earlier, interrupted adoption into `dest` stopped.
 #[derive(PartialEq)]
 enum Prior {
-    /// `dest` holds no wallet files.
     Fresh,
-    /// `dest` holds only copies (or sealed forms) of a source that is still
-    /// whole: they are cleared and the adoption starts again.
     Restart,
-    /// The source was being retired: `dest` is the sealed wallet; finish.
     Finish,
 }
 
@@ -81,14 +52,6 @@ fn is_padlock(relative: &Path) -> bool {
         .is_some_and(|name| name.to_string_lossy().starts_with(WALLET_PADLOCK_FILENAME))
 }
 
-/// Adopt the wallet and catalog under `source` into `dest`, sealing any raw
-/// legacy secrets on the way, under an OS store here or, with none, a new
-/// passphrase padlock made from `passphrase`.
-///
-/// # Errors
-/// Refused before anything changes when raw secrets would have no sealed
-/// home (it names [`PASSPHRASE_FLAG`]); any later failure clears the
-/// custodian's copy and leaves the source whole.
 pub fn adopt_wallet(
     source: &Path,
     dest: &Path,
@@ -97,7 +60,6 @@ pub fn adopt_wallet(
     adopt_sealed(source, dest, passphrase, None)
 }
 
-/// [`adopt_wallet`] of one kind, or of both when `only` is `None`.
 pub(super) fn adopt_sealed(
     source: &Path,
     dest: &Path,
@@ -117,8 +79,6 @@ pub(super) fn adopt_sealed(
             source.display()
         ));
     }
-    // Only what `dest` holds of a kind being brought can be this adoption's
-    // or stand in its way; a catalog beside an adopted wallet is neither.
     let has_dest_files = !held_of(dest, &brought).map_err(described)?.is_empty();
     if raw.is_empty() && !has_dest_files {
         return adopt_of(source, dest, only);
@@ -167,8 +127,6 @@ pub(super) fn adopt_sealed(
     Ok(Adopted { files, left })
 }
 
-/// Seal the raw secrets in the custodian's copy and compare each sealed
-/// record with the raw bytes it came from.
 fn seal(
     dest: &Path,
     opener: &Opener<'_>,
@@ -198,11 +156,6 @@ fn seal(
     .map_err(described)
 }
 
-/// Classify what `dest` already holds of the kinds `brought`. Every such file
-/// must be a copy of the source's, a sealed form of one of its raw secrets,
-/// the padlock, or a staged copy; anything else is another wallet or catalog
-/// and the adoption is refused. What `dest` holds of a kind not brought is
-/// not this adoption's and is not looked at.
 fn prior_state(
     source: &Path,
     dest: &Path,
@@ -230,9 +183,6 @@ fn prior_state(
             Err(error) => return Err(error.to_string()),
         }
     }
-    // A file here that the source lacks is one the source retired only if
-    // this root is the source's whole copy. Where the source still has a
-    // file this root lacks, what is held is not its copy at all.
     if retired && brought.iter().any(|rel| !dest.join(rel).exists()) {
         return Err(refused());
     }
@@ -254,9 +204,6 @@ fn prior_state(
     })
 }
 
-/// Remove each source file only while it still equals what the custodian
-/// verifiably holds: the same bytes, or (a raw secret) a sealed record that
-/// reads back to them.
 fn retire(
     source: &Path,
     dest: &Path,
@@ -295,9 +242,6 @@ fn retire(
     Ok(left)
 }
 
-/// Remove from the custodian's root every file of the kinds `brought`,
-/// staged copies included (copies of a source that is still whole). A kind
-/// not brought was there before and stays.
 fn clear(dest: &Path, brought: &[PathBuf]) -> Result<(), String> {
     let mut held = held_of(dest, brought).map_err(described)?;
     let wallet = brought.iter().any(|file| kind(file) == Kind::Wallet);

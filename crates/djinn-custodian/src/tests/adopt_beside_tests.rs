@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Adopting one of the two things a custodian holds beside the other: a
-//! wallet into a root that already holds a credential catalog, and a catalog
-//! into one that already holds a wallet. What was there is never read as a
-//! copy, cleared or counted as the adoption's.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -23,8 +12,6 @@ use crate::wallet::{PASSPHRASE_FLAG, adopt_wallet, carry_files, wallet_files};
 
 const PHRASE: &str = "owner phrase";
 
-/// The catalog a custodian holds once a credential has been used and no
-/// wallet adopted (O-PC, 2026-12-04).
 pub(super) const CATALOG: [(&str, &[u8]); 2] = [
     ("castellan/profiles/default/freshness/records/a38c0b14.json", b"{\"fresh\":1}"),
     ("castellan/profiles/default/records/.personae-authority.lock", b""),
@@ -57,8 +44,6 @@ pub(super) fn wallet(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     files
 }
 
-/// A sealed wallet and a custodian root that shares its store and already
-/// holds a catalog.
 fn sealed_wallet_and_a_root_with_a_catalog() -> (tempfile::TempDir, tempfile::TempDir) {
     let source = tempfile::tempdir().unwrap();
     install_memory_os_kek(source.path());
@@ -88,7 +73,6 @@ fn a_raw_wallet_is_sealed_beside_a_catalog_already_held() {
     write(dest.path(), &CATALOG);
     let theirs = catalog(dest.path());
 
-    // With nothing to seal under it is refused, and both sides stay whole.
     let before = wallet(source.path());
     assert!(adopt_wallet(source.path(), dest.path(), None).unwrap_err().contains(PASSPHRASE_FLAG));
     assert_eq!((wallet(source.path()), catalog(dest.path())), (before, theirs.clone()));
@@ -107,7 +91,6 @@ fn a_restart_beside_a_catalog_clears_only_the_wallet_copies() {
     let (source, dest) = (raw_wallet(), tempfile::tempdir().unwrap());
     write(dest.path(), &CATALOG);
     let theirs = catalog(dest.path());
-    // Killed after the copy, before anything was sealed or retired.
     carry_files(source.path(), dest.path()).unwrap();
     assert_eq!(catalog(dest.path()), theirs);
     adopt_wallet(source.path(), dest.path(), Some(PHRASE)).unwrap();
@@ -134,7 +117,6 @@ fn a_catalog_is_adopted_beside_a_wallet_already_held() {
 
 #[test]
 fn the_same_kind_on_both_sides_is_still_refused_and_named() {
-    // A catalog onto a catalog, though no path is shared.
     let (source, dest) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     write(source.path(), &[("castellan/profiles/work/store.json", b"theirs")]);
     write(dest.path(), &CATALOG);
@@ -143,7 +125,6 @@ fn the_same_kind_on_both_sides_is_still_refused_and_named() {
     assert!(refusal.contains("already holds a credential catalog"), "{refusal}");
     assert_eq!((catalog(source.path()), catalog(dest.path())), (before, theirs));
 
-    // A wallet with a catalog onto a root holding only a catalog.
     let (source, dest) = sealed_wallet_and_a_root_with_a_catalog();
     write(source.path(), &[("castellan/profiles/work/store.json", b"mine")]);
     let before = wallet_files(source.path()).unwrap();

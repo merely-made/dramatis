@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Keys a vault lock leaves in place (vault lock rulings 24, 40 and 46).
-//!
-//! [`RetainedKeys`] is a restricted provider for a fixed list of salts: it
-//! answers the master public key, and attests, names and signs with those
-//! salts' keys only. Every other salt is [`IdentityError::Locked`]. It never
-//! hands out a keypair (persona document D95): a key captured in process
-//! signs where it is held, and a key a custodian keeps signs there through a
-//! [`RetainedSigner`].
-
 use std::sync::Arc;
 
 use insigne::DerivedKeyAttestation;
@@ -20,13 +5,7 @@ use zeroize::Zeroizing;
 
 use crate::{Ed25519Keypair, Ed25519PublicKey, IdentityError, IdentityProvider};
 
-/// Signs with a retained salt's key where custody keeps it, through a lock.
 pub trait RetainedSigner: Send + Sync {
-    /// The signature over `message` by the key `salt` derives.
-    ///
-    /// # Errors
-    ///
-    /// Whatever custody refused.
     fn sign_retained(&self, salt: &[u8], message: &[u8]) -> Result<[u8; 64], IdentityError>;
 }
 
@@ -42,7 +21,6 @@ struct RetainedKey {
     kept: Kept,
 }
 
-/// A restricted provider for exactly the salts it was given.
 pub struct RetainedKeys {
     master: Ed25519PublicKey,
     keys: Vec<RetainedKey>,
@@ -50,8 +28,6 @@ pub struct RetainedKeys {
 }
 
 impl RetainedKeys {
-    /// Capture `salts`' keys and attestations from `provider`, which must be
-    /// unlocked. Only custody captures: the keys stay in its process.
     pub fn capture<P: IdentityProvider + ?Sized>(
         provider: &P,
         salts: &[Vec<u8>],
@@ -73,9 +49,6 @@ impl RetainedKeys {
         })
     }
 
-    /// Keys a custodian keeps and signs with (D95): each salt with the
-    /// custodian's attestation for it. Every attestation must check under
-    /// its salt and name `master`, so a set that mixes masters is refused.
     pub fn kept_elsewhere(
         master: Ed25519PublicKey,
         kept: impl IntoIterator<Item = (Vec<u8>, DerivedKeyAttestation)>,
@@ -106,12 +79,10 @@ impl RetainedKeys {
         })
     }
 
-    /// Whether this holds exactly `salts`, in order.
     pub fn holds(&self, salts: &[Vec<u8>]) -> bool {
         self.keys.len() == salts.len() && self.keys.iter().zip(salts).all(|(k, s)| k.salt == *s)
     }
 
-    /// The salts this holds, in order.
     pub fn salts(&self) -> Vec<Vec<u8>> {
         self.keys.iter().map(|key| key.salt.clone()).collect()
     }
@@ -137,7 +108,6 @@ impl IdentityProvider for RetainedKeys {
         self.master
     }
 
-    /// Never: a kept key signs where it is (D95).
     fn derive_keypair(&self, salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {
         self.find(salt)?;
         Err(IdentityError::DerivationFailed(
@@ -176,7 +146,6 @@ impl IdentityProvider for RetainedKeys {
         Ok((key.public.to_bytes(), signature))
     }
 
-    /// Never: nothing retained is a secret (D93).
     fn derive_secret(&self, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>, IdentityError> {
         self.find(salt)?;
         Err(IdentityError::DerivationFailed(
@@ -185,8 +154,6 @@ impl IdentityProvider for RetainedKeys {
     }
 }
 
-/// A release scoped to one salt, as a station's narrow grant is: the
-/// stand-in the station tests derive from.
 #[cfg(test)]
 pub(crate) struct ScopedRelease {
     pub(crate) full: crate::InMemoryProvider,
@@ -256,7 +223,6 @@ mod tests {
         }
     }
 
-    /// Keys a custodian keeps sign there, and a wrong signer is caught.
     #[test]
     fn kept_elsewhere_signs_through_custody() {
         let full = InMemoryProvider::from_seed([0x73; 32]);
@@ -282,7 +248,6 @@ mod tests {
         assert!(retained.sign_derived(&salts()[0], b"m").is_err());
     }
 
-    /// The guard: any salt it was not given is Locked, a near miss included.
     #[test]
     fn every_other_salt_is_locked() {
         let full = InMemoryProvider::from_seed([0x72; 32]);

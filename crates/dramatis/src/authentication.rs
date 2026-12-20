@@ -1,8 +1,5 @@
-// SPDX-License-Identifier: MPL-2.0
-//! Public local authentication requests and receipts. Secrets stay with the resident.
 use serde::{Deserialize, Serialize};
 
-/// Ask Djinn to verify the current credential and collect a replacement natively.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ChangePassphraseIntentV1 {}
@@ -19,7 +16,6 @@ pub enum PassphraseChangeFailureV1 {
     StorageFailure,
 }
 
-/// Only a successful durable replacement yields Changed. No credential is returned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum PassphraseChangeReceiptV1 {
@@ -49,7 +45,6 @@ mod tests {
     }
 }
 
-/// The established family/application profile override. Its spelling preserves existing installations.
 pub const PROFILE_ENV: &str = "GRAPHSHELL_PROFILE";
 
 pub fn env_profile() -> Option<personae::ProfileId> {

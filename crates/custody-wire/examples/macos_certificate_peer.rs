@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Native receiving fixture. Sign two copies with different certificates
-//! and the same code identifier, then pair `listen` and `connect` on a
-//! temporary socket. `observe` sends no bytes and can inspect a live peer.
-
 #[cfg(target_os = "macos")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use std::io::{Read, Write};
@@ -52,8 +45,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut observed = peer::signed_peer(stream.as_raw_fd(), std::slice::from_ref(&unpinned))
         .unwrap_or(peer::unix_peer(stream.as_raw_fd())?);
     if matches!(observed, Peer::Unix { uid: 0, .. }) {
-        // The manager hands its socket to the live service. Observe that
-        // service before comparing two signature requirements on it.
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         while std::time::Instant::now() < deadline {
             if let Some(signed) = peer::signed_peer(stream.as_raw_fd(), std::slice::from_ref(&unpinned)) {
@@ -68,7 +59,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(accepted, pinned.is_some(), "OS certificate requirement and peer fact must agree");
     let mut bytes = 0;
     if args[0] == "connect" && accepted {
-        // A public fixture byte, never a custody request or secret.
         if stream.write_all(&[1]).is_ok() { bytes = 1; }
     } else if args[0] == "listen" {
         stream.set_read_timeout(Some(Duration::from_secs(5)))?;

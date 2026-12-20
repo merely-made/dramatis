@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Public projections and explicit private restoration.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
@@ -25,8 +17,6 @@ impl IdentityClaim {
         handles: Vec<Handle>,
         endpoints: Vec<Endpoint>,
     ) -> Result<Contact, ExchangeError> {
-        // Contact's existing deserializer owns all anchor/proof/key invariants.
-        // Exchange introduces neither another validator nor a trusted bypass.
         serde_json::from_value(json!({
             "petname":name,"anchor":self.anchor,"root_line":self.root_line,"attested":self.attested,
             "handles":handles,"endpoints":endpoints,"tier":ContactTier::Kith,
@@ -45,11 +35,6 @@ impl IdentityClaim {
 }
 
 impl JsContactFormat {
-    /// Export a LOSSLESS PRIVATE record, including note, trust, tier and history.
-    ///
-    /// Intended for personal backup/transfer, never persona publication. The
-    /// local Contact JSON is stored as text inside a versioned vendor property:
-    /// its u64 timestamps remain exact without imposing them as JSContact Ints.
     pub fn export_contact(&self, contact: &Contact) -> Result<Card, ExchangeError> {
         let mut card = self.project(contact)?;
         card[self.property("gazLocal")] = json!({
@@ -58,8 +43,6 @@ impl JsContactFormat {
         Card::from_value(card)
     }
 
-    /// Build the card a persona publishes from explicitly selected public fields.
-    /// No book, persona scope, private note, trust, tier or recency is included.
     pub fn publish(&self, public: &PublicCard) -> Result<Card, ExchangeError> {
         let handles = public
             .handles
@@ -75,11 +58,6 @@ impl JsContactFormat {
         Card::from_value(self.project(&contact)?)
     }
 
-    /// Restore a private export, including local trust and private relationships.
-    ///
-    /// The caller must restrict this path to its own trusted backup. A peer
-    /// cannot choose this mode through a Card property. Public projections must
-    /// still agree with the validated local record; disagreements refuse whole.
     pub fn restore_contact(&self, card: &Card) -> Result<Contact, ExchangeError> {
         let local = card
             .as_value()
@@ -106,12 +84,6 @@ impl JsContactFormat {
         Ok(contact)
     }
 
-    /// Turn a peer's card into unverified claims and retain the original Card.
-    ///
-    /// Local vendor state is ignored even when it advertises Verified or Kin.
-    /// A non-anchor uid requires an optional caller-chosen local id; reuse that
-    /// id for repeat imports. PLC uids require a structural identity claim with
-    /// a root key. No fetching, signature checks, or updates to a book occur.
     pub fn import(
         &self,
         card: &Card,
@@ -149,8 +121,6 @@ impl JsContactFormat {
             let anchor = match card.uid().parse::<Anchor>() {
                 Ok(anchor) => anchor,
                 Err(_) => {
-                    // RFC 9553's basic example uses a bare UUID; other free text
-                    // is preserved in source and receives the host's local id.
                     match LocalId::parse(&format!("urn:uuid:{}", card.uid())) {
                         Ok(id) => Anchor::Local(id),
                         Err(_) => {
@@ -197,7 +167,6 @@ impl JsContactFormat {
     }
 
     fn project(&self, contact: &Contact) -> Result<Value, ExchangeError> {
-        // Revalidate even a public struct's mutable lists before emitting it.
         let identity = IdentityClaim::of(contact);
         identity.contact(
             &contact.petname,
@@ -298,8 +267,6 @@ fn key_uris(contact: &Contact) -> BTreeSet<String> {
             if uri(&text) {
                 text
             } else {
-                // Reticulum's rnid text is plain hex, not a URI. Its resource
-                // carries the whole 64-byte public identity in a data URI.
                 let bytes = (0..text.len())
                     .step_by(2)
                     .map(|i| format!("%{}", &text[i..i + 2]))
@@ -315,12 +282,6 @@ fn insert_stable(
     prefix: &str,
     value: Value,
 ) -> Result<(), ExchangeError> {
-    // FNV-1a 128 is an entry-name fingerprint, not an identity/security hash.
-    // Stable content ids survive array reorder or changes to unrelated entries.
-    // A collision between distinct entries refuses instead of dropping one.
-    // Projected entry values are flat objects (the enum payload, if any, is
-    // a single-property object). Sort fields explicitly so serde_json's
-    // optional preserve_order feature cannot change their fingerprints.
     let canonical: BTreeMap<_, _> = super::card::object(&value, "projected entry")?
         .iter()
         .collect();

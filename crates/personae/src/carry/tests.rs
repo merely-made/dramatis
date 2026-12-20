@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -33,7 +27,6 @@ fn remote_auth_revocation_preserves_pandect_json_shape() {
         refreshed_devices: vec![device],
         statements: statements.clone(),
     };
-    // This is the old Pandect JSON envelope, including the complete signed statement.
     let fixture = serde_json::json!({
         "device_id": "00000000-0000-0000-0000-202608120002",
         "already_revoked": false,
@@ -47,7 +40,6 @@ fn remote_auth_revocation_preserves_pandect_json_shape() {
     decoded.statements[0].check().unwrap();
 }
 
-// BLAKE3-256 of the empty input, from the BLAKE3 reference test vectors.
 const EMPTY_BLAKE3: &str = "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262";
 
 #[test]
@@ -110,8 +102,6 @@ fn device_public_key_round_trips_through_identity_type() {
     assert_eq!(stored.to_public_key().unwrap(), keypair.public_key());
 }
 
-/// A wallet persona's id is computed from its chain root (persona document
-/// D23), pinned on the did:key spec's own example key.
 #[test]
 fn a_chain_root_names_its_persona_by_the_fixed_vector() {
     let key: insigne::TypedKey = "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"

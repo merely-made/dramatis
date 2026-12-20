@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The wallet's custody acts over a data root in Djinn's layout, moved here
-//! from Djinn's custody route unchanged in effect: private-epoch key
-//! derivation, sited station grants, device revocation and retained-payload
-//! sealing. Callers own lock and profile admission; nothing returned is an
-//! epoch, a seed or a wrapping key.
-
 use std::path::Path;
 
 mod adopt;
@@ -40,9 +28,6 @@ fn storage(_: impl std::fmt::Display) -> Refusal {
     Refusal("vault-storage")
 }
 
-/// The wallet's public records: the persona index (the UUIDs that hold a
-/// wallet manifest, sorted) and the device roster as stored. Neither holds
-/// a seed, an epoch or a device secret, and neither needs the vault open.
 pub fn public_records(root: &Path) -> Result<(Vec<String>, Option<serde_json::Value>), Refusal> {
     let personas = sporran::wallet_store::list_personas(root).map_err(storage)?;
     let roster = sporran::wallet_store::load_device_roster(root).map_err(storage)?;
@@ -52,9 +37,6 @@ pub fn public_records(root: &Path) -> Result<(Vec<String>, Option<serde_json::Va
     ))
 }
 
-/// Keys derived from `persona`'s current private epoch: blake3's
-/// `derive_key` under each context over the epoch secret, followed by this
-/// device's public root when device-bound. The epoch never leaves.
 pub fn epoch_keys(root: &Path, persona: PersonaId, device_label: Option<&str>, requests: &[EpochKeyRequest]) -> Result<Vec<ReleasedEpochKey>, Refusal> {
     if requests.is_empty() || requests.iter().any(|r| r.context.is_empty()) {
         return Err(Refusal("operation-or-scope"));
@@ -91,12 +73,10 @@ pub fn epoch_keys(root: &Path, persona: PersonaId, device_label: Option<&str>, r
         .collect())
 }
 
-/// This machine's public device key; a label mints the identity when none.
 fn device_root(root: &Path, label: Option<&str>) -> Result<[u8; 32], Refusal> {
     Ok(local_device(root, label)?.public_key().0)
 }
 
-/// This machine's device identity; a label mints it when there is none.
 fn local_device(root: &Path, label: Option<&str>) -> Result<personae::carry::LocalDeviceIdentity, Refusal> {
     let identity = match label {
         Some(label) => castellan::custody::wallet::ensure_local_device_identity(root, label).map(Some).map_err(storage)?,
@@ -109,7 +89,6 @@ fn local_device(root: &Path, label: Option<&str>) -> Result<personae::carry::Loc
     }
 }
 
-/// A sited station's grant request, as plain fields.
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct StationGrantWire {
     pub device_id: uuid::Uuid,
@@ -119,8 +98,6 @@ pub struct StationGrantWire {
     pub expires_at_ms: u64,
 }
 
-/// Issue a sited station's narrow RemoteAuth grant with the wallet seed; a
-/// persona's certificate, if any, is signed by its profile master (D21).
 pub fn station_grant<M: PersonaMasters + ?Sized>(root: &Path, request: &StationGrantWire, issuer: [u8; 32], masters: &M) -> Result<personae::carry::DeviceGrantSet, String> {
     use sporran::station_grant::{SitedStationGrant, SitedStationGrantRequest};
     let seed = castellan::custody::wallet::load_identity_seed(root)
@@ -142,14 +119,10 @@ pub fn station_grant<M: PersonaMasters + ?Sized>(root: &Path, request: &StationG
     Ok(grant.signed().clone())
 }
 
-/// Revoke one delegated device in the wallet; each persona's statement is
-/// signed by its profile master from `masters` (D21).
 pub fn revoke_device<M: PersonaMasters + ?Sized>(root: &Path, device: uuid::Uuid, masters: &M) -> Result<personae::carry::RemoteAuthRevocationOutcome, String> {
     castellan::custody::wallet::revoke_remote_auth_device(root, personae::carry::DeviceId::from_uuid(device), masters).map_err(|error| error.to_string())
 }
 
-/// Seal or unseal one retained payload under `persona`'s wallet epoch, bound
-/// to `scope`. The caller has admitted the profile and checked the lock.
 pub fn payload(root: &Path, persona: PersonaId, hash: &eidetic::Hash, scope: &[u8], operation: &PayloadOperation) -> Result<(Vec<u8>, Option<serde_json::Value>), Refusal> {
     use eidetic::PayloadSealer;
     match operation {

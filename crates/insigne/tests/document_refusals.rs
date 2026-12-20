@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Measures 3 and 4 (persona document D9): each refusal by its own error,
-//! tampering after signing, a malleated signature, a small-order key, and
-//! JSON numbers in every form.
-
 #![cfg(feature = "document")]
 
 mod document_common;
@@ -46,7 +36,6 @@ fn check(document: Map<String, Value>) -> Result<(), DocumentError> {
     check_text(&Value::Object(document).to_string())
 }
 
-/// The signed document with `edit` applied to its proof.
 fn with_proof(edit: impl FnOnce(&mut Map<String, Value>)) -> Map<String, Value> {
     let mut document = signed();
     let Value::Object(proof) = document.get_mut("proof").expect("proof") else {
@@ -100,7 +89,6 @@ fn numbers_are_refused_in_every_form_and_place() {
         refused,
         Err(SignError::Document(DocumentError::NumberPresent))
     ));
-    // A number inside a string is text, not a number.
     assert!(SignedDocument::parse(r#"{"n":"1e3"}"#).is_ok());
 }
 
@@ -117,7 +105,6 @@ fn duplicate_keys_are_refused() {
             "{text}"
         );
     }
-    // In a signed document's proof.
     let text = Value::Object(signed()).to_string().replacen(
         r#""type":"DataIntegrityProof""#,
         r#""type":"DataIntegrityProof","type":"DataIntegrityProof""#,
@@ -266,7 +253,6 @@ fn domain_and_challenge_must_be_as_expected() {
             Err(error)
         );
     }
-    // Expected but absent.
     assert_eq!(
         check_text_expecting(
             &Value::Object(signed()).to_string(),
@@ -323,8 +309,6 @@ fn a_context_not_beginning_with_the_proofs_is_refused() {
 
 #[test]
 fn appended_context_values_are_dropped_from_the_verified_document() {
-    // §3.3.2 step 4: the document's @context becomes the proof's, so a value
-    // appended after signing is never returned as verified.
     let mut document = signed();
     let mut context = document["@context"].clone();
     context
@@ -375,7 +359,6 @@ fn a_wrong_multikey_prefix_or_length_is_refused() {
     let public_key = key(1).verifying_key().to_bytes();
     let multikey = |bytes: &[u8]| format!("z{}", bs58::encode(bytes).into_string());
     for (bytes, error) in [
-        // secp256k1's prefix.
         (
             [&[0xe7, 0x01][..], &public_key].concat(),
             DocumentError::MultikeyPrefix,
@@ -470,7 +453,6 @@ fn a_proof_option_changed_after_signing_is_refused() {
 
 #[test]
 fn a_signature_with_s_plus_the_group_order_is_refused() {
-    // L = 2^252 + 27742317777372353535851937790883648493, little-endian.
     const ORDER: [u8; 32] = [
         0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde,
         0x14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10,
@@ -491,8 +473,6 @@ fn a_signature_with_s_plus_the_group_order_is_refused() {
 
 #[test]
 fn a_small_order_key_is_refused_though_a_lax_verifier_accepts() {
-    // The identity point as key and as R, with S = 0: [0]B = R + [k]A holds
-    // for every message, so only a check of the key's order refuses it.
     let mut identity = [0_u8; 32];
     identity[0] = 1;
     let mut options = ProofOptions::new(did_key::verification_method(&identity), "assertionMethod");
@@ -548,7 +528,6 @@ fn sign_refuses_a_signed_document_a_wrong_signer_and_passes_signer_errors() {
 
 #[test]
 fn jcs_sorts_keys_by_utf16_code_units() {
-    // RFC 8785 §3.2.3's sorting example.
     let document = object(json!({
         "\u{20ac}": "Euro Sign", "\r": "Carriage Return", "\u{fb33}": "Hebrew Letter Dalet With Dagesh",
         "1": "One", "\u{1f600}": "Emoji: Grinning Face", "\u{80}": "Control", "\u{f6}": "Latin Small Letter O With Diaeresis"

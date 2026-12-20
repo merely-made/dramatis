@@ -1,23 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Device grants as delegation certificates, and the epoch material that
-//! stopped travelling inside them.
-//!
-//! The old envelope signed one payload carrying both the capability and the
-//! wrapped private-lane keys, so appending an epoch re-signed a statement that
-//! had not changed and churned the `grant_ref` every wallet tracked. Here the
-//! two are separate records: the certificate says what the device may do, and
-//! a [`WrappedEpochRecord`] keyed by the certificate's own id carries the key
-//! material it needs to do it.
-//!
-//! Storage only. `personae::carry` issues certificates and `notochord`
-//! evaluates them; this module writes them down and holds the one invariant
-//! that used to live inside the payload validator.
-
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -35,23 +15,14 @@ use super::{
     decode_cbor, encode_cbor,
 };
 
-/// The wrapped private-lane material one device grant carries.
-///
-/// Keyed by the certificate it serves rather than embedded in it, so a new
-/// epoch appends here and leaves the capability statement, its signature, and
-/// its content ref untouched.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WrappedEpochRecord {
-    /// Schema version, stamped like every other carry record.
     pub schema_version: u32,
-    /// The certificate this material serves.
     pub certificate: DelegationId,
-    /// The wrapped epochs themselves, in issue order.
     pub epochs: Vec<WrappedEpochMaterial>,
 }
 
 impl WrappedEpochRecord {
-    /// An empty record bound to one certificate.
     pub fn new(certificate: DelegationId) -> Self {
         Self {
             schema_version: WALLET_SCHEMA_VERSION,
@@ -60,27 +31,16 @@ impl WrappedEpochRecord {
         }
     }
 
-    /// Whether this record carries the entry for one (persona, epoch).
-    ///
-    /// Takes the wrapping key because the entries are blinded: only a holder
-    /// can tell which persona a record serves, which is the point.
     pub fn covers(&self, persona: PersonaId, epoch: KeyEpochId, wrapping_key: [u8; 32]) -> bool {
         let index = blinded_epoch_index(persona, epoch, wrapping_key);
         self.epochs.iter().any(|entry| entry.index == index)
     }
 
-    /// Stable content ref of the encoded record.
     pub fn content_ref(&self) -> Result<CarryRef, DeviceGrantError> {
         Ok(CarryRef::of(encode_epoch_record(self)?.as_slice()))
     }
 }
 
-/// Whether a certificate's actions oblige it to carry epoch material.
-///
-/// This is the rule that used to sit inside the payload validator, where it
-/// could only exist because the statement and the carriage shared an envelope.
-/// It is a ledger invariant now: the wallet checks that a `private.read`
-/// certificate has a record, rather than a signed payload checking itself.
 pub fn requires_epoch_material(certificate: &SignedDelegationCertificate) -> bool {
     certificate
         .certificate
@@ -90,38 +50,32 @@ pub fn requires_epoch_material(certificate: &SignedDelegationCertificate) -> boo
         .any(|action| action == ACTION_PRIVATE_READ)
 }
 
-/// `<data_root>/identity/grants/<device_id>/<persona_id>.cert`
 pub fn device_certificate_path(data_root: &Path, device: DeviceId, persona: PersonaId) -> PathBuf {
     identity_grants_dir(data_root)
         .join(device.as_uuid().to_string())
         .join(format!("{}.cert", persona.as_uuid()))
 }
 
-/// `<data_root>/identity/grants/epochs/<certificate_id>.cbor`
 pub fn wrapped_epoch_record_path(data_root: &Path, certificate: DelegationId) -> PathBuf {
     identity_grants_dir(data_root)
         .join("epochs")
         .join(format!("{}.cbor", hex::encode(certificate.0)))
 }
 
-/// Canonical bytes of a signed device-grant certificate.
 pub fn encode_certificate(
     certificate: &SignedDelegationCertificate,
 ) -> Result<Vec<u8>, DeviceGrantError> {
     encode_cbor(certificate).map_err(|_| DeviceGrantError::Encode)
 }
 
-/// Decode a signed device-grant certificate.
 pub fn decode_certificate(bytes: &[u8]) -> Result<SignedDelegationCertificate, DeviceGrantError> {
     decode_cbor(bytes).map_err(|_| DeviceGrantError::Decode)
 }
 
-/// Canonical bytes of a wrapped-epoch record.
 pub fn encode_epoch_record(record: &WrappedEpochRecord) -> Result<Vec<u8>, DeviceGrantError> {
     encode_cbor(record).map_err(|_| DeviceGrantError::Encode)
 }
 
-/// Decode a wrapped-epoch record.
 pub fn decode_epoch_record(bytes: &[u8]) -> Result<WrappedEpochRecord, DeviceGrantError> {
     decode_cbor(bytes).map_err(|_| DeviceGrantError::Decode)
 }
@@ -130,7 +84,6 @@ fn invalid_data(e: DeviceGrantError) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, e)
 }
 
-/// Persist one persona's device-grant certificate, returning its content ref.
 pub fn save_device_certificate(
     data_root: &Path,
     device: DeviceId,
@@ -143,7 +96,6 @@ pub fn save_device_certificate(
     Ok(CarryRef::of(bytes.as_slice()))
 }
 
-/// Load one persona's device-grant certificate, if it has been issued.
 pub fn load_device_certificate(
     data_root: &Path,
     device: DeviceId,
@@ -157,7 +109,6 @@ pub fn load_device_certificate(
     }
 }
 
-/// Persist the wrapped-epoch record for one certificate.
 pub fn save_wrapped_epoch_record(
     data_root: &Path,
     record: &WrappedEpochRecord,
@@ -168,7 +119,6 @@ pub fn save_wrapped_epoch_record(
     Ok(CarryRef::of(bytes.as_slice()))
 }
 
-/// Load the wrapped-epoch record for one certificate, if any exists.
 pub fn load_wrapped_epoch_record(
     data_root: &Path,
     certificate: DelegationId,
@@ -181,23 +131,12 @@ pub fn load_wrapped_epoch_record(
     }
 }
 
-/// `<data_root>/identity/grants/<device_id>/device.cert`
-///
-/// The master-issued half of a grant set. Named rather than keyed by a
-/// persona because it belongs to no persona; a station has only this file.
 pub fn device_scope_certificate_path(data_root: &Path, device: DeviceId) -> PathBuf {
     identity_grants_dir(data_root)
         .join(device.as_uuid().to_string())
         .join("device.cert")
 }
 
-/// Content ref standing for a whole grant set.
-///
-/// The roster and the wallet index each hold one ref per device, and a grant
-/// is now several certificates, so the ref covers the set: the device
-/// certificate's id if present, then each persona's id in `BTreeMap` order.
-/// Certificate ids already commit to their full contents, so hashing the ids
-/// is enough to make this change when any member changes.
 pub fn device_grant_set_ref(set: &DeviceGrantSet) -> CarryRef {
     let mut bytes = Vec::new();
     match &set.device {
@@ -214,9 +153,6 @@ pub fn device_grant_set_ref(set: &DeviceGrantSet) -> CarryRef {
     CarryRef::of(bytes.as_slice())
 }
 
-/// Replace the stored grant set, returning its content ref after every write
-/// and removal succeeds. Omitted certificates are removed from this device's
-/// directory. This changes local membership; signed revocations remain separate.
 pub fn save_device_grant_set(
     data_root: &Path,
     device: DeviceId,
@@ -256,10 +192,6 @@ pub fn save_device_grant_set(
     Ok(device_grant_set_ref(set))
 }
 
-/// Load every certificate stored for one device.
-///
-/// Reads the directory rather than taking a persona list, so a caller that has
-/// forgotten which personas granted a device still recovers the whole set.
 pub fn load_device_grant_set(data_root: &Path, device: DeviceId) -> io::Result<DeviceGrantSet> {
     let mut set = DeviceGrantSet {
         device: None,
@@ -286,7 +218,6 @@ pub fn load_device_grant_set(data_root: &Path, device: DeviceId) -> io::Result<D
         let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
             continue;
         };
-        // `device.cert` is the master-issued half, already loaded above.
         let Ok(uuid) = stem.parse::<uuid::Uuid>() else {
             continue;
         };
@@ -299,23 +230,14 @@ pub fn load_device_grant_set(data_root: &Path, device: DeviceId) -> io::Result<D
     Ok(set)
 }
 
-/// Canonical bytes of a whole grant set, for transport.
-///
-/// A station's set is one certificate, so this stays a single small record on
-/// the wire; a laptop's carries its persona certificates alongside.
 pub fn encode_device_grant_set(set: &DeviceGrantSet) -> Result<Vec<u8>, DeviceGrantError> {
     encode_cbor(set).map_err(|_| DeviceGrantError::Encode)
 }
 
-/// Decode a grant set from canonical bytes.
 pub fn decode_device_grant_set(bytes: &[u8]) -> Result<DeviceGrantSet, DeviceGrantError> {
     decode_cbor(bytes).map_err(|_| DeviceGrantError::Decode)
 }
 
-/// Delete the wrapped-epoch record for one certificate.
-///
-/// Revocation calls this: a withdrawn device's key carriage should not linger
-/// in the wallet, and removing it is also what keeps revocation idempotent.
 pub fn remove_wrapped_epoch_record(
     data_root: &Path,
     certificate: DelegationId,
@@ -327,11 +249,6 @@ pub fn remove_wrapped_epoch_record(
     }
 }
 
-/// The device a certificate addresses, read back out of its scope resource.
-///
-/// `device_capability_scope` puts the device uuid's 16 bytes there, so this is
-/// the inverse. Returns `None` for a scope built by something else, which is
-/// how a certificate from a foreign domain fails closed here.
 pub fn certificate_device_id(certificate: &SignedDelegationCertificate) -> Option<DeviceId> {
     let bytes: [u8; 16] = certificate
         .certificate
@@ -343,11 +260,6 @@ pub fn certificate_device_id(certificate: &SignedDelegationCertificate) -> Optio
     Some(DeviceId::from_uuid(uuid::Uuid::from_bytes(bytes)))
 }
 
-/// Check the carriage invariant for one stored certificate.
-///
-/// A certificate carrying `private.read` must have a wrapped-epoch record with
-/// material for `persona`; anything else is a grant that promises private
-/// reading it cannot perform.
 pub fn check_epoch_carriage(
     data_root: &Path,
     certificate: &SignedDelegationCertificate,

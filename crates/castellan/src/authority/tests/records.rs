@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Persona document D22: every way a profile comes to be, and every open,
-//! leaves the wallet, its roster, and the profile's persona record, whose
-//! chain root is the profile master; a second time changes no byte.
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -16,7 +6,6 @@ use sporran::wallet_store::{load_device_roster, load_identity_wallet, load_perso
 
 use super::*;
 
-/// A host over a vault holding `first`, its wallet in `dir`, not yet made.
 fn host(dir: &Path) -> (PersonaeHost<InMemoryStorage>, PathBuf) {
     let wallet = dir.join("wallet");
     crate::custody::os_kek::install_memory_os_kek(&wallet);
@@ -41,7 +30,6 @@ fn master_of<S: IdentityStorage + 'static>(host: &PersonaeHost<S>, id: &str) -> 
     profile.master.public_key().to_bytes()
 }
 
-/// The wallet, its roster, and `master`'s record whose chain root is it.
 fn assert_record(wallet: &Path, master: [u8; 32]) {
     assert!(load_identity_wallet(wallet).unwrap().is_some(), "wallet made");
     assert!(!load_device_roster(wallet).unwrap().unwrap().devices.is_empty(), "roster made");
@@ -100,7 +88,6 @@ fn opening_makes_a_missing_record_and_a_second_time_changes_nothing() {
     host.ensure_open_persona_record();
     assert_eq!(files(&wallet), before, "an open that finds the record writes nothing");
 
-    // A profile made elsewhere, with no record, gets one when switched to.
     {
         let vault = host.vault.lock().unwrap();
         roster::create_profile(vault.storage(), &ProfileId("later".into()), "Later").unwrap();
@@ -116,9 +103,6 @@ fn opening_makes_a_missing_record_and_a_second_time_changes_nothing() {
     assert_eq!(files(&wallet), before, "a second switch writes nothing");
 }
 
-/// D21: through custody, a device's persona certificate and its revocation
-/// are signed by the profile master, not by a key the wallet seed derives;
-/// while locked neither is signed.
 #[test]
 fn the_profile_master_signs_device_certificates_and_their_revocations() {
     use crate::custody::wallet::{issue_remote_auth_device_grant, load_identity_seed, revoke_remote_auth_device};
@@ -127,7 +111,6 @@ fn the_profile_master_signs_device_certificates_and_their_revocations() {
     use personae::{IdentityProvider, InMemoryProvider};
     const PHRASE: &[u8] = b"records fixture";
 
-    // A lockable vault: sealed storage with a passphrase enrolled.
     let dir = tempfile::tempdir().unwrap();
     let wallet = dir.path().join("wallet");
     crate::custody::os_kek::install_memory_os_kek(&wallet);

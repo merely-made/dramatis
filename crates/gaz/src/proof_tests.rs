@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use insigne::{CapabilityScope, CheckFault, DelegationCertificate, DelegationParent};
 use personae::delegation::Issue;
 use personae::{IdentityProvider, InMemoryProvider};
@@ -234,8 +228,6 @@ fn typed_evidence_must_name_the_recorded_key_and_root_before_insertion() {
         );
         assert_eq!(contact, before);
 
-        // A proof from an old root cannot justify a later rotation. Both
-        // roots are known, so this exercises the preceding-root requirement.
         contact.rotate_to(root(&provider(4)), None).unwrap();
         let before = contact.clone();
         assert_eq!(

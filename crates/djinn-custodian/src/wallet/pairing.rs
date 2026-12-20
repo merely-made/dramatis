@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Enrolment's wallet acts (persona document plan, phase E5): what this
-//! machine says of itself to a ticket, what the first machine does once its
-//! owner confirmed the code, and what the second does with the bundle.
-//! Callers own lock, admission and the pairing's state.
-
 use std::path::Path;
 
 use castellan::custody::wallet::{
@@ -29,7 +18,6 @@ use super::publish::{self, Signer};
 use super::{local_device, storage};
 use crate::Refusal;
 
-/// A pairing refusal by name.
 #[must_use]
 pub fn refusal(error: PairingError) -> Refusal {
     Refusal(match error {
@@ -44,8 +32,6 @@ pub fn refusal(error: PairingError) -> Refusal {
     })
 }
 
-/// A wallet act that refused: its reason goes to stderr, its name to the
-/// caller. The reasons name ids, never key material.
 fn refused(code: &'static str) -> impl FnOnce(std::io::Error) -> Refusal {
     move |error| {
         eprintln!("djinn-custodian: {code}: {error}");
@@ -53,11 +39,6 @@ fn refused(code: &'static str) -> impl FnOnce(std::io::Error) -> Refusal {
     }
 }
 
-/// The one persona a ticket enrols for: custody pairs one at a time.
-///
-/// # Errors
-///
-/// `pairing-persona` for a ticket that names none or several.
 pub fn persona(ticket: &RemoteAuthPairingTicket) -> Result<PersonaId, Refusal> {
     match ticket.personas.as_slice() {
         [only] => Ok(*only),
@@ -65,12 +46,6 @@ pub fn persona(ticket: &RemoteAuthPairingTicket) -> Result<PersonaId, Refusal> {
     }
 }
 
-/// The second machine's tag and document key for `persona`, as its
-/// response gave them.
-///
-/// # Errors
-///
-/// `pairing-documents` unless the response names exactly that persona.
 pub fn listed(
     response: &RemoteAuthPairingResponse,
     persona: PersonaId,
@@ -81,13 +56,6 @@ pub fn listed(
     }
 }
 
-/// What this machine says of itself in answer to a ticket for `persona`:
-/// its device identity, and its tag and document key under that persona
-/// (D17). A `device_label` mints the identity when there is none.
-///
-/// # Errors
-///
-/// `locked` or `no-device-identity`, or a storage refusal.
 pub fn claims(
     root: &Path,
     persona: PersonaId,
@@ -112,17 +80,6 @@ pub fn claims(
     Ok(claims)
 }
 
-/// The first machine, its owner having confirmed the code: list the second
-/// machine in the open persona's document, issue its grant, and make the
-/// bundle that carries both. The listing comes first: a listed machine that
-/// was issued nothing resolves to nothing, and pairing it again lists it
-/// the same.
-///
-/// # Errors
-///
-/// `persona-not-open`, `pairing-documents`, `no-epoch` when the grant reads
-/// privately and the persona has no current epoch, [`publish::enrol`]'s
-/// refusals, `pairing-issue` or `pairing-bundle`.
 pub fn issue<M: PersonaMasters + ?Sized>(
     root: &Path,
     signer: &Signer<'_>,
@@ -163,22 +120,12 @@ pub fn issue<M: PersonaMasters + ?Sized>(
     made
 }
 
-/// What a checked bundle enrols this machine for.
 pub struct Enrolled {
     pub persona: PersonaId,
-    /// The persona's master key, read from its signed document.
     pub master: [u8; 32],
     document: String,
 }
 
-/// Check a bundle against its confirmed pairing, writing nothing: it
-/// carries the pairing's MAC, and one signed persona document, for the
-/// ticket's persona, that lists this machine.
-///
-/// # Errors
-///
-/// The pairing's refusals, `pairing-documents`, `document-invalid`,
-/// `persona-not-enrolled`, `no-device-identity` or `device-not-listed`.
 pub fn enrolled(
     root: &Path,
     pairing: &ConfirmedPairing,
@@ -206,13 +153,6 @@ pub fn enrolled(
     })
 }
 
-/// Install a checked bundle on the second machine: the grant, the epochs
-/// and the persona's wallet record, then the persona document and this
-/// machine's device document under it.
-///
-/// # Errors
-///
-/// `pairing-install`, then as [`publish::install`].
 pub fn install(
     root: &Path,
     pairing: &ConfirmedPairing,

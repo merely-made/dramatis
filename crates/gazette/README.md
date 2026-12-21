@@ -10,36 +10,30 @@ were never three crates, which is why the resolver was promoted from the
 dramatis tier to a port on 2026-08-23 rather than having one founded beside
 it.
 
-Like [castellan](https://crates.io/crates/castellan), the port splits in two:
+The design splits in two. This crate holds the start of the authority half:
 
-- **the embeddable half** — contact cards, and the one recipient picker Knot,
-  Moot, and Signalman all draw instead of three private lists;
-- **the authority half** — resolution, feed fetching, contact intake, and
+- **the embeddable half**: contact cards, and the one recipient picker Knot,
+  Moot, and Signalman would all draw instead of three private lists. Unbuilt;
+- **the authority half**: resolution, feed fetching, contact intake, and
   announcing, as a service djinn composes beside castellan's (ruled
   2026-10-01). Djinn is the always-on party, so it owns lifetime and
   scheduling; gazette owns the policy.
 
 Reading a friend's feed reveals your interest to their host, so which
-persona's network face does the fetching is a first-class setting here, not an
-afterthought.
+persona's network face does the fetching is to be a first-class setting here,
+not an afterthought.
 
 ## State
 
-**Built:** the embeddable contact Ledger projection, WebFinger resolution, and
-supplied WebFinger address intake into Gaz.
-The Ledger reads contacts × selected facets, carries contributor provenance,
-addresses repeated list/row/detail instances, composes recipient-picker and
-Ledger clauses through `chirograph::CoordinatedSelection`, emits a semantic
-table, and cites its contact and facet authorities separately through
-`incipit::ShelfmarkV1`.
+**Built:** WebFinger resolution, and supplied WebFinger address intake into Gaz.
 
 WebFinger resolution
 ([RFC 7033](https://www.rfc-editor.org/rfc/rfc7033)) — an `acct:user@host`
 handle to its JRD document, with aliases and links classified into typed
 peer-discovery endpoints (gemini capsules, gopher resources, misfin mailboxes,
 ActivityPub actors, HTTP profile pages, and a typed catch-all). NIP-05,
-atproto-did, and the moot web-of-trust directory land beside it behind the
-same facade.
+atproto-did, and the moot web-of-trust directory are planned beside it behind
+the same facade.
 
 `intake::WebFingerIntake::from_import` accepts a queried account and an existing
 `WebFingerImport`, retains that resolver result, and exposes unverified address
@@ -62,9 +56,12 @@ a book. Repeated intake adds only missing addresses and preserves existing
 trust and use history. Actual authenticated resolution, live host/store wiring,
 NIP-05 and checked PLC resolution remain open.
 
-**Unbuilt:** attaching the Ledger and recipient picker to the live
-[gaz](https://crates.io/crates/gaz) store in a host, feed polling (whose engine is
-`fleece::crawl`), and the reading room over extracted articles.
+**Unbuilt:** contact cards and the recipient picker over the live
+[gaz](https://crates.io/crates/gaz) store, feed polling (whose engine is
+`gather::crawl` in [inker](https://github.com/merely-made/inker)), and the
+reading room over extracted articles. An earlier contact Ledger projection left
+for mere's `gazette-ledger` when this crate moved here (2026-11-03), and that
+crate was then retired (engine-split D39).
 
 WebFinger's wire code moves to
 [finger-protocol](https://crates.io/crates/finger-protocol)'s sans-io
@@ -76,10 +73,9 @@ supplies HTTP. Its resource normalization (a bare `user@host`, an `acct:` URI,
 or a URL with its origin and port) moves upstream into finger-protocol.
 Unbuilt.
 
-`article_from_html` is the supplied-HTML-to-`fleece::Article` seam a future
-poller calls. It accepts declared HTML only and neither fetches nor stores a
-document. Feed polling, stored feed/article state, and the reading-room surface
-remain unbuilt Gazette work.
+The supplied-HTML-to-`Article` seam a future poller calls is inker's
+`gather::article_from_html`. It accepts declared HTML only and neither
+fetches nor stores a document. Stored feed and article state is unbuilt too.
 
 ## Boundaries
 
@@ -102,11 +98,11 @@ signs nothing. Announcing exports static files first (ruled 2026-10-01): a
 WebFinger document must be served over HTTPS at the handle's own domain, and
 djinn's site service binds loopback Gemini only today, so gazette writes the
 documents for any HTTPS host to serve, and djinn carries them once it can bind
-publicly. Unbuilt; see the dramatis tier architecture in mere's
-`design_docs`.
+publicly. Unbuilt; see the
+[dramatis tier architecture](../../design_docs/2026-09-30_dramatis_tier_architecture.md).
 
-Lives in the [mere](https://github.com/merely-made/mere) workspace at
-`ports/gazette`.
+Lives in the [dramatis](https://github.com/merely-made/dramatis) workspace at
+`crates/gazette`.
 
 ## License
 

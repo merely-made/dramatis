@@ -11,17 +11,17 @@ the drama, both you and the other players.
 | [`notochord`](crates/notochord) | owner-controlled session admission: delegation chains, owner policy, the revocation ledger |
 | [`dramatis`](crates/dramatis) | the facade other repositories pin: the views, intents and receipts hosts render |
 | [`castellan-client`](crates/castellan-client) | the application side of castellan's custody route: calls, answers, payloads and, with `client`, the custody and identity clients |
-| [`castellan`](crates/castellan) | secret custody: the vault and its unlock ladder, the SSH agent, the wallet's seeds and private epochs, one-time passwords; every release is a gate petition. Linked only by the custodian and the resident, never by an application |
+| [`castellan`](crates/castellan) | secret custody: the vault and its unlock ladder, SSH certificates and their revocation list, the wallet's seeds and private epochs; every release is a gate petition. Linked only by the custodian and the resident, never by an application |
 | [`sporran`](crates/sporran) | a persona's wallet on disk: the store adapter for `personae::carry`, with device grants, pairing, revocation, device settings and the wallet-sealed Muniment backend |
 | [`djinn-custodian`](crates/djinn-custodian) | the independently launched custody process, installers and native host |
-| [`dramatis-surface`](crates/dramatis-surface) | Dramatis as a producer: the roster, quarantine review, vault lock and passphrase change as portable cards plus bounded action forms, over Djinn's custody route. Hosts present it as a pane; there is no Dramatis window |
+| [`dramatis-surface`](crates/dramatis-surface) | Dramatis as a producer: the roster, vault lock and passphrase change as portable cards plus bounded action forms, over Djinn's custody route. Hosts present it as a pane; there is no Dramatis window |
 | [`dramatis-resident`](crates/dramatis-resident) | identity startup, public read models and scoped custody service; host callbacks supply native interaction |
 | [`custody-wire`](crates/custody-wire) | the authenticated local custody contract and client, without the vault implementation |
 | [`gazette`](crates/gazette) | the directory domain: WebFinger discovery and the intake that hands what it learns to `gaz` |
 
-The independently launched `djinn-custodian` holds Castellan's vault, wallet,
-credential catalog and SSH agent. Mere's resident reaches it through
-`custody-wire`; applications reach identity through the resident's public door.
+The independently launched `djinn-custodian` holds Castellan's vault and
+wallet. Mere's resident reaches it through `custody-wire`; applications reach
+identity through the resident's public door.
 The portable identity models and public views remain separate from custody.
 The [custody plan](design_docs/2026-10-28_custody_plan.md) keeps the production
 deployment gates.

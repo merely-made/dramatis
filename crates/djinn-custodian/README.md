@@ -8,8 +8,6 @@ Status: H2 implemented, and since D14 H1 the custodian runs under the owner's ac
 - unlocks the vault and locks it;
 - signs with its root or a root-derived key;
 - derives epoch keys from the wallet and seals retained payloads;
-- holds the credential catalog until it is exported (X2);
-- answers SSH agent requests;
 - releases reviewed derived keys, each with the root's attestation.
 
 Djinn and every other client go through [`custody-wire`](../custody-wire) over authenticated local IPC and never link castellan.
@@ -29,18 +27,16 @@ Djinn and every other client go through [`custody-wire`](../custody-wire) over a
   - the public read model, profile intents, passphrase change, SSH import and vault commands;
   - wallet epochs, station grants and device revocation;
   - the wallet's public records, the persona index and the device roster, answerable while locked to a `snapshot` grant;
-  - retained payloads;
-  - the credential catalog.
+  - retained payloads.
 - [`policy`](src/policy.rs): installed, deny-by-default, per-principal grants for profile, operation, namespace and consent.
   - A principal matched only by the desktop user's uid or SID cannot sign or release unattended outside declared development mode.
   - The `djinn-door` rule names exactly the open profile's two door keys, so every other `mere.graphshell` delegation key stays sign-only.
   - Djinn's grants live in the binary ([`policy::djinn_grants`](src/policy/djinn.rs)). The principal named `djinn` takes them; `custodian.json` never states them. On Linux and Windows `djinn` is implied from `owner`; on macOS the installer writes its signed matcher. Other entries are the owner's, each with its own grants. A file whose `djinn` entry carries grants, or that has a `consent` field, is in an old form: it is refused by name and left as it is, so move it aside and rerun `djinn-custodian setup`.
 - [`host`](src/host.rs): Djinn's real passphrase vault behind Castellan's `PersonaeHost`.
-  - Every start is locked. The first unlock builds the host on the configured or remembered profile and claims the credential catalog; later unlocks reopen it. A changed identity is refused.
-  - Owner configuration `max_unlocked_seconds` defaults to 604800 (one week); `null` explicitly permits indefinite unlock. Activity, reconnect and duplicate unlock do not extend the fixed deadline. Expiry locks and invalidates the generation's approvals. A calendar fence covers sleep and rejects clock rollback because [Rust Instant suspend accounting varies by platform](https://doc.rust-lang.org/std/time/struct.Instant.html). Fleet deployment and native receiving remain separately qualified. Existing Windows installations can use [the bounded update script](../../support/update-week-policy-windows.ps1) with the reviewed binary hash; it preserves grants, backs up the existing files and requires native administrator elevation.
+  - Every start is locked. The first unlock builds the host on the configured or remembered profile; later unlocks reopen it. A changed identity is refused.
+  - Owner configuration `max_unlocked_seconds` defaults to 604800 (one week); `null` explicitly permits indefinite unlock. Activity, reconnect and duplicate unlock do not extend the fixed deadline. Expiry locks and invalidates the generation's approvals. A calendar fence covers sleep and rejects clock rollback because [Rust Instant suspend accounting varies by platform](https://doc.rust-lang.org/std/time/struct.Instant.html). Fleet deployment and native receiving remain separately qualified.
   - Nothing mints a profile, and an OS-sealed (DPAPI) vault must be migrated first (`adopt`, below).
 - [`wallet`](src/wallet.rs): the wallet's acts and its public records, moved from Djinn unchanged in effect. The epoch derivation is pinned by a test against the epoch read directly. [`wallet::adopt`](src/wallet/adopt.rs) lists the wallet's files and carries them into a data root: same relative paths, same bytes, proved to open to the same wallet before the source copies go.
-- [`agent`](src/agent.rs) (Unix) and [`agent_pipe`](src/agent_pipe.rs) (Windows): the SSH agent. Its socket or pipe admits only the owner (uid, or the client process's token SID), and only once the vault has opened. Per-use approvals become consent petitions.
 - [`consent`](src/consent.rs), [`platform::hello`](src/platform/hello.rs) (Windows) and [`platform::macos::consent`](src/platform/macos/consent.rs): the prompts the custodian runs in its own session, as polkit `auth_self` on Linux, Windows Hello and macOS LocalAuthentication. A custodian with no desktop refuses.
 - [`client_file`](src/client_file.rs) and [`setup`](src/setup.rs): the macOS client file and the old forms refused, and `djinn-custodian setup`, which writes the owner's configuration under `custody_wire::place`. A file in an old form (a service install's) is refused by name and left as it is.
 - [`platform::macos::envelope`](src/platform/macos/envelope.rs) with Castellan's `AutoUnlockRootProvider`: the macOS data-protection Keychain envelope. The wallet's identity seed (and with it the records sealed under it) is sealed under a 32-byte root kept in a Keychain item, not a file; a missing item, entitlement or backend leaves the wallet locked and never mints a replacement.
@@ -152,8 +148,8 @@ The consent prompt is LocalAuthentication's `deviceOwnerAuthentication`, the mac
 
 The controls are in these files:
 - [`src/tests.rs`](src/tests.rs), [`src/tests/driver_tests.rs`](src/tests/driver_tests.rs), [`src/tests/h2_tests.rs`](src/tests/h2_tests.rs), [`src/tests/wallet_tests.rs`](src/tests/wallet_tests.rs) and [`tests/process.rs`](tests/process.rs);
-- on Djinn's side, [`custodian_client`](../tests/custodian_client.rs), [`quarantine_review`](../tests/quarantine_review.rs) and [`cxf_import`](../tests/cxf_import.rs);
-- [`custodian_resident`](../tests/custodian_resident.rs), which runs the real resident and is ignored by default.
+- on Djinn's side, [`custodian_client`](https://github.com/merely-made/graphshell/blob/main/host/ports/mere-resident/tests/all/custodian_client.rs);
+- [`custodian_resident`](https://github.com/merely-made/graphshell/blob/main/host/ports/mere-resident/tests/all/custodian_resident.rs), which runs the real resident and is ignored by default.
 
 They cover:
 - a wrong profile, an adjacent namespace, a mislabelled audience and an arbitrary-bytes signing oracle, each refused;
@@ -173,8 +169,7 @@ They cover:
 - the door rule releases exactly the open profile's door keys, and Djinn's own door function agrees with it;
 - a start with no box and no terminal returns the locked host inside the non-interactive limit, and an unlock from another process opens it ([`dramatis-resident/tests/locked_start.rs`](../dramatis-resident/tests/locked_start.rs));
 - a sealed-record vault round-trips into a passphrase vault with its slots and roster choice, and an existing vault is never replaced ([`src/adoption.rs`](src/adoption.rs));
-- Djinn's lock holders forget their keys on a custodian lock and re-derive through it on unlock;
-- quarantine review and CXF import go through the custodian's catalog behind Djinn's native consent.
+- Djinn's lock holders forget their keys on a custodian lock and re-derive through it on unlock.
 
 Landlock confinement needs a Linux host, so it is checked there (the Linux steps above): a protected start refuses unless Landlock is fully enforced, and unrelated files and config writes stay denied. Linux confines the vault and optional data root separately, without
 granting their common parent.

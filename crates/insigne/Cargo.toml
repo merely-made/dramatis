@@ -34,7 +34,7 @@ sha2 = { workspace = true, optional = true }
 uuid = { version = ">=1", default-features = false, features = ["v5"], optional = true }
 
 [dev-dependencies]
-affinidi-data-integrity = ">=0.10.0"
+affinidi-data-integrity = ">=0.11.0"
 affinidi-secrets-resolver = ">=0.7.0"
 ed25519-dalek = "3"
 insigne = { path = ".", features = ["verify"] }

@@ -38,8 +38,8 @@ gazette = { version = "0.0.2", path = "crates/gazette" }
 
 chirograph = { version = ">=0.0.5", git = "https://github.com/merely-made/graphshell.git", branch = "main" }
 graphshell-endpoint = { version = ">=0.0.4", git = "https://github.com/merely-made/graphshell.git", branch = "main", default-features = false, features = ["projection"] }
-sceno = { version = ">=0.0.7", git = "https://github.com/merely-made/graphshell.git", branch = "main" }
-scenotime = { version = ">=0.0.5", git = "https://github.com/merely-made/graphshell.git", branch = "main" }
+sceno = { version = ">=0.0.7", git = "https://github.com/merely-made/scenograph.git", branch = "main" }
+scenotime = { version = ">=0.0.5", git = "https://github.com/merely-made/scenograph.git", branch = "main" }
 
 ostiary = { version = ">=0.0.1", git = "https://github.com/merely-made/armillary.git", branch = "main" }
 peer-facts = { version = ">=0.0.3", git = "https://github.com/merely-made/armillary.git", branch = "main" }
@@ -62,3 +62,14 @@ missing_panics_doc = "warn"
 missing_safety_doc = "warn"
 undocumented_unsafe_blocks = "warn"
 too_many_lines = "warn"
+
+# Scenograph split overlap; removed once both donors retire their copies.
+[patch."https://github.com/merely-made/graphshell.git"]
+curation = { git = "https://github.com/merely-made/scenograph.git", branch = "main" }
+sceno = { git = "https://github.com/merely-made/scenograph.git", branch = "main" }
+sceno-backdrops = { git = "https://github.com/merely-made/scenograph.git", branch = "main" }
+scenotime = { git = "https://github.com/merely-made/scenograph.git", branch = "main" }
+
+[patch."https://github.com/merely-made/cambium.git"]
+scenograph = { git = "https://github.com/merely-made/scenograph.git", branch = "main" }
+scenomise = { git = "https://github.com/merely-made/scenograph.git", branch = "main" }

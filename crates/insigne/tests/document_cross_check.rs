@@ -117,7 +117,7 @@ fn both_canonicalize_every_document_alike() {
         let ours = sign_with(&signer, document.clone());
         let method = did_key::verification_method(signer.verifying_key().as_bytes());
         let secret = Secret::generate_ed25519(Some(&method), Some(&signer.to_bytes()));
-        let created = "2025-01-01T00:00:00Z".parse().expect("time");
+        let created = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_735_689_600);
         let mut options = SignOptions::new()
             .with_cryptosuite(CryptoSuite::EddsaJcs2022)
             .with_created(created);

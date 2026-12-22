@@ -2512,7 +2512,8 @@ into this plan and start building, **"sure, if it's standard"**.
     are from 2021 or bring an older `sha2`.
   - The key is the phrase's master node, `m`, with no path: one phrase, one persona.
   - English words. BIP-39's optional extra passphrase is left empty.
-  - `bip39` and `bitcoin_hashes` are CC0-1.0, which `deny.toml` admits for those two crates alone.
+  - `bip39`, `bitcoin_hashes` and `hex-conservative` are CC0-1.0, which `identity/deny.toml` admits
+    for those three crates alone.
 - What the words stand for is D110.
 
 Links: area custody · draws on persona document D1, persona document D10 · plans W · summary A persona's recovery phrase is 12 BIP-39 English words made into an Ed25519 key by SLIP-0010's master step.

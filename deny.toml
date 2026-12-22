@@ -19,7 +19,3 @@ allow = [
     "Unicode-3.0",
     "Zlib",
 ]
-exceptions = [
-    { allow = ["CC0-1.0"], crate = "bip39" },
-    { allow = ["CC0-1.0"], crate = "bitcoin_hashes" },
-]

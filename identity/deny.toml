@@ -22,4 +22,5 @@ allow = [
 exceptions = [
     { allow = ["CC0-1.0"], crate = "bip39" },
     { allow = ["CC0-1.0"], crate = "bitcoin_hashes" },
+    { allow = ["CC0-1.0"], crate = "hex-conservative" },
 ]

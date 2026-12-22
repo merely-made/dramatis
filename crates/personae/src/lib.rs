@@ -11,6 +11,8 @@ pub mod enroll;
 mod error;
 mod keypair;
 mod provider;
+#[cfg(feature = "recovery-phrase")]
+pub mod recovery_phrase;
 mod retained;
 pub mod reticulum;
 pub mod seal;

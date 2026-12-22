@@ -42,7 +42,11 @@ fixed in Distillery (`e6c4e4d`). Then Graphshell's listed half of P4d (`e9e145ea
 completes P4d in Graphshell. P4e built in Knot (D88 to D90). P5 assessed and its three forks
 ruled (D91 to D93); P5 built (D94 to D107): custody refuses every keypair and releases secret
 bytes alone, and each consumer signs in custody, binds a device carrier or reads a secret. Not
-built: Gemot's relay pool on device carriers (D108, ruled).
+built: Gemot's relay pool on device carriers (D108, ruled; built since, see Progress).
+2026-12-22: a persona can have a 12-word recovery phrase (D109), written as phase W. Built: W1,
+the words and the key they make, and W5, the signed record that names the root. Ruled the same
+day: the words make a key above the root (D110). Not built: making, restoring and replacing in
+custody (W2 to W4), the readers (W6).
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -422,6 +426,65 @@ with a test for an author, a carrier and an agreement key (D92), and answer a de
 salt with its bytes alone (D93); every carrier and agreement key comes from a device's keys;
 no production caller in Dramatis, Graphshell, Distillery, Knot, Turnstone, Murm or Gemot
 obtains an author keypair.
+
+**W. The recovery phrase** (D109).
+- W1, the words. Done when, in personae behind `recovery-phrase`: 12 English words are made from
+  128 bits of OS randomness and turn into one Ed25519 key; the published BIP-39 and SLIP-0010
+  vectors hold; typed words are read whatever their case and spacing; a wrong count, an unknown
+  word and a failed checksum each refuse, and no error or debug text repeats a word; the default
+  build of personae is unchanged.
+- W2, making. Done when: making a persona can show its words once, asks for some of them back
+  before the persona is made, and stores neither the words nor the key they
+  make; making one without words stays possible.
+- W3, restoring. Done when: on a machine with an empty vault the words bring the persona back
+  under the same `did:key` and the same document id, and wrong words change nothing.
+- W4, a stolen device. Done when the words name a new root and, as a test, a persona
+  document signed by the replaced key is refused after the replacement, whatever `created` it
+  carries.
+
+- W5, the root record, in insigne. Done when: a record signed by the persona's own key names one
+  root and round-trips; a persona document under it is signed by that root and keeps the persona's
+  id; a replaced root's documents are refused whatever `created` they carry; a root cannot sign its
+  successor's record; a device's own document stays good through a replacement; a persona with no
+  record is read as before.
+- W6, the readers. Done when a persona under a root is read wherever a plain one is, with a test in
+  each repository named in the table.
+
+*What the words stand for* was put to Mark with W1 written, since BIP-39 and SLIP-0010 say how
+words become a key and nothing about what the key is for. D110 answers it.
+
+*The root record.* Two documents become three. The root record's id is the version 5 UUID of
+`<persona id>#root`, its controller the persona's `did:key`, its one key `#root`. The persona
+document keeps D11's id, names the root record's id as controller and is signed under
+`<root record id>#root`. Device documents do not change. `PersonaDocument::controller` answers the
+key the persona is named by, with a root or without; `signing_key` answers the key that signs.
+What is found from the persona's name goes on being found from it.
+
+*What W2 to W4 and W6 change* (read 2026-12-22, from a search of each repository's non-test
+source; a call the search missed is possible):
+
+| Where | What takes it for granted that the root is the persona |
+|---|---|
+| castellan | a profile stores a master seed and nothing beside it (`custody/profile_wire.rs`), so a held profile needs the persona's public key too; `authority/profiles.rs`, `custody/wallet/carry.rs` and `custody/wallet/masters.rs` compute the persona from the master |
+| personae | `carry/grant/mod.rs:96` checks a grant's persona against its signer's key |
+| djinn-custodian | `wallet/documents.rs` builds, holds and takes persona documents by master; the record needs a file beside them; `wallet/pairing.rs`, `wallet/refresh.rs`, `wallet/publish.rs`, `host/` carry or compute the same |
+| custody wire (Armillary's ostiary) | no operation makes a persona with words, or replaces a root, or carries a record |
+| Murm | the door presents a persona document and devices (`transport/src/directory/door.rs`), the sync gate takes them (`sync/src/space/gate.rs`); neither has a place for a record |
+| Eidetic | `stickleback/src/writer/listed.rs` folds documents from a log |
+| Distillery | `mesh/src/directory.rs`, `mesh/src/gate.rs`, `mesh_custody.rs`, `mesh_host/carrier.rs` |
+| Mere | `pandect/src/personal_sync/writers.rs`, `drops.rs` |
+| Graphshell | invitations (`invitation/contact.rs`), `mere-resident`'s listed device, door and seals, `remote_search`, carriage commissioning |
+| Knot | `listed.rs`, `resident/gated.rs`, `knot_sync_host.rs` |
+| Turnstone | `place/lanes/place_identity.rs` |
+
+*Still to be answered in W4.* A peer that has not received the newer record goes on believing the
+old root: the record shuts a thief out only where it has arrived. What is derived from the master
+(D30's lease key, D33's SSH authority, D93's released secrets) is new after a replacement, so what
+was sealed under the old secrets needs carrying, and the thief may already hold them.
+
+*Existing personas.* A persona that exists has a root no words made, so words cannot be given to
+it afterwards without changing what it is named by. Existing vaults and wallets are not touched.
+How one moves is not ruled.
 
 ## 6. Decisions
 
@@ -2434,6 +2497,48 @@ cannot start. Mark: **"Device carriers, signed binding (Recommended)"**.
 
 Links: area custody · refines persona document D92, D96 · applies persona document D93 · plans P5 · summary Gemot's relay pool binds device carriers under per-pool labels with a signature made in custody; contributions and control peers go to version 2.
 
+### persona document D109. The recovery phrase is BIP-39's 12 words, made into a key by SLIP-0010 (2026-12-22)
+
+Asked whether a persona may outlive its root, Mark: **"the key should only be able to be replaced
+by the key that auth'd it to connect it to your identity graph"**; of a stolen root, **"or just a
+classic 12 phrase recovery pass is fine to reclaim the root."** Asked whether to write the phrase
+into this plan and start building, **"sure, if it's standard"**.
+- *Web, 2026-12-22:* BIP-39 (status Deployed) fixes the word list, the checksum and the seed;
+  SLIP-0010 (status Final) fixes how that seed becomes an Ed25519 key and names BIP-39 as the
+  seed's source. Both publish vectors.
+- *Mine, to be judged:*
+  - The words come from the `bip39` crate (rust-bitcoin, 3.0.0 of 2026-09-17). The one SLIP-0010
+    step used, an HMAC-SHA512, is written over the `hmac` and `sha2` crates: the SLIP-0010 crates
+    are from 2021 or bring an older `sha2`.
+  - The key is the phrase's master node, `m`, with no path: one phrase, one persona.
+  - English words. BIP-39's optional extra passphrase is left empty.
+  - `bip39` and `bitcoin_hashes` are CC0-1.0, which `deny.toml` admits for those two crates alone.
+- What the words stand for is D110.
+
+Links: area custody · draws on persona document D1, persona document D10 · plans W · summary A persona's recovery phrase is 12 BIP-39 English words made into an Ed25519 key by SLIP-0010's master step.
+
+### persona document D110. The words make a key above the root (2026-12-22)
+
+*Read:* a persona is named by its master (D21, D23), the newest persona document is the one with
+the latest `created` (D36), and `did:key` has no replacement (D10), so whoever takes the master
+keeps the persona. Three ways were put: a key above the root; the words as the root itself, as
+wallets do, which brings back a lost device's persona and cannot shut out a thief; a published
+method with replacement built in (`did:webvh`, found at a web domain, or KERI), either of which
+replaces D1's `did:key`. Put as "A key above the root (recommended): follows your rule. You can cut
+off a stolen device and keep the persona. It's more work, since custody, Murm and every app that
+treats the root as the persona would change.", Mark: **"Hey, sure, sounds fine."**
+- The words make the key the persona is named by. It is on no device. It signs one record naming
+  the root that acts for the persona; replacing a root is a newer record.
+- The pattern is ordinary (an offline certificate authority, an OpenPGP primary key kept offline).
+  That a verifier reads this record before a persona document is our rule, as D17's step from
+  persona document to device document is; a `did:key` resolver knows nothing of it.
+- Not taken: the words as the root itself; `did:webvh`; KERI.
+- *Mine, to be judged:* the record's shape and the third document (phase W, "The root record"); a
+  persona whose record is held refuses a persona document signed by its own key, so the words' key
+  never signs one; a record that names the persona's own key as root is refused.
+
+Links: area custody · refines persona document D21, persona document D109 · draws on persona document D10, persona document D17 · plans W · summary The 12 words make an offline key above the root: the persona is named by it, and it signs a record naming the current root, so a stolen root can be replaced.
+
 ### Choices of mine, to be judged
 
 Not rulings. Each is what the P2 lane was briefed to build.
@@ -2787,6 +2892,10 @@ Not rulings. Each is what the P2 lane was briefed to build.
 
 ## Findings
 
+- 2026-12-22. `CredentialLineage::device_loss_note` (`personae/src/vault.rs`) says "A recovery
+  phrase unlocks the vault". Under D109 it does not: it makes a key. The padlock profile's
+  reserved `recov` slot is what would unlock a vault. `RecoveryPolicy` in `personae/src/carry`
+  names a seed phrase and is only stored and shown; nothing acts on it. Both are for W2.
 - 2026-12-09. An attested device's root and its persona are one key, the profile master, so
   an upgrading device's listed seat and its old attested seat stand for the same root. That
   is what lets D85's retirement be read from the lane: once a root's listed seat is a member,
@@ -3549,6 +3658,10 @@ Not rulings. Each is what the P2 lane was briefed to build.
   in-memory providers. Nothing was ported. *Not run:* the live I2P tests; an installed
   custodian or a real djinn granting the sample declaration; any Linux or Mac machine.
 
+- 2026-12-22. W1 built in personae (`recovery_phrase`, behind the `recovery-phrase` feature) and W5
+  in insigne (`document::root`, with `Directory::take_root`), on this laptop. Nothing calls either
+  yet: custody makes no persona with words, and no vault or wallet is touched.
+
 ## Sources
 
 - https://www.w3.org/TR/cid-1.0/
@@ -3566,3 +3679,8 @@ Not rulings. Each is what the P2 lane was briefed to build.
 - https://identity.foundation/peer-did-method-spec/
 - https://web.plc.directory/spec/v0.1/did-plc
 - https://github.com/pubky/pkarr
+- https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki (2026-12-22)
+- https://github.com/satoshilabs/slips/blob/master/slip-0010.md (2026-12-22)
+- https://github.com/trezor/python-mnemonic/blob/master/vectors.json (2026-12-22)
+- https://identity.foundation/didwebvh/v1.0/ and https://trustoverip.github.io/kswg-keri-specification
+  (2026-12-22, from search results; the specifications were not read)

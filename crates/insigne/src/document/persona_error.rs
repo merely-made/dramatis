@@ -12,6 +12,10 @@ pub enum PersonaError {
     WrongSignerKey,
     UnlistedTag(String),
     PersonaNotHeld(String),
+    RootNotHeld(String),
+    RootIsPersona,
+    NotOneRoot,
+    UnderARoot,
     WrongContext,
     UnknownMember(String),
     UnknownMethodMember(String),
@@ -67,6 +71,12 @@ impl fmt::Display for PersonaError {
             Self::WrongSignerKey => f.write_str("proof is not by the key listed for the device"),
             Self::UnlistedTag(tag) => write!(f, "the persona document does not list {tag:?}"),
             Self::PersonaNotHeld(id) => write!(f, "no persona document is held for {id:?}"),
+            Self::RootNotHeld(id) => write!(f, "no root record is held for {id:?}"),
+            Self::RootIsPersona => f.write_str("a root record names the persona's own key as root"),
+            Self::NotOneRoot => f.write_str("a root record does not name exactly one root"),
+            Self::UnderARoot => {
+                f.write_str("the persona has a root record and its own key signs no persona document")
+            },
             Self::WrongContext => f.write_str("@context is not the persona documents'"),
             Self::UnknownMember(name) => write!(f, "unknown member {name:?}"),
             Self::UnknownMethodMember(name) => {

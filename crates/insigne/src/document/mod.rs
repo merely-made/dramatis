@@ -9,6 +9,7 @@ mod json;
 mod names;
 pub mod persona;
 mod persona_error;
+pub mod root;
 mod suite;
 mod verify;
 

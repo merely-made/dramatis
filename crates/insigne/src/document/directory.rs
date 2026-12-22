@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use super::device::{DeviceDocument, Service};
 use super::persona::PersonaDocument;
+use super::root::RootRecord;
 use super::{Dated, PersonaError, Role, SignedDocument};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +42,7 @@ struct Place {
 #[derive(Clone, Debug, Default)]
 pub struct Directory {
     personas: BTreeMap<Uuid, Held>,
+    roots: BTreeMap<Uuid, Signed<RootRecord>>,
     listed: BTreeMap<(Role, [u8; 32]), Vec<Place>>,
 }
 
@@ -49,8 +51,45 @@ impl Directory {
         Self::default()
     }
 
+    pub fn take_root(&mut self, text: &str) -> Result<Taken, PersonaError> {
+        let read = RootRecord::parse_signed(text)?;
+        let id = crate::persona_uuid(read.document().persona());
+        if let Some(held) = self.roots.get(&id)
+            && !read.replaces(&held.read)?
+        {
+            return Ok(Taken::Kept);
+        }
+        let root = *read.document().root();
+        self.personas.retain(|persona, held| {
+            *persona != id || *held.persona.read.document().signing_key() == root
+        });
+        let text = text.to_owned();
+        self.roots.insert(id, Signed { text, read });
+        self.index();
+        Ok(Taken::Stored)
+    }
+
+    fn read_persona(&self, text: &str) -> Result<Dated<PersonaDocument>, PersonaError> {
+        let signed = SignedDocument::parse(text)?;
+        let member = |name| signed.as_object().get(name).and_then(Value::as_str);
+        if member("controller").is_none_or(|name| Uuid::parse_str(name).is_err()) {
+            let read = PersonaDocument::parse_signed(text)?;
+            let id = crate::persona_uuid(read.document().controller());
+            return match self.roots.get(&id) {
+                Some(_) => Err(PersonaError::UnderARoot),
+                None => Ok(read),
+            };
+        }
+        let id = member("id").unwrap_or_default();
+        let record = Uuid::parse_str(id)
+            .ok()
+            .and_then(|id| self.roots.get(&id))
+            .ok_or_else(|| PersonaError::RootNotHeld(id.into()))?;
+        PersonaDocument::read_signed_under(&signed, record.read.document())
+    }
+
     pub fn take_persona(&mut self, text: &str) -> Result<Taken, PersonaError> {
-        let read = PersonaDocument::parse_signed(text)?;
+        let read = self.read_persona(text)?;
         let id = crate::persona_uuid(read.document().controller());
         let text = text.to_owned();
         if let Some(held) = self.personas.get_mut(&id) {
@@ -93,9 +132,10 @@ impl Directory {
     }
 
     pub fn forget(&mut self, persona: &Uuid) -> bool {
+        let root = self.roots.remove(persona).is_some();
         let held = self.personas.remove(persona).is_some();
         self.index();
-        held
+        held || root
     }
 
     pub fn personas(&self) -> impl Iterator<Item = Uuid> + '_ {
@@ -104,6 +144,14 @@ impl Directory {
 
     pub fn persona(&self, persona: &Uuid) -> Option<&Dated<PersonaDocument>> {
         self.personas.get(persona).map(|held| &held.persona.read)
+    }
+
+    pub fn root(&self, persona: &Uuid) -> Option<&Dated<RootRecord>> {
+        self.roots.get(persona).map(|held| &held.read)
+    }
+
+    pub fn root_text(&self, persona: &Uuid) -> Option<&str> {
+        self.roots.get(persona).map(|held| held.text.as_str())
     }
 
     pub fn persona_text(&self, persona: &Uuid) -> Option<&str> {
@@ -163,6 +211,7 @@ impl Directory {
         Ok(Listed {
             persona: place.persona,
             master: held.persona.read.document().controller(),
+            root: held.persona.read.document().signing_key(),
             device: device.read.document(),
             label: &place.label,
         })
@@ -191,6 +240,7 @@ impl Directory {
 pub struct Listed<'a> {
     persona: Uuid,
     master: &'a [u8; 32],
+    root: &'a [u8; 32],
     device: &'a DeviceDocument,
     label: &'a str,
 }
@@ -202,6 +252,10 @@ impl<'a> Listed<'a> {
 
     pub const fn master(&self) -> &'a [u8; 32] {
         self.master
+    }
+
+    pub const fn root(&self) -> &'a [u8; 32] {
+        self.root
     }
 
     pub fn tag(&self) -> &'a str {

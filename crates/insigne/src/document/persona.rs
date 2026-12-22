@@ -9,9 +9,10 @@ use super::controlled::{
 use super::dated::{created_of, is_utc_seconds};
 use super::did_key::{did_key, public_key_from_did_key, verification_method};
 use super::names::{check_purpose_name, check_tag};
+use super::root::RootRecord;
 use super::{
     CheckedDocument, Dated, DocumentError, Expectations, PersonaError, ProofOptions, SignError,
-    SignedDocument, sign,
+    SignedDocument, sign, sign_with_key,
 };
 
 const MEMBERS: [&str; 5] = [
@@ -25,6 +26,7 @@ const MEMBERS: [&str; 5] = [
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PersonaDocument {
     controller: [u8; 32],
+    root: Option<RootRecord>,
     devices: BTreeMap<String, [u8; 32]>,
     purposes: BTreeMap<String, [u8; 32]>,
 }
@@ -33,9 +35,16 @@ impl PersonaDocument {
     pub const fn new(controller: [u8; 32]) -> Self {
         Self {
             controller,
+            root: None,
             devices: BTreeMap::new(),
             purposes: BTreeMap::new(),
         }
+    }
+
+    pub const fn under(record: &RootRecord) -> Self {
+        let mut document = Self::new(*record.persona());
+        document.root = Some(*record);
+        document
     }
 
     pub fn with_device(mut self, tag: &str, key: [u8; 32]) -> Result<Self, PersonaError> {
@@ -68,6 +77,13 @@ impl PersonaDocument {
 
     pub const fn controller(&self) -> &[u8; 32] {
         &self.controller
+    }
+
+    pub const fn signing_key(&self) -> &[u8; 32] {
+        match &self.root {
+            Some(record) => record.root(),
+            None => &self.controller,
+        }
     }
 
     pub fn controller_did_key(&self) -> String {
@@ -111,7 +127,11 @@ impl PersonaDocument {
 
     pub fn to_object(&self) -> Map<String, Value> {
         let id = self.id();
-        let mut object = head(&id, &self.controller_did_key());
+        let controller = match &self.root {
+            Some(record) => record.id(),
+            None => self.controller_did_key(),
+        };
+        let mut object = head(&id, &controller);
         let listed = || self.devices.iter().chain(&self.purposes);
         let methods = listed()
             .map(|(fragment, key)| method(&id, fragment, KeyKind::Ed25519, key))
@@ -130,9 +150,16 @@ impl PersonaDocument {
         if !is_utc_seconds(created) {
             return Err(DocumentError::InvalidCreated.into());
         }
-        let mut options = ProofOptions::new(verification_method(&self.controller), PROOF_PURPOSE);
+        let url = match &self.root {
+            Some(record) => record.method_url(),
+            None => verification_method(&self.controller),
+        };
+        let mut options = ProofOptions::new(url, PROOF_PURPOSE);
         options.created = Some(created.into());
-        sign(self.to_object(), &options, signer)
+        match &self.root {
+            Some(record) => sign_with_key(self.to_object(), &options, record.root(), signer),
+            None => sign(self.to_object(), &options, signer),
+        }
     }
 
     pub fn parse_signed(text: &str) -> Result<Dated<Self>, PersonaError> {
@@ -141,14 +168,31 @@ impl PersonaDocument {
         Ok(Dated::new(document, created_of(&checked)?))
     }
 
-    pub fn from_checked(checked: &CheckedDocument) -> Result<Self, PersonaError> {
-        if checked.proof_purpose() != PROOF_PURPOSE {
-            return Err(PersonaError::WrongPurpose);
+    pub fn parse_signed_under(
+        text: &str,
+        record: &RootRecord,
+    ) -> Result<Dated<Self>, PersonaError> {
+        Self::read_signed_under(&SignedDocument::parse(text)?, record)
+    }
+
+    pub(crate) fn read_signed_under(
+        signed: &SignedDocument,
+        record: &RootRecord,
+    ) -> Result<Dated<Self>, PersonaError> {
+        let url = record.method_url();
+        let checked = signed.check_with(&Expectations::purpose(PROOF_PURPOSE), |asked| {
+            (asked == url).then_some(*record.root())
+        })?;
+        let object = checked_object(&checked)?;
+        if string(object, "controller")? != record.id() {
+            return Err(PersonaError::WrongController);
         }
-        created_of(checked)?;
-        let object = checked.document();
-        only(object, &MEMBERS, PersonaError::UnknownMember)?;
-        check_context(object)?;
+        let document = Self::under(record).read_listing(object)?;
+        Ok(Dated::new(document, created_of(&checked)?))
+    }
+
+    pub fn from_checked(checked: &CheckedDocument) -> Result<Self, PersonaError> {
+        let object = checked_object(checked)?;
         let controller = public_key_from_did_key(string(object, "controller")?)
             .map_err(|_| PersonaError::BadController)?;
         if checked.public_key() != &controller
@@ -156,7 +200,11 @@ impl PersonaDocument {
         {
             return Err(PersonaError::SignerNotController);
         }
-        let mut document = Self::new(controller);
+        Self::new(controller).read_listing(object)
+    }
+
+    fn read_listing(self, object: &Map<String, Value>) -> Result<Self, PersonaError> {
+        let mut document = self;
         let id = document.id();
         if string(object, "id")? != id {
             return Err(PersonaError::WrongId);
@@ -185,4 +233,15 @@ impl PersonaDocument {
         }
         Ok(document)
     }
+}
+
+fn checked_object(checked: &CheckedDocument) -> Result<&Map<String, Value>, PersonaError> {
+    if checked.proof_purpose() != PROOF_PURPOSE {
+        return Err(PersonaError::WrongPurpose);
+    }
+    created_of(checked)?;
+    let object = checked.document();
+    only(object, &MEMBERS, PersonaError::UnknownMember)?;
+    check_context(object)?;
+    Ok(object)
 }

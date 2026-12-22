@@ -1,4 +1,4 @@
-# house hooks --no-decisions --bans .
+# house hooks --no-decisions --bans . --bans identity --clippy '--all-targets --manifest-path identity/Cargo.toml'
 fail_fast: true
 default_install_hook_types: [pre-commit, post-commit, pre-push]
 default_stages: [pre-commit]
@@ -17,9 +17,21 @@ repos:
         language: system
         files: '(^|/)(Cargo\.toml|rust-toolchain\.toml|[^/]+\.rs)$'
         pass_filenames: false
+      - id: clippy-2
+        name: clippy --all-targets --manifest-path identity/Cargo.toml
+        entry: cargo clippy --all-targets --manifest-path identity/Cargo.toml
+        language: system
+        files: '(^|/)(Cargo\.toml|rust-toolchain\.toml|[^/]+\.rs)$'
+        pass_filenames: false
       - id: convergence
         name: convergence
         entry: house convergence
+        language: system
+        files: '(^|/)(Cargo\.toml|rust-toolchain(\.toml)?|deny\.toml|duplicates\.toml|\.pre-commit-config\.yaml|\.cargo/.*|[^/]+\.rs)$'
+        pass_filenames: false
+      - id: convergence-identity
+        name: convergence identity
+        entry: house convergence --manifest identity/Cargo.toml
         language: system
         files: '(^|/)(Cargo\.toml|rust-toolchain(\.toml)?|deny\.toml|duplicates\.toml|\.pre-commit-config\.yaml|\.cargo/.*|[^/]+\.rs)$'
         pass_filenames: false

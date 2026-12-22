@@ -1,10 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/personae",
-    "crates/insigne",
     "crates/gaz",
-    "crates/notochord",
     "crates/dramatis",
     "crates/castellan-client",
     "crates/castellan",
@@ -15,6 +12,7 @@ members = [
     "crates/dramatis-resident",
     "crates/dramatis-surface",
 ]
+exclude = ["identity"]
 
 [workspace.package]
 rust-version = "1.97.1"
@@ -25,10 +23,10 @@ repository = "https://github.com/merely-made/dramatis"
 authors = ["Mark AB (markik)"]
 
 [workspace.dependencies]
-personae = { version = ">=0.4.0", path = "crates/personae" }
-insigne = { version = ">=0.1.0", path = "crates/insigne" }
+personae = { version = ">=0.4.0", path = "identity/crates/personae" }
+insigne = { version = ">=0.1.0", path = "identity/crates/insigne" }
 gaz = { version = ">=0.1.0", path = "crates/gaz" }
-notochord = { version = ">=0.2.0", path = "crates/notochord" }
+notochord = { version = ">=0.2.0", path = "identity/crates/notochord" }
 dramatis = { version = ">=0.1.0", path = "crates/dramatis" }
 dramatis-surface = { version = "0.0.1", path = "crates/dramatis-surface" }
 castellan-client = { version = "0.0.2", path = "crates/castellan-client" }

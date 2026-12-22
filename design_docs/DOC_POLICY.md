@@ -207,7 +207,7 @@ Cite mere by path, `repos/mere/design_docs/...`, never by a relative link
 (core §5). On 2026-10-09 the moved documents' links into mere were rewritten
 that way, and links between moved documents stayed relative. Code-font paths
 in active documents were repointed too: a moved crate's path is local
-(`crates/personae/...`), anything else of mere's is `repos/mere/...`.
+(`identity/crates/personae/...`), anything else of mere's is `repos/mere/...`.
 Archived documents had their links repaired and their code paths left as
 written.
 

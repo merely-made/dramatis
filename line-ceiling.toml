@@ -1,5 +1,5 @@
 ceiling = 600
 
 [[exception]]
-path = "crates/personae/tests/ssh_ca_live.rs"
+path = "identity/crates/personae/tests/ssh_ca_live.rs"
 reason = "The receipt for the SSH-CA projection: a real sshd accepts a minted certificate, with nothing in authorized_keys and no host-key prompt. Existing source-size debt; a responsibility split must preserve Fixture and existing module visibility."

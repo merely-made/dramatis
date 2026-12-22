@@ -1,0 +1,27 @@
+# Keys, proofs and session admission: the crates Eidetic builds on. They depend on
+# nothing else in the family, so they are a workspace of their own.
+[workspace]
+resolver = "2"
+members = ["crates/insigne", "crates/notochord", "crates/personae"]
+
+[workspace.package]
+rust-version = "1.97.1"
+edition = "2024"
+license = "MPL-2.0"
+repository = "https://github.com/merely-made/dramatis"
+
+[workspace.dependencies]
+insigne = { version = ">=0.1.0", path = "crates/insigne" }
+personae = { version = ">=0.4.0", path = "crates/personae" }
+
+blake3 = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+
+[workspace.lints.clippy]
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
+missing_safety_doc = "warn"
+undocumented_unsafe_blocks = "warn"
+too_many_lines = "warn"

@@ -1,3 +1,3 @@
-crates/personae/tests/fixtures/** text eol=lf
+identity/crates/personae/tests/fixtures/** text eol=lf
 crates/castellan/tests/fixtures/** text eol=lf
 crates/castellan/tests/golden/** text eol=lf

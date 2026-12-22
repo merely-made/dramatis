@@ -5,10 +5,10 @@ the drama, both you and the other players.
 
 | Crate | Holds |
 |---|---|
-| [`personae`](crates/personae) | the master keypair, per-protocol derivation, sealed records, the carry model, issuing |
-| [`insigne`](crates/insigne) | proofs: typed keys, delegation certificates, revocations and attestations, as plain data; checking behind `verify` |
+| [`personae`](identity/crates/personae) | the master keypair, per-protocol derivation, sealed records, the carry model, issuing |
+| [`insigne`](identity/crates/insigne) | proofs: typed keys, delegation certificates, revocations and attestations, as plain data; checking behind `verify` |
 | [`gaz`](crates/gaz) | stored contacts: anchored records, petnames, per-endpoint trust, kith and kin |
-| [`notochord`](crates/notochord) | owner-controlled session admission: delegation chains, owner policy, the revocation ledger |
+| [`notochord`](identity/crates/notochord) | owner-controlled session admission: delegation chains, owner policy, the revocation ledger |
 | [`dramatis`](crates/dramatis) | the facade other repositories pin: the views, intents and receipts hosts render |
 | [`castellan-client`](crates/castellan-client) | the application side of castellan's custody route: calls, answers, payloads and, with `client`, the custody and identity clients |
 | [`castellan`](crates/castellan) | secret custody: the vault and its unlock ladder, SSH certificates and their revocation list, the wallet's seeds and private epochs; every release is a gate petition. Linked only by the custodian and the resident, never by an application |

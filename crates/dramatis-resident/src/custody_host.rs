@@ -121,6 +121,14 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     fn device_agreement_key(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8]) -> Result<ReleasedDeviceKey, CustodyRefusal>;
     fn device_author_key(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8]) -> Result<[u8; 32], CustodyRefusal>;
     fn device_author_sign(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8], message: &[u8]) -> Result<([u8; 32], Vec<u8>), CustodyRefusal>;
+    fn unassociated_key(&self, owner: &str) -> Result<[u8; 32], CustodyRefusal> {
+        let _ = owner;
+        Err(CustodyRefusal::Refused { reason: "this custody host holds no unassociated keys".into() })
+    }
+    fn unassociated_sign(&self, owner: &str, public_key: [u8; 32], message: &[u8]) -> Result<[u8; 64], CustodyRefusal> {
+        let _ = (owner, public_key, message);
+        Err(CustodyRefusal::Refused { reason: "this custody host holds no unassociated keys".into() })
+    }
     fn roster_device_id(&self, wallet_root: &Path) -> Result<Option<uuid::Uuid>, CustodyRefusal>;
     fn documents(&self, wallet_root: &Path, persona: Option<PersonaId>) -> Result<PersonaDocuments, CustodyRefusal>;
     fn publish_device_entries(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, entries: &[DeviceEntry]) -> Result<PersonaDocuments, CustodyRefusal>;

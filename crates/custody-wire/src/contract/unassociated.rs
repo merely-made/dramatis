@@ -5,6 +5,6 @@ use crate::secret::Bytes;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum UnassociatedAction {
-    Create {},
-    Sign { public_key: Bytes, message: Bytes },
+    Create { owner: String },
+    Sign { owner: String, public_key: Bytes, message: Bytes },
 }

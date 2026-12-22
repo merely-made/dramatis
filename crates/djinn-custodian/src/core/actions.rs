@@ -128,13 +128,13 @@ impl Core {
                     .map_or_else(refuse, signature)
             },
             Operation::Unassociated { action } => match action {
-                UnassociatedAction::Create {} => self
+                UnassociatedAction::Create { owner } => self
                     .vault
-                    .unassociated_create()
+                    .unassociated_create(&owner)
                     .map_or_else(refuse, |key| success(Answer::PublicKey { key })),
-                UnassociatedAction::Sign { public_key, message } => self
+                UnassociatedAction::Sign { owner, public_key, message } => self
                     .vault
-                    .unassociated_sign(&public_key.0, &message.0)
+                    .unassociated_sign(&owner, &public_key.0, &message.0)
                     .map_or_else(refuse, signature),
             },
             Operation::MintSshCertificate { profile, public_key, principals, valid_for_secs } => self

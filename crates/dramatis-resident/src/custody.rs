@@ -16,6 +16,7 @@ use crate::keeper::Keeper;
 mod device;
 mod pairing;
 mod refresh;
+mod unassociated;
 pub(crate) mod payload;
 
 #[derive(Clone)]
@@ -310,6 +311,9 @@ pub(crate) async fn answer(
                 .map_err(failed)??;
             Ok(CustodyAnswer::RosterDeviceId { device_id })
         },
+        call @ (CustodyCall::UnassociatedKey | CustodyCall::UnassociatedSign { .. }) => {
+            unassociated::answer(&keeper, &app, call).await
+        },
         call @ (CustodyCall::DeviceCarrierKey { .. }
         | CustodyCall::DeviceAgreementKey { .. }
         | CustodyCall::DeviceAuthorKey { .. }
@@ -363,6 +367,8 @@ fn call_name(call: &CustodyCall) -> &'static str {
         CustodyCall::DeviceAuthorSign { .. } => "device_author_sign",
         CustodyCall::Documents { .. } => "documents",
         CustodyCall::RosterDeviceId => "roster_device_id",
+        CustodyCall::UnassociatedKey => "unassociated_key",
+        CustodyCall::UnassociatedSign { .. } => "unassociated_sign",
         CustodyCall::PublishDeviceEntries { .. } => "publish_device_entries",
         CustodyCall::Pairing(step) => step.operation().name(),
         CustodyCall::TakePersonaDocument { .. } => "take_persona_document",

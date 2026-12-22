@@ -380,5 +380,6 @@ mod devices;
 mod documents;
 mod pairing;
 mod resident;
+mod unassociated;
 mod wanted;
 mod wallet_keys;

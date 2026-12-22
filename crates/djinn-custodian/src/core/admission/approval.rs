@@ -224,19 +224,19 @@ impl Core {
             | Operation::PublishDeviceEntries { .. } => self.authorize_device(principal, operation),
             Operation::Pairing { step } => self.authorize_pairing(principal, step),
             Operation::Unassociated { action } => {
-                let (name, key, bytes): (&'static str, String, &[u8]) = match action {
-                    UnassociatedAction::Create {} => ("unassociated-create", String::new(), &[]),
-                    UnassociatedAction::Sign { public_key, message } => {
+                let (name, owner, key, bytes): (&'static str, &String, String, &[u8]) = match action {
+                    UnassociatedAction::Create { owner } => ("unassociated-create", owner, String::new(), &[]),
+                    UnassociatedAction::Sign { owner, public_key, message } => {
                         if message.0.len() > MAX_SIGNED_BYTES {
                             return Err(Refusal("message-too-large"));
                         }
-                        ("unassociated-sign", digest(&public_key.0), &message.0)
+                        ("unassociated-sign", owner, digest(&public_key.0), &message.0)
                     },
                 };
                 self.coarse(
                     principal,
                     |g| matches!(g, Grant::Unassociated { .. }),
-                    (name, String::new(), key, digest(bytes)),
+                    (name, String::new(), format!("{} {key}", owner.chars().take(80).collect::<String>()).trim_end().to_string(), digest(bytes)),
                 )
             },
             Operation::MintSshCertificate { profile, public_key, principals, valid_for_secs } => {

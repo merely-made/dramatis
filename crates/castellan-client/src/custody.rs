@@ -99,6 +99,13 @@ pub enum CustodyCall {
     },
     Documents { persona: Option<Uuid> },
     RosterDeviceId,
+    UnassociatedKey,
+    UnassociatedSign {
+        #[serde(with = "b64_32")]
+        public_key: [u8; 32],
+        #[serde(with = "b64")]
+        message: Vec<u8>,
+    },
     PublishDeviceEntries {
         persona: Uuid,
         device_label: Option<String>,
@@ -145,6 +152,8 @@ impl CustodyCall {
             Self::DeviceAuthorSign { .. } => CustodyOperation::DeviceAuthorSign,
             Self::Documents { .. } => CustodyOperation::Documents,
             Self::RosterDeviceId => CustodyOperation::RosterDeviceId,
+            Self::UnassociatedKey => CustodyOperation::UnassociatedKey,
+            Self::UnassociatedSign { .. } => CustodyOperation::UnassociatedSign,
             Self::PublishDeviceEntries { .. } => CustodyOperation::PublishDeviceEntries,
             Self::Pairing(step) => step.operation(),
             Self::TakePersonaDocument { .. } => CustodyOperation::TakePersonaDocument,
@@ -246,6 +255,10 @@ pub enum CustodyAnswer {
     DeviceCarrierKey(ReleasedDeviceKey),
     DeviceAgreementKey(ReleasedDeviceKey),
     DeviceAuthorKey {
+        #[serde(with = "b64_32")]
+        public_key: [u8; 32],
+    },
+    UnassociatedKey {
         #[serde(with = "b64_32")]
         public_key: [u8; 32],
     },

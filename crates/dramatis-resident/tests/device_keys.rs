@@ -490,3 +490,54 @@ async fn an_unenrolled_remote_host_answers_none_without_minting() {
     );
     assert!(!local_path.exists());
 }
+
+fn unlinked(granted: bool) -> AppAuthority {
+    let base = authority(&[], &[]);
+    let operations = [
+        CustodyOperation::UnassociatedKey,
+        CustodyOperation::UnassociatedSign,
+    ];
+    let mut declaration = AppDeclaration::default();
+    declaration.custody.operations = operations.into();
+    let mut grant = base.grant().clone();
+    grant.custody.operations = match granted {
+        true => operations.into(),
+        false => Default::default(),
+    };
+    AppAuthority::new(declaration, grant)
+}
+
+#[tokio::test]
+async fn an_unassociated_key_signs_only_for_the_app_that_made_it() {
+    let (root, persona) = (tempfile::tempdir().unwrap(), owner_persona());
+    let (keeper, _served) = custodian(root.path(), persona, true, true);
+    let refused = ask(&keeper, &unlinked(false), CustodyCall::UnassociatedKey).await;
+    assert!(
+        matches!(refused, Err(CustodyRefusal::NotGranted { .. })),
+        "{refused:?}"
+    );
+    let Ok(CustodyAnswer::UnassociatedKey { public_key }) =
+        ask(&keeper, &unlinked(true), CustodyCall::UnassociatedKey).await
+    else {
+        panic!("a key")
+    };
+    let sign = || CustodyCall::UnassociatedSign {
+        public_key,
+        message: b"clip".to_vec(),
+    };
+    let Ok(CustodyAnswer::Signature { signature, .. }) =
+        ask(&keeper, &unlinked(true), sign()).await
+    else {
+        panic!("a signature")
+    };
+    let signature: [u8; 64] = signature.try_into().unwrap();
+    assert!(
+        Ed25519PublicKey::from_bytes(&public_key)
+            .unwrap()
+            .verify(b"clip", &Ed25519Signature::from_bytes(&signature))
+    );
+    let other = Arc::clone(&keeper)
+        .answer_custody(AppId::new("other"), Some(unlinked(true)), sign())
+        .await;
+    assert!(matches!(other, Err(CustodyRefusal::Refused { .. })), "{other:?}");
+}

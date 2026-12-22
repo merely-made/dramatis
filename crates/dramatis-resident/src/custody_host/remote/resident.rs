@@ -417,6 +417,19 @@ impl ResidentCustody for RemoteHost {
         self.wallet_device_sign(persona, device_label, label, message)
     }
 
+    fn unassociated_key(&self, owner: &str) -> Result<[u8; 32], CustodyRefusal> {
+        self.vault_unassociated_key(owner)
+    }
+
+    fn unassociated_sign(
+        &self,
+        owner: &str,
+        public_key: [u8; 32],
+        message: &[u8],
+    ) -> Result<[u8; 64], CustodyRefusal> {
+        self.vault_unassociated_sign(owner, public_key, message)
+    }
+
     fn roster_device_id(&self, _wallet_root: &Path) -> Result<Option<uuid::Uuid>, CustodyRefusal> {
         self.wallet_roster_device_id()
     }

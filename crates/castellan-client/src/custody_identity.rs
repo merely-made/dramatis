@@ -489,5 +489,6 @@ mod device;
 pub use device::CustodyDeviceKeys;
 
 mod payload;
+mod unassociated;
 
 mod watcher;

@@ -12,7 +12,7 @@ fn act(action: UnassociatedAction) -> Operation {
 }
 
 fn create(h: &mut Harness, session: u64) -> [u8; 32] {
-    let Answer::PublicKey { key } = answer(h.outcome(session, act(UnassociatedAction::Create {}))) else { panic!() };
+    let Answer::PublicKey { key } = answer(h.outcome(session, act(UnassociatedAction::Create { owner: "app".into() }))) else { panic!() };
     key
 }
 
@@ -25,11 +25,11 @@ fn a_custodied_unassociated_key_signs_releases_and_links_to_nothing() {
     ]));
     let mut h = Harness::new(config(&dir, "deny", grants.clone()));
     let session = h.open(djinn());
-    assert_eq!(code(&h.outcome(session, act(UnassociatedAction::Create {}))), "locked", "a locked custodian mints nothing");
+    assert_eq!(code(&h.outcome(session, act(UnassociatedAction::Create { owner: "app".into() }))), "locked", "a locked custodian mints nothing");
     h.unlock(session);
     let public = create(&mut h, session);
 
-    let sign = act(UnassociatedAction::Sign { public_key: Bytes(public.to_vec()), message: Bytes(b"edition".to_vec()) });
+    let sign = act(UnassociatedAction::Sign { owner: "app".into(), public_key: Bytes(public.to_vec()), message: Bytes(b"edition".to_vec()) });
     let Answer::Signature { public_key, signature, attestation } = answer(h.outcome(session, sign)) else { panic!() };
     assert_eq!((public_key, attestation), (public, None), "no attestation: nothing ties it to a root");
     assert!(Ed25519PublicKey::from_bytes(&public).unwrap().verify(b"edition", &Ed25519Signature::from_bytes(&signature)));
@@ -44,12 +44,16 @@ fn a_custodied_unassociated_key_signs_releases_and_links_to_nothing() {
     let mut again = Harness::new(config(&dir, "deny", grants));
     let session = again.open(djinn());
     again.unlock(session);
-    let sign = act(UnassociatedAction::Sign { public_key: Bytes(public.to_vec()), message: Bytes(b"x".to_vec()) });
+    let sign = act(UnassociatedAction::Sign { owner: "app".into(), public_key: Bytes(public.to_vec()), message: Bytes(b"x".to_vec()) });
     assert!(matches!(answer(again.outcome(session, sign)), Answer::Signature { .. }));
+    let other = act(UnassociatedAction::Sign { owner: "other".into(), public_key: Bytes(public.to_vec()), message: Bytes(b"x".to_vec()) });
+    assert_eq!(code(&again.outcome(session, other)), "unassociated-unknown", "one app's key does not sign for another");
+    let nobody = act(UnassociatedAction::Create { owner: String::new() });
+    assert_eq!(code(&again.outcome(session, nobody)), "operation-or-scope");
     let stranger = UnassociatedKeypair::generate().public_key().to_bytes();
-    let sign = act(UnassociatedAction::Sign { public_key: Bytes(stranger.to_vec()), message: Bytes(b"x".to_vec()) });
+    let sign = act(UnassociatedAction::Sign { owner: "app".into(), public_key: Bytes(stranger.to_vec()), message: Bytes(b"x".to_vec()) });
     assert_eq!(code(&again.outcome(session, sign)), "unassociated-unknown");
-    let short = act(UnassociatedAction::Sign { public_key: Bytes(vec![1; 5]), message: Bytes(b"x".to_vec()) });
+    let short = act(UnassociatedAction::Sign { owner: "app".into(), public_key: Bytes(vec![1; 5]), message: Bytes(b"x".to_vec()) });
     assert_eq!(code(&again.outcome(session, short)), "operation-or-scope");
 }
 
@@ -59,7 +63,7 @@ fn without_the_grant_nothing_is_minted_or_signed() {
     let mut h = Harness::new(config(&dir, "deny", base(json!([]))));
     let session = h.open(djinn());
     h.unlock(session);
-    assert_eq!(code(&h.outcome(session, act(UnassociatedAction::Create {}))), "operation-denied");
+    assert_eq!(code(&h.outcome(session, act(UnassociatedAction::Create { owner: "app".into() }))), "operation-denied");
 }
 
 fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {

@@ -71,6 +71,7 @@ pub fn djinn_grants(consent: &str, sign_consent: &str) -> Value {
       {"operation": "manage", "consent": consent},
       {"operation": "wallet", "consent": consent},
       {"operation": "payload", "consent": consent},
+      {"operation": "unassociated", "consent": consent},
       {"operation": "ssh-certificate", "profile": "current", "consent": consent}
     ]
     )

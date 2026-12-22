@@ -280,7 +280,7 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
         let sign = |hash: &[u8; 64]| self.sign_with_master(hash).map(|signed| signed.1).map_err(refused);
         let signer = match self.holds_master() {
             Ok(false) => publish::Signer::Elsewhere(public_key),
-            _ => publish::Signer::Master(publish::Master { public_key, derived: &derived, sign: &sign }),
+            _ => publish::Signer::Master(publish::Master { public_key, persona: self.0.persona_public_key().to_bytes(), derived: &derived, sign: &sign }),
         };
         let entries = super::wire_entries(entries);
         publish::entries(wallet_root, &signer, persona, device_label, &entries, &system_clock).map(documents).map_err(wallet_refusal)

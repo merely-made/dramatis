@@ -73,7 +73,7 @@ fn open_for(pair_ms: u64, scopes: &[&str]) -> PairingStep {
     }
 }
 
-fn open() -> PairingStep {
+pub(super) fn open() -> PairingStep {
     open_for(10 * MINUTES, &["identity.act", "private.read"])
 }
 

@@ -14,6 +14,7 @@ impl HostCustody {
         }
         Ok(with(&Signer::Master(Master {
             public_key,
+            persona: host.persona_public_key().to_bytes(),
             derived: &|salt| {
                 let key = host.derive_keypair(salt).map_err(identity)?;
                 Ok(key.public_key().to_bytes())
@@ -56,7 +57,8 @@ impl HostCustody {
 
     pub fn documents(&self, persona: Option<&str>) -> Result<Documents, Refusal> {
         let root = self.wallet()?;
-        let persona = match (persona, self.known_master) {
+        let known = self.host.as_ref().map(|host| host.persona_public_key().to_bytes());
+        let persona = match (persona, known.or(self.known_master)) {
             (Some(named), _) => persona_id(named)?,
             (None, Some(master)) => PersonaId::for_master(&master),
             (None, None) => {

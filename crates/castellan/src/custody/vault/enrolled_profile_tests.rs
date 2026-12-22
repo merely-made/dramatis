@@ -12,7 +12,7 @@ fn id(name: &str) -> ProfileId {
 }
 
 #[test]
-fn both_kinds_of_profile_round_trip_in_every_storage() {
+fn every_kind_of_profile_round_trip_in_every_storage() {
     let dir = tempfile::tempdir().unwrap();
     let storages: Vec<Box<dyn IdentityStorage>> = vec![
         Box::new(InMemoryStorage::new()),
@@ -48,6 +48,17 @@ fn both_kinds_of_profile_round_trip_in_every_storage() {
         let own = storage.load_profile(&id("own")).unwrap();
         assert_eq!(own.master.held().unwrap().to_seed(), [7; 32]);
         assert_eq!(storage.list_profiles().unwrap().len(), 2);
+        let mut under = own;
+        under.id = id("under");
+        under.master = ProfileMaster::Under {
+            root: Ed25519Keypair::from_seed([8; 32]),
+            persona: persona_master(),
+        };
+        storage.save_profile(&under).unwrap();
+        let under = storage.load_profile(&id("under")).unwrap().master;
+        assert_eq!(under.held().unwrap().to_seed(), [8; 32]);
+        assert_eq!(under.persona_key(), persona_master());
+        assert_ne!(under.public_key(), persona_master());
     }
 }
 

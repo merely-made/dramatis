@@ -125,10 +125,10 @@ pub fn enrollable(
 ) -> Result<Option<Profile>, IdentityError> {
     for summary in storage.list_profiles()? {
         let held = storage.load_profile(&summary.id)?;
-        let same = held.master.public_key() == persona_master;
+        let same = held.master.persona_key() == persona_master;
         match (&summary.id == id, same, &held.master) {
             (true, true, ProfileMaster::Elsewhere(_)) => return Ok(Some(held)),
-            (_, true, ProfileMaster::Held(_)) => {
+            (_, true, ProfileMaster::Held(_) | ProfileMaster::Under { .. }) => {
                 return Err(IdentityError::Backend(
                     "this vault holds that persona's master".into(),
                 ));

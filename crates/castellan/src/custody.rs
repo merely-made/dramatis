@@ -2,6 +2,8 @@ mod auto_unlock_provider;
 pub mod bootstrap;
 pub mod os_kek;
 pub mod padlock;
+#[cfg(feature = "wallet")]
+pub mod phrase;
 pub mod passphrase_root;
 pub mod passphrase_storage;
 mod profile_wire;

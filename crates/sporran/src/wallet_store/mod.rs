@@ -30,7 +30,8 @@ pub use personae::carry::{
 pub use devices::{load_device_grant, save_device_grant};
 pub use documents::{
     PERSONA_DOCUMENT_FILENAME, PERSONA_DOCUMENTS_DIR, device_document_path,
-    list_device_documents, load_document, persona_document_path, save_document,
+    list_device_documents, load_document, persona_document_path, root_record_path,
+    save_document,
 };
 pub use io::{load_json_optional, save_bytes_atomic, save_json_atomic};
 pub use manifests::{

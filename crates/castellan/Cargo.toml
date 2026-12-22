@@ -19,7 +19,12 @@ ssh-ca = [
   "ssh-key/p521",
 ]
 os-presence = ["dep:windows"]
-wallet = ["dep:sporran", "dep:eidetic"]
+wallet = [
+  "dep:sporran",
+  "dep:eidetic",
+  "insigne/document",
+  "personae/recovery-phrase",
+]
 keeper = [
   "ssh-ca",
   "wallet",

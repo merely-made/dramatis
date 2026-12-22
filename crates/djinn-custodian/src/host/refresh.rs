@@ -1,4 +1,4 @@
-use personae::{IdentityProvider as _, PersonaId};
+use personae::PersonaId;
 
 use super::{HostCustody, Refusal};
 use crate::wallet::documents;
@@ -9,7 +9,7 @@ impl HostCustody {
         let host = self.unlocked()?;
         let root = self.wallet()?;
         let device = uuid::Uuid::parse_str(device_id).map_err(|_| Refusal("operation-or-scope"))?;
-        let persona = PersonaId::for_master(&host.master_public_key().to_bytes());
+        let persona = PersonaId::for_master(&host.persona_public_key().to_bytes());
         refresh::make(root, persona, device)
     }
 

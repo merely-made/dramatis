@@ -5,7 +5,7 @@ use insigne::document::persona::PersonaDocument;
 use personae::{DeviceDocumentKey, PersonaId};
 
 use super::documents::{
-    Clock, Published, adopt_persona, device_face, held, held_persona, publish_device,
+    Clock, Published, acting_root, adopt_persona, device_face, held, held_persona, publish_device,
     publish_persona_listing, with_entries,
 };
 use super::storage;
@@ -27,6 +27,7 @@ const MAX_SERVICE_TEXT: usize = 512;
 
 pub struct Master<'a> {
     pub public_key: [u8; 32],
+    pub persona: [u8; 32],
     pub derived: Derived<'a>,
     pub sign: Sign<'a>,
 }
@@ -39,7 +40,7 @@ pub enum Signer<'a> {
 impl Signer<'_> {
     pub fn public_key(&self) -> &[u8; 32] {
         match self {
-            Self::Master(master) => &master.public_key,
+            Self::Master(master) => &master.persona,
             Self::Elsewhere(public_key) => public_key,
         }
     }
@@ -80,6 +81,7 @@ fn publish_open(
             return Ok((listed.into_document(), face, Published::Unchanged));
         },
     };
+    acting_root(root, &master.persona, &master.public_key)?;
     let mut keys = Vec::new();
     for (name, salt) in purposes() {
         keys.push((name, (master.derived)(&salt)?));
@@ -92,7 +94,7 @@ fn publish_open(
         .chain(enrolled)
         .collect();
     let (listed, published) =
-        publish_persona_listing(root, &master.public_key, &keys, &devices, clock, master.sign)?;
+        publish_persona_listing(root, &master.persona, &keys, &devices, clock, master.sign)?;
     Ok((listed, face, published))
 }
 

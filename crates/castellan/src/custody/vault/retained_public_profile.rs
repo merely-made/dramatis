@@ -5,6 +5,7 @@ pub struct RetainedPublicProfile {
     pub id: ProfileId,
     pub display_name: String,
     pub master_public_key: Ed25519PublicKey,
+    pub persona_public_key: Ed25519PublicKey,
     pub slots: Vec<RetainedSlotSummary>,
 }
 

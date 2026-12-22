@@ -45,8 +45,9 @@ bytes alone, and each consumer signs in custody, binds a device carrier or reads
 built: Gemot's relay pool on device carriers (D108, ruled; built since, see Progress).
 2026-12-22: a persona can have a 12-word recovery phrase (D109), written as phase W. Built: W1,
 the words and the key they make, and W5, the signed record that names the root. Ruled the same
-day: the words make a key above the root (D110). Not built: making, restoring and replacing in
-custody (W2 to W4), the readers (W6).
+day: the words make a key above the root (D110). Built in castellan and the custodian, for new
+personas only: making (W2), restoring (W3) and refusing a replaced root (W4). Not built: any
+operation or screen that reaches them, the readers (W6), and moving what an old root sealed.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -481,6 +482,24 @@ source; a call the search missed is possible):
 old root: the record shuts a thief out only where it has arrived. What is derived from the master
 (D30's lease key, D33's SSH authority, D93's released secrets) is new after a replacement, so what
 was sealed under the old secrets needs carrying, and the thief may already hold them.
+
+*What custody does* (`castellan::custody::phrase`). `ShownPhrase` holds new words, asks for three
+of them back by place and gives up the phrase only when they match. `seat_new_root` takes a phrase,
+makes a random root, signs a root record with the words' key and saves the record (`root.json`,
+beside `persona.json`) and the profile. Making, restoring and replacing are this one call: the
+record is newer each time. The profile stores the root's seed and the words' public key. The
+custodian signs the persona document with that root while the held record names it, and refuses
+with `root-replaced` when a newer record names another.
+
+*What custody refuses for such a persona.* Offering a pairing (`persona-under-root`), since a
+grant's persona is checked against its signer's key. A new root on a machine that already holds
+one for that persona, since what the old root's secrets sealed would no longer open; that is the
+carrying named above, and is not ruled. A new root when the machine's clock is behind the record
+it holds. After a restore the device list starts empty.
+
+*Why no operation reaches it yet.* An app computes the persona from the master public key custody
+reports. For a persona under a root that key is the root, so an app not yet moved (W6) would name
+the wrong persona. A custodian built before this change would do the same with the stored profile.
 
 *Existing personas.* A persona that exists has a root no words made, so words cannot be given to
 it afterwards without changing what it is named by. Existing vaults and wallets are not touched.
@@ -2536,7 +2555,8 @@ treats the root as the persona would change.", Mark: **"Hey, sure, sounds fine."
 - Not taken: the words as the root itself; `did:webvh`; KERI.
 - *Mine, to be judged:* the record's shape and the third document (phase W, "The root record"); a
   persona whose record is held refuses a persona document signed by its own key, so the words' key
-  never signs one; a record that names the persona's own key as root is refused.
+  never signs one; a record that names the persona's own key as root is refused; three words are
+  asked back; custody's behaviour in phase W, "What custody does" and "What custody refuses".
 
 Links: area custody · refines persona document D21, persona document D109 · draws on persona document D10, persona document D17 · plans W · summary The 12 words make an offline key above the root: the persona is named by it, and it signs a record naming the current root, so a stolen root can be replaced.
 
@@ -3662,6 +3682,11 @@ Not rulings. Each is what the P2 lane was briefed to build.
 - 2026-12-22. W1 built in personae (`recovery_phrase`, behind the `recovery-phrase` feature) and W5
   in insigne (`document::root`, with `Directory::take_root`), on this laptop. Nothing calls either
   yet: custody makes no persona with words, and no vault or wallet is touched.
+- 2026-12-22. W2 and W3 built in castellan, and W4's refusals in the custodian, on this laptop, in
+  tests on temporary vaults and wallets only: words make a persona; the same words on an empty
+  vault bring back its `did:key` and document id under a new root; a peer holding the newer record
+  refuses the old root's document, and the old machine stops publishing. *Not run:* an installed
+  custodian; any Linux or Mac machine.
 
 ## Sources
 

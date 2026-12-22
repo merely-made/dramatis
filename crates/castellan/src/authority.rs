@@ -12,7 +12,6 @@ use personae::{
 use sporran::WalletEpochSealer;
 
 use crate::custody::wallet::{epoch_sealer_for_persona, revoke_remote_auth_device};
-use crate::custody::vault::ProfileMaster;
 use crate::custody::{IdentityStorage, IdentityVault, UnlockMethod, roster};
 use tokio::sync::watch;
 

@@ -142,6 +142,9 @@ impl HostCustody {
         if !host.holds_master().map_err(identity)? {
             return Err(Refusal("no-master"));
         }
+        if host.persona_public_key() != host.master_public_key() {
+            return Err(Refusal("persona-under-root"));
+        }
         let persona = PersonaId::for_master(&host.master_public_key().to_bytes());
         if sporran::wallet_store::load_persona_wallet(&self.wallet, persona)
             .map_err(storage)?

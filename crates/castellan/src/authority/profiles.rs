@@ -64,7 +64,7 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         let profile =
             roster::create_profile(vault.storage(), &ProfileId(id.to_string()), display_name)?;
         let profiles = profile_count(vault.storage());
-        self.ensure_record(&profile.id, &profile.master.public_key(), profiles);
+        self.ensure_record(&profile.id, &profile.master.persona_key(), profiles);
         Ok(ProfileCreatedReceipt {
             id: profile.id.0,
             display_name: profile.display_name,
@@ -143,7 +143,7 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
                 .storage()
                 .load_profile(&summary.id)?
                 .master
-                .public_key()
+                .persona_key()
                 == *master
             {
                 return Ok(Some(summary.id));
@@ -164,16 +164,17 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         let vault = self.vault.lock().unwrap();
         let profile = roster::import_profile(vault.storage(), id, display_name, master)?;
         let profiles = profile_count(vault.storage());
-        self.ensure_record(&profile.id, &profile.master.public_key(), profiles);
+        self.ensure_record(&profile.id, &profile.master.persona_key(), profiles);
         Ok(())
+    }
+
+    pub fn persona_public_key(&self) -> Ed25519PublicKey {
+        self.vault.lock().unwrap().public_profile().persona_public_key
     }
 
     pub fn holds_master(&self) -> Result<bool, IdentityError> {
         let vault = self.vault.lock().unwrap();
-        Ok(matches!(
-            vault.current_profile()?.master,
-            ProfileMaster::Held(_)
-        ))
+        Ok(vault.current_profile()?.master.is_held())
     }
 
     pub fn enroll_profile(
@@ -212,8 +213,8 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         let (id, master, profiles) = {
             let vault = self.vault.lock().unwrap();
             match vault.current_profile() {
-                Ok(profile) if matches!(profile.master, ProfileMaster::Held(_)) => {
-                    (profile.id.clone(), profile.master.public_key(), profile_count(vault.storage()))
+                Ok(profile) if profile.master.is_held() => {
+                    (profile.id.clone(), profile.master.persona_key(), profile_count(vault.storage()))
                 },
                 _ => return,
             }
@@ -283,7 +284,7 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
                 .storage()
                 .load_profile(&ProfileId(id.clone()))
                 .ok()
-                .map(|profile| (profile.id.clone(), profile.master.public_key(), profile_count(vault.storage()))),
+                .map(|profile| (profile.id.clone(), profile.master.persona_key(), profile_count(vault.storage()))),
             _ => None,
         };
         drop(vault);
@@ -390,7 +391,7 @@ impl<S: IdentityStorage + 'static> crate::custody::wallet::PersonaMasters for Pe
         let vault = self.vault.lock().unwrap();
         for summary in vault.storage().list_profiles().map_err(refused)? {
             let profile = vault.storage().load_profile(&summary.id).map_err(refused)?;
-            if personae::PersonaId::for_master(&profile.master.public_key().to_bytes()) == persona {
+            if personae::PersonaId::for_master(&profile.master.persona_key().to_bytes()) == persona {
                 if let Ok(provider) = profile.master.provider() {
                     return Ok(provider);
                 }

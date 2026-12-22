@@ -164,6 +164,7 @@ pub(crate) fn public_profile_of(profile: &Profile) -> RetainedPublicProfile {
         id: profile.id.clone(),
         display_name: profile.display_name.clone(),
         master_public_key: profile.master.public_key(),
+        persona_public_key: profile.master.persona_key(),
         slots,
     }
 }

@@ -8,6 +8,7 @@ use crate::PERSONAS_DIR;
 
 pub const PERSONA_DOCUMENTS_DIR: &str = "documents";
 pub const PERSONA_DOCUMENT_FILENAME: &str = "persona.json";
+pub const ROOT_RECORD_FILENAME: &str = "root.json";
 
 fn documents_dir(data_root: &Path, persona: PersonaId) -> PathBuf {
     data_root
@@ -18,6 +19,10 @@ fn documents_dir(data_root: &Path, persona: PersonaId) -> PathBuf {
 
 pub fn persona_document_path(data_root: &Path, persona: PersonaId) -> PathBuf {
     documents_dir(data_root, persona).join(PERSONA_DOCUMENT_FILENAME)
+}
+
+pub fn root_record_path(data_root: &Path, persona: PersonaId) -> PathBuf {
+    documents_dir(data_root, persona).join(ROOT_RECORD_FILENAME)
 }
 
 pub fn device_document_path(data_root: &Path, persona: PersonaId, tag: &str) -> PathBuf {

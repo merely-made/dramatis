@@ -199,6 +199,8 @@ impl<C: Custody> DramatisSurface<C> {
             (RECONNECT_INTENT, Target::Status) => Ok(Request::Refresh),
             (UNLOCK_INTENT, Target::Vault) => Ok(Request::Unlock),
             (LOCK_INTENT, Target::Vault) => Ok(Request::Lock),
+            (CREATE_WITH_WORDS_INTENT, Target::Vault) => Ok(Request::CreateWithWords),
+            (RESTORE_FROM_WORDS_INTENT, Target::Vault) => Ok(Request::RestoreFromWords),
             (CHANGE_PASSPHRASE_INTENT, Target::Authentication) => Ok(Request::ChangePassphrase),
             (CHOOSE_PERSONA_INTENT, Target::Persona(id)) => Ok(Request::Select(id.clone())),
             _ => Err("that action does not belong to this card".into()),

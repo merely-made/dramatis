@@ -123,13 +123,29 @@ fn vault(snapshot: &Snapshot, locked: bool) -> ModelCard {
             IntentEffect::ExternalEffect,
         )]
     } else {
-        vec![action(
-            LOCK_INTENT,
-            LOCK_SCHEMA,
-            "Lock vault",
-            "Djinn locks the vault until you unlock it again.",
-            IntentEffect::DomainTruth,
-        )]
+        vec![
+            action(
+                CREATE_WITH_WORDS_INTENT,
+                CREATE_WITH_WORDS_SCHEMA,
+                "New persona with 12 words…",
+                "Djinn shows 12 words in its own window. Write them down: they bring the persona back.",
+                IntentEffect::ExternalEffect,
+            ),
+            action(
+                RESTORE_FROM_WORDS_INTENT,
+                RESTORE_FROM_WORDS_SCHEMA,
+                "Restore a persona from 12 words…",
+                "Djinn asks for the words in its own window. This surface never sees them.",
+                IntentEffect::ExternalEffect,
+            ),
+            action(
+                LOCK_INTENT,
+                LOCK_SCHEMA,
+                "Lock vault",
+                "Djinn locks the vault until you unlock it again.",
+                IntentEffect::DomainTruth,
+            ),
+        ]
     };
     let mut values = vec![value("State", state), value("Detail", detail)];
     if let Some(mismatch) = &snapshot.profile_mismatch {
@@ -147,7 +163,7 @@ fn vault(snapshot: &Snapshot, locked: bool) -> ModelCard {
     if snapshot.roster.entries.is_empty() {
         values.push(value(
             "Personae",
-            "No personae yet. Create one with Djinn's personae-vault tool.",
+            "No personae yet.",
         ));
     }
     ModelCard {

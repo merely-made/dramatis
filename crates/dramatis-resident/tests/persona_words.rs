@@ -25,9 +25,14 @@ struct Owner {
     shown: Mutex<Vec<String>>,
     asked: Mutex<Vec<String>>,
     typed: Mutex<VecDeque<Option<String>>>,
+    name: Mutex<Option<String>>,
 }
 
 impl NativeIdentityUi for Owner {
+    fn ask_persona_name(&self, _: &str) -> Result<Option<String>, NativeIdentityFailure> {
+        Ok(self.name.lock().unwrap().clone())
+    }
+
     fn show_recovery_words(&self, words: &[&str]) -> Result<bool, NativeIdentityFailure> {
         *self.shown.lock().unwrap() = words.iter().map(ToString::to_string).collect();
         Ok(true)
@@ -86,6 +91,7 @@ fn authority() -> AppAuthority {
     let usage = CustodyUse {
         operations: [
             CustodyOperation::Status,
+            CustodyOperation::Roster,
             CustodyOperation::CreatePersonaWithWords,
             CustodyOperation::RestorePersonaFromWords,
         ]
@@ -184,6 +190,33 @@ async fn wrong_words_and_a_closed_window_make_nothing() {
         );
         assert!(!machine.host.has_profile(&ProfileId("words".into())).unwrap());
         assert_eq!(machine.host.current_profile_id(), ProfileId("owner".into()));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_without_a_name_asks_for_one() {
+    let unnamed = || CustodyCall::RestorePersonaFromWords {
+        profile: ProfileId("words".into()),
+        display_name: String::new(),
+    };
+    let machine = machine(&[Some(WORDS)]);
+    for (name, says) in [(None, "Cancelled"), (Some("  "), "needs a name")] {
+        *machine.owner.name.lock().unwrap() = name.map(String::from);
+        let refused = ask(&machine, unnamed()).await;
+        assert!(
+            matches!(&refused, Err(CustodyRefusal::Refused { reason }) if reason.contains(says)),
+            "{refused:?}"
+        );
+        assert!(machine.owner.asked.lock().unwrap().is_empty(), "the words come after the name");
+    }
+    *machine.owner.name.lock().unwrap() = Some("Studio".into());
+    seated(ask(&machine, unnamed()).await);
+    match ask(&machine, CustodyCall::Roster).await {
+        Ok(CustodyAnswer::Roster(roster)) => {
+            let kept = roster.entries.iter().find(|entry| entry.id.0 == "words").unwrap();
+            assert_eq!(kept.display_name, "Studio");
+        },
+        other => panic!("no roster: {other:?}"),
     }
 }
 

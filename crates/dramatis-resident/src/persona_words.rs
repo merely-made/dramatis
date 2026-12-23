@@ -23,11 +23,24 @@ fn ask(keeper: &Keeper, message: &str) -> Result<Zeroizing<String>, CustodyRefus
     }
 }
 
+fn name(keeper: &Keeper, given: &str, message: &str) -> Result<String, CustodyRefusal> {
+    if !given.trim().is_empty() {
+        return Ok(given.into());
+    }
+    match keeper.ui().ask_persona_name(message) {
+        Ok(Some(name)) if name.trim().is_empty() => Err(refused("A persona needs a name. No persona was made.")),
+        Ok(Some(name)) => Ok(name),
+        Ok(None) => Err(cancelled()),
+        Err(_) => Err(refused("No window could be opened here to ask for a name.")),
+    }
+}
+
 pub(crate) fn create(
     keeper: &Keeper,
     profile: &ProfileId,
     display_name: &str,
 ) -> Result<[u8; 32], CustodyRefusal> {
+    let display_name = &name(keeper, display_name, "Name the new persona.")?;
     let mut shown = ShownPhrase::make();
     for _ in 0..TRIES {
         let words: Vec<_> = shown.words().collect();
@@ -57,6 +70,7 @@ pub(crate) fn restore(
     profile: &ProfileId,
     display_name: &str,
 ) -> Result<[u8; 32], CustodyRefusal> {
+    let display_name = &name(keeper, display_name, "Name the persona on this computer.")?;
     let mut message = "Type the 12 words of the persona to restore, with spaces between them.".to_string();
     for _ in 0..TRIES {
         let typed = ask(keeper, &message)?;

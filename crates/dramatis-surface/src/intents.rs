@@ -8,3 +8,7 @@ pub const CHANGE_PASSPHRASE_INTENT: &str = "dramatis.passphrase.change";
 pub const CHANGE_PASSPHRASE_SCHEMA: &str = "dramatis.passphrase.change/v1";
 pub const CHOOSE_PERSONA_INTENT: &str = "dramatis.persona.choose";
 pub const CHOOSE_PERSONA_SCHEMA: &str = "dramatis.persona.choose/v1";
+pub const CREATE_WITH_WORDS_INTENT: &str = "dramatis.persona.create-with-words";
+pub const CREATE_WITH_WORDS_SCHEMA: &str = "dramatis.persona.create-with-words/v1";
+pub const RESTORE_FROM_WORDS_INTENT: &str = "dramatis.persona.restore-from-words";
+pub const RESTORE_FROM_WORDS_SCHEMA: &str = "dramatis.persona.restore-from-words/v1";

@@ -154,7 +154,10 @@ fn the_unlocked_surface_serves_the_roster_and_every_action() {
     assert_eq!(titles, ["Status", "Vault", "Authentication", "Family", "Work"]);
     let (_, vault, vault_actions) = host.find("Vault");
     assert_eq!(value(&vault, "State"), "Unlocked");
-    assert_eq!(intents(&vault_actions), [LOCK_INTENT]);
+    assert_eq!(
+        intents(&vault_actions),
+        [CREATE_WITH_WORDS_INTENT, RESTORE_FROM_WORDS_INTENT, LOCK_INTENT]
+    );
     let (_, _, auth) = host.find("Authentication");
     assert_eq!(intents(&auth), [CHANGE_PASSPHRASE_INTENT]);
     let (_, family, family_actions) = host.find("Family");
@@ -331,4 +334,22 @@ fn a_profile_mismatch_names_both_personae_and_the_switch() {
     let mut host = Host::new(Some(snapshot(false)), "");
     let (_, vault, _) = host.find("Vault");
     assert_eq!(vault.values.len(), 2);
+}
+
+#[test]
+fn the_words_are_djinns_business_and_the_surface_only_asks() {
+    for (intent, created) in [(CREATE_WITH_WORDS_INTENT, true), (RESTORE_FROM_WORDS_INTENT, false)] {
+        let mut host = Host::new(Some(snapshot(false)), "");
+        assert!(matches!(
+            host.invoke("Vault", intent, b"legal winner".to_vec()),
+            IntentResult::Rejected { .. }
+        ));
+        assert!(host.sent().is_empty());
+        assert_eq!(host.invoke("Vault", intent, vec![]), IntentResult::Accepted);
+        match &host.sent()[..] {
+            [Request::CreateWithWords] => assert!(created),
+            [Request::RestoreFromWords] => assert!(!created),
+            other => panic!("{other:?}"),
+        }
+    }
 }

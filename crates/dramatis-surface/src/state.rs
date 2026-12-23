@@ -12,6 +12,8 @@ pub enum Request {
     Unlock,
     ChangePassphrase,
     Lock,
+    CreateWithWords,
+    RestoreFromWords,
 }
 #[derive(Clone, Debug)]
 pub struct Snapshot {
@@ -72,12 +74,19 @@ pub fn declaration() -> AppDeclaration {
                 Op::LockVault,
                 Op::UnlockNative,
                 Op::ChangePassphraseNative,
+                Op::CreatePersonaWithWords,
+                Op::RestorePersonaFromWords,
             ]
             .into(),
             ..CustodyUse::default()
         },
         ..AppDeclaration::default()
     }
+}
+
+fn new_profile() -> ProfileId {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    ProfileId(format!("persona-{:x}", since.unwrap_or_default().as_millis()))
 }
 
 pub async fn execute_at(endpoint: &str, request: Request) -> Reply {
@@ -97,7 +106,7 @@ pub async fn execute_at(endpoint: &str, request: Request) -> Reply {
             };
         },
     };
-    let mut authentication_notice = None;
+    let mut said = None;
     let outcome = match request {
         Request::Refresh => Ok(()),
         Request::Select(profile) => client.choose_profile(profile).await,
@@ -136,12 +145,22 @@ pub async fn execute_at(endpoint: &str, request: Request) -> Reply {
                 },
                 Err(e) => format!("Passphrase change was not confirmed: {e}."),
             };
-            authentication_notice = Some(notice);
+            said = Some(notice);
             Ok(())
+        },
+        Request::CreateWithWords => {
+            client.create_persona_with_words(new_profile(), "").await.map(|_| {
+                said = Some("Persona made. Its 12 words bring it back; Djinn does not keep them.".into());
+            })
+        },
+        Request::RestoreFromWords => {
+            client.restore_persona_from_words(new_profile(), "").await.map(|_| {
+                said = Some("Persona restored. Pair its other devices again.".into());
+            })
         },
         Request::Lock => client.lock_vault().await,
     };
-    let notice = authentication_notice
+    let notice = said
         .unwrap_or_else(|| outcome.err().map(|e| e.to_string()).unwrap_or_default());
     let read = async {
         let status = client.status().await?;

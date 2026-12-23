@@ -328,7 +328,7 @@ fn adopt_passphrase_file(directory: &Path, from: &Path) -> Result<(Zeroizing<Str
     std::fs::create_dir_all(directory).map_err(|e| e.to_string())?;
     let staged = directory.join(format!("{PASSPHRASE_VAULT_FILE}.adopting"));
     std::fs::copy(&source, &staged).map_err(|e| e.to_string())?;
-    std::fs::File::open(&staged).and_then(|f| f.sync_all()).map_err(|e| e.to_string())?;
+    std::fs::OpenOptions::new().write(true).open(&staged).and_then(|f| f.sync_all()).map_err(|e| e.to_string())?;
     if choice_path(from).is_file() {
         std::fs::copy(choice_path(from), choice_path(directory)).map_err(|e| e.to_string())?;
     }

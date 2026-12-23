@@ -189,7 +189,7 @@ impl Contact {
         proof: Option<KeyProof>,
     ) -> Result<bool, ContactError> {
         if self.knows_key(&key) {
-            return Ok(false);
+            return proof.map_or(Ok(false), |proof| self.prove(&key, proof));
         }
         if proof
             .as_ref()
@@ -198,6 +198,19 @@ impl Contact {
             return Err(ContactError::ProofMismatch);
         }
         self.root_line.push(RootKey { key, proof });
+        Ok(true)
+    }
+
+    pub fn prove(&mut self, key: &TypedKey, proof: KeyProof) -> Result<bool, ContactError> {
+        let unproven = |root: &RootKey| root.key == *key && root.proof.is_none();
+        let Some(index) = self.root_line.iter().position(unproven) else {
+            return Ok(false);
+        };
+        let previous = index.checked_sub(1).map(|i| &self.root_line[i].key);
+        if !proof.binds(key, previous) {
+            return Err(ContactError::ProofMismatch);
+        }
+        self.root_line[index].proof = Some(proof);
         Ok(true)
     }
 

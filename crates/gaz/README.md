@@ -50,7 +50,9 @@ immediately preceding root. Opaque evidence is interpreted by its caller.
 
 `rotate_to` and `attest` take `Option<KeyProof>` and return `Result<bool, _>`.
 A mismatch leaves the contact unchanged; replaying a known key preserves its
-original evidence. The caller must check authenticity again after reload and
+original evidence. A root key after the first with no evidence puts the contact
+in `alarms()` until `prove`, or `rotate_to` with the evidence, records some.
+The caller must check authenticity again after reload and
 apply current authority, expiry and revocation policy. A delegation certificate
 proves a capability grant, so its use as an identity binding also needs the
 caller's policy. Gaz stores the artifact, never a `Checked*` conclusion.

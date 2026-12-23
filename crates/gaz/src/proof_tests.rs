@@ -96,6 +96,26 @@ fn delegation(issuer: &InMemoryProvider, subject: &InMemoryProvider) -> KeyProof
 }
 
 #[test]
+fn a_later_proof_must_name_the_key_and_the_root_before_it() {
+    let (issuer, subject, other) = (provider(1), provider(2), provider(3));
+    let mut contact = Contact::new("Alice", root(&issuer));
+    contact.rotate_to(root(&subject), None).unwrap();
+
+    for wrong in [delegation(&other, &subject), delegation(&issuer, &other)] {
+        assert_eq!(
+            contact.prove(&root(&subject), wrong),
+            Err(ContactError::ProofMismatch)
+        );
+        assert!(contact.has_alarm());
+    }
+    assert_eq!(
+        contact.prove(&root(&subject), delegation(&issuer, &subject)),
+        Ok(true)
+    );
+    assert!(!contact.has_alarm());
+}
+
+#[test]
 fn delegation_artifacts_survive_both_key_roles_and_both_codecs() {
     let issuer = provider(1);
     let subject = provider(2);

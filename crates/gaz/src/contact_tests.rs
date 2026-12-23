@@ -64,6 +64,35 @@ fn rotating_to_a_known_key_is_a_no_op() {
 }
 
 #[test]
+fn a_proof_that_arrives_later_clears_the_alarm() {
+    let signed = || proof(ProofMethod::Signature);
+    let mut contact = alice();
+    contact.rotate_to(key(2), None).unwrap();
+    contact.rotate_to(key(3), None).unwrap();
+
+    assert_eq!(contact.rotate_to(key(2), Some(signed())), Ok(true));
+    assert!(contact.has_alarm(), "the second change is still unproven");
+    assert_eq!(
+        contact.prove(&key(3), proof(ProofMethod::OutOfBand)),
+        Ok(true)
+    );
+    assert!(!contact.has_alarm());
+
+    assert_eq!(
+        contact.root(),
+        Some(&key(3)),
+        "a proof never moves the root"
+    );
+    assert_eq!(contact.prove(&key(3), signed()), Ok(false));
+    assert_eq!(contact.prove(&key(9), signed()), Ok(false));
+    assert_eq!(
+        contact.root_line()[2].proof,
+        Some(proof(ProofMethod::OutOfBand)),
+        "a proof already held stays"
+    );
+}
+
+#[test]
 fn a_plc_account_keeps_its_did_while_its_signing_key_moves() {
     let mut contact = Contact::new_plc("Bluesky", bsky(), key(1));
     contact

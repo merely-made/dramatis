@@ -58,6 +58,43 @@ impl RecoveryPhrase {
     }
 }
 
+pub const RECOVERY_PHRASE_ASKED: usize = 3;
+
+pub struct ShownPhrase {
+    phrase: RecoveryPhrase,
+    asked: [usize; RECOVERY_PHRASE_ASKED],
+}
+
+impl ShownPhrase {
+    pub fn make() -> Self {
+        let mut places: Vec<usize> = (1..=RECOVERY_PHRASE_WORDS).collect();
+        let mut picks = [0u8; RECOVERY_PHRASE_ASKED * 8];
+        getrandom::fill(&mut picks).expect("OS randomness available");
+        let mut asked = [0; RECOVERY_PHRASE_ASKED];
+        for (place, pick) in asked.iter_mut().zip(picks.chunks_exact(8)) {
+            let pick = pick.iter().fold(0u64, |all, byte| (all << 8) | u64::from(*byte));
+            *place = places.remove((pick % places.len() as u64) as usize);
+        }
+        asked.sort_unstable();
+        Self { phrase: RecoveryPhrase::generate(), asked }
+    }
+
+    pub fn words(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.phrase.words()
+    }
+
+    pub const fn asked(&self) -> [usize; RECOVERY_PHRASE_ASKED] {
+        self.asked
+    }
+
+    pub fn confirm(self, answers: [&str; RECOVERY_PHRASE_ASKED]) -> Result<RecoveryPhrase, Self> {
+        let right = self.asked.iter().zip(answers).all(|(place, answer)| {
+            self.phrase.words().nth(place - 1) == Some(answer.trim().to_lowercase().as_str())
+        });
+        if right { Ok(self.phrase) } else { Err(self) }
+    }
+}
+
 impl ZeroizeOnDrop for RecoveryPhrase {}
 
 impl std::fmt::Debug for RecoveryPhrase {

@@ -118,6 +118,14 @@ pub enum CustodyCall {
         #[serde(with = "b64")]
         message: Vec<u8>,
     },
+    CreatePersonaWithWords {
+        profile: ProfileId,
+        display_name: String,
+    },
+    RestorePersonaFromWords {
+        profile: ProfileId,
+        display_name: String,
+    },
 }
 
 impl CustodyCall {
@@ -159,6 +167,8 @@ impl CustodyCall {
             Self::TakePersonaDocument { .. } => CustodyOperation::TakePersonaDocument,
             Self::MakeRefresh { .. } => CustodyOperation::MakeRefresh,
             Self::InstallRefresh { .. } => CustodyOperation::InstallRefresh,
+            Self::CreatePersonaWithWords { .. } => CustodyOperation::CreatePersonaWithWords,
+            Self::RestorePersonaFromWords { .. } => CustodyOperation::RestorePersonaFromWords,
             Self::AsProfile { .. } => unreachable!("unwrapped above"),
         }
     }
@@ -190,6 +200,8 @@ pub struct ResidentStatus {
     pub profile: Option<ProfileId>,
     #[serde(default, with = "b64_32_opt")]
     pub persona_public_key: Option<[u8; 32]>,
+    #[serde(default, with = "b64_32_opt", skip_serializing_if = "Option::is_none")]
+    pub root_public_key: Option<[u8; 32]>,
     #[serde(default, with = "b64_32_opt")]
     pub wallet_public_key: Option<[u8; 32]>,
     pub wallet_root: Option<PathBuf>,
@@ -271,6 +283,10 @@ pub enum CustodyAnswer {
         message: Vec<u8>,
     },
     Refreshed(RefreshInstalled),
+    PersonaSeated {
+        #[serde(with = "b64_32")]
+        persona_public_key: [u8; 32],
+    },
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]

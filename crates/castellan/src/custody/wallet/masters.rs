@@ -9,8 +9,9 @@ pub trait PersonaMasters {
 
 impl PersonaMasters for InMemoryProvider {
     fn persona_master(&self, persona: PersonaId) -> io::Result<InMemoryProvider> {
-        match PersonaId::for_master(&self.master_public_key().to_bytes()) == persona {
-            true => Ok(InMemoryProvider::from_seed(self.master_keypair().to_seed())),
+        let named = self.persona_public_key();
+        match PersonaId::for_master(&named.to_bytes()) == persona {
+            true => Ok(InMemoryProvider::from_seed(self.master_keypair().to_seed()).under(named)),
             false => Err(no_master(persona)),
         }
     }

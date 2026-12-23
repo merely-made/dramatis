@@ -180,7 +180,7 @@ fn the_author_signature_verifies_under_the_author_public_key() {
     let (dir, chain) = (vault(), super::any_root());
     let persona = chain.persona_id();
     let (mut h, session) = custodian(&dir, chain);
-    let Answer::PublicKey { key } = answer(h.outcome(session, author_key(persona, b"mesh"))) else {
+    let Answer::PublicKey { key, .. } = answer(h.outcome(session, author_key(persona, b"mesh"))) else {
         panic!()
     };
     let Answer::Signature {
@@ -279,7 +279,7 @@ fn device_keys_are_stable_across_restarts() {
         else {
             panic!()
         };
-        let Answer::PublicKey { key } = answer(h.outcome(session, author_key(persona, b"mesh")))
+        let Answer::PublicKey { key, .. } = answer(h.outcome(session, author_key(persona, b"mesh")))
         else {
             panic!()
         };

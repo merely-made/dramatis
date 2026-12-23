@@ -1,4 +1,27 @@
+use personae::recovery_phrase::RecoveryPhrase;
+
 use super::*;
+use crate::custody::phrase::seat_new_root;
+
+fn checked(payload: &CreateProfileIntentV1) -> Result<(ProfileId, &str), IdentityIntentError> {
+    let id = payload.id.trim();
+    if id.is_empty()
+        || id.chars().count() > 64
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err(IdentityIntentError::InvalidProfileId);
+    }
+    let display_name = payload.display_name.trim();
+    if display_name.is_empty()
+        || display_name.chars().count() > 256
+        || display_name.chars().any(char::is_control)
+    {
+        return Err(IdentityIntentError::InvalidProfileName);
+    }
+    Ok((ProfileId(id.to_string()), display_name))
+}
 
 impl<S: IdentityStorage + 'static> PersonaeHost<S> {
     pub fn switch_profile(
@@ -44,25 +67,9 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         &self,
         payload: CreateProfileIntentV1,
     ) -> Result<ProfileCreatedReceipt, IdentityIntentError> {
-        let id = payload.id.trim();
-        if id.is_empty()
-            || id.chars().count() > 64
-            || !id
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-        {
-            return Err(IdentityIntentError::InvalidProfileId);
-        }
-        let display_name = payload.display_name.trim();
-        if display_name.is_empty()
-            || display_name.chars().count() > 256
-            || display_name.chars().any(char::is_control)
-        {
-            return Err(IdentityIntentError::InvalidProfileName);
-        }
+        let (id, display_name) = checked(&payload)?;
         let vault = self.vault.lock().unwrap();
-        let profile =
-            roster::create_profile(vault.storage(), &ProfileId(id.to_string()), display_name)?;
+        let profile = roster::create_profile(vault.storage(), &id, display_name)?;
         let profiles = profile_count(vault.storage());
         self.ensure_record(&profile.id, &profile.master.persona_key(), profiles);
         Ok(ProfileCreatedReceipt {
@@ -73,6 +80,24 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
                 blake3::hash(&profile.master.public_key().to_bytes()).to_hex()
             ),
         })
+    }
+
+    pub fn seat_persona(
+        &self,
+        payload: CreateProfileIntentV1,
+        phrase: &RecoveryPhrase,
+        created: &str,
+    ) -> Result<ProfileSwitchReceipt, IdentityIntentError> {
+        let (id, display_name) = checked(&payload)?;
+        if self.is_locked() {
+            return Err(IdentityIntentError::Locked);
+        }
+        let wallet = self.data_root.as_deref().ok_or(IdentityIntentError::CarryUnavailable)?;
+        {
+            let vault = self.vault.lock().unwrap();
+            seat_new_root(vault.storage(), wallet, &id, display_name, phrase, created)?;
+        }
+        self.switch_profile(SwitchProfileIntentV1 { profile: id.0 })
     }
 
     pub fn with_profile_authority<R>(
@@ -166,10 +191,6 @@ impl<S: IdentityStorage + 'static> PersonaeHost<S> {
         let profiles = profile_count(vault.storage());
         self.ensure_record(&profile.id, &profile.master.persona_key(), profiles);
         Ok(())
-    }
-
-    pub fn persona_public_key(&self) -> Ed25519PublicKey {
-        self.vault.lock().unwrap().public_profile().persona_public_key
     }
 
     pub fn holds_master(&self) -> Result<bool, IdentityError> {

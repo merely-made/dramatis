@@ -1,17 +1,20 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use castellan::authority::{PersonaeHost, VaultCommandOutput};
+use castellan::authority::{IdentityIntentError, PersonaeHost, VaultCommandOutput};
 use castellan::custody::bootstrap::{self, PASSPHRASE_VAULT_FILE, Unlock};
 use castellan::custody::{AUTO_UNLOCK_ROOT_FILE, IdentityStorage, IdentityVault, UnlockMethod};
 use custody_wire::contract::{EpochKeyRequest, PayloadOperation, ReleasedEpochKey, Source};
 use custody_wire::secret::Bytes;
 use custody_wire::AttestationParts;
+use dramatis::intents::CreateProfileIntentV1;
 use dramatis::view::{CarryView, IdentitySurfaceSnapshot, VaultLockView, VaultProtectionView, VaultView};
+use personae::recovery_phrase::RecoveryPhrase;
 use personae::{Ed25519Keypair, IdentityProvider, InMemoryProvider, PersonaId, ProfileId};
 use zeroize::Zeroizing;
 
 use crate::Refusal;
+use crate::wallet::documents;
 
 mod device;
 mod pairing;
@@ -106,6 +109,12 @@ impl HostCustody {
 
     pub fn master_public_key(&self) -> Option<[u8; 32]> {
         self.known_master
+    }
+
+    pub fn persona_public_key(&self) -> Option<[u8; 32]> {
+        let master = self.known_master?;
+        let persona = self.host.as_ref()?.persona_public_key().to_bytes();
+        (persona != master).then_some(persona)
     }
 
     pub fn protection(&self) -> String {
@@ -268,8 +277,11 @@ impl HostCustody {
         }
     }
 
-    pub fn public_key(&self, source: Source, profile: Option<&str>) -> Result<[u8; 32], Refusal> {
-        self.provider(source, profile).map(|p| p.master_public_key().to_bytes())
+    pub fn public_key(&self, source: Source, profile: Option<&str>) -> Result<([u8; 32], Option<[u8; 32]>), Refusal> {
+        let provider = self.provider(source, profile)?;
+        let key = provider.master_public_key().to_bytes();
+        let persona = provider.persona_public_key().to_bytes();
+        Ok((key, (persona != key).then_some(persona)))
     }
 
     pub fn sign(&self, source: Source, profile: Option<&str>, salt: &[u8], message: &[u8]) -> Result<Signed, Refusal> {
@@ -335,6 +347,28 @@ impl HostCustody {
         }
         let host = Arc::clone(self.host.as_ref().ok_or("vault is locked")?);
         host.apply_intent(intent, payload).map_err(|error| error.to_string())?;
+        self.follow_profile(&host);
+        Ok(())
+    }
+
+    pub fn seat_persona(&mut self, profile: &str, display_name: &str, words: &[u8]) -> Result<[u8; 32], Refusal> {
+        let host = Arc::clone(self.unlocked()?);
+        let words = std::str::from_utf8(words).map_err(|_| Refusal("words-refused"))?;
+        let phrase = RecoveryPhrase::parse(words).map_err(|_| Refusal("words-refused"))?;
+        let persona = phrase.keypair().public_key().to_bytes();
+        let created = documents::next_root_time(&self.wallet, PersonaId::for_master(&persona))?;
+        let named = CreateProfileIntentV1 { id: profile.into(), display_name: display_name.into() };
+        host.seat_persona(named, &phrase, &created).map_err(|error| match error {
+            IdentityIntentError::Identity(error) => pairing::profile(error),
+            IdentityIntentError::Locked => Refusal("locked"),
+            _ => Refusal("operation-or-scope"),
+        })?;
+        self.follow_profile(&host);
+        self.publish_at_unlock();
+        Ok(persona)
+    }
+
+    fn follow_profile(&mut self, host: &Host) {
         let profile = Some(host.current_profile_id());
         let master = Some(host.master_public_key().to_bytes());
         if (&profile, &master) != (&self.known_profile, &self.known_master) {
@@ -343,7 +377,6 @@ impl HostCustody {
         self.known_profile = profile;
         self.known_master = master;
         self.keep_door_keys();
-        Ok(())
     }
 
     pub fn has_profile(&self, profile: &str) -> Result<bool, Refusal> {
@@ -417,6 +450,10 @@ struct HostProvider(Arc<Host>);
 impl IdentityProvider for HostProvider {
     fn master_public_key(&self) -> personae::Ed25519PublicKey {
         self.0.master_public_key()
+    }
+
+    fn persona_public_key(&self) -> personae::Ed25519PublicKey {
+        self.0.persona_public_key()
     }
 
     fn derive_keypair(&self, salt: &[u8]) -> Result<Ed25519Keypair, personae::IdentityError> {

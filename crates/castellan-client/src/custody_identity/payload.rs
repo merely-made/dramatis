@@ -9,7 +9,8 @@ impl CustodyIdentity {
     pub(super) fn status_matches_binding(&self, status: &ResidentStatus) -> bool {
         status.lock == VaultLockView::Unlocked
             && status.profile == self.status.profile
-            && status.persona_public_key == Some(self.master.to_bytes())
+            && status.persona_public_key == Some(self.persona.to_bytes())
+            && status.root_public_key.or(status.persona_public_key) == Some(self.master.to_bytes())
             && status.custody_epoch == self.status.custody_epoch
     }
 

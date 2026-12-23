@@ -14,7 +14,7 @@ mod suite;
 mod verify;
 
 pub use controlled::{CONTEXT, PROOF_PURPOSE, uuid_urn};
-pub use dated::{Dated, is_utc_seconds};
+pub use dated::{Dated, Outranks, is_utc_seconds};
 pub use datetime::is_date_time_stamp;
 pub use error::{DocumentError, SignError};
 pub use names::Role;

@@ -23,6 +23,17 @@ pub trait NativeIdentityUi: Send + Sync {
     ) -> Result<Option<Zeroizing<String>>, NativeIdentityFailure> {
         Err(NativeIdentityFailure::UiUnavailable)
     }
+
+    fn show_recovery_words(&self, _words: &[&str]) -> Result<bool, NativeIdentityFailure> {
+        Err(NativeIdentityFailure::UiUnavailable)
+    }
+
+    fn ask_recovery_words(
+        &self,
+        _message: &str,
+    ) -> Result<Option<Zeroizing<String>>, NativeIdentityFailure> {
+        Err(NativeIdentityFailure::UiUnavailable)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]

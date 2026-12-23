@@ -306,6 +306,10 @@ impl<S: IdentityStorage> IdentityProvider for IdentityVault<S> {
         self.public.master_public_key
     }
 
+    fn persona_public_key(&self) -> Ed25519PublicKey {
+        self.public.persona_public_key
+    }
+
     fn derive_keypair(&self, salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {
         Ok(self.current_profile()?.master.held()?.derive_child(salt))
     }

@@ -35,6 +35,7 @@ const PROMPTED: Duration = Duration::from_secs(150);
 
 struct State {
     master: [u8; 32],
+    persona: [u8; 32],
     profile: ProfileId,
     locked: bool,
 }
@@ -96,6 +97,7 @@ impl RemoteHost {
             client: Mutex::new(None),
             state: Mutex::new(State {
                 master: [0; 32],
+                persona: [0; 32],
                 profile: ProfileId(String::new()),
                 locked: true,
             }),
@@ -155,6 +157,7 @@ impl RemoteHost {
             | Operation::Snapshot {}
             | Operation::Lock {}
             | Operation::Unlock { .. }
+            | Operation::SeatPersona { .. }
             | Operation::HasProfile { .. }
             | Operation::Revoke { .. } => true,
             _ => false,
@@ -192,6 +195,7 @@ impl RemoteHost {
         state.locked = status.locked;
         if let Some(master) = status.master_public_key {
             state.master = master;
+            state.persona = status.persona_public_key.unwrap_or(master);
         }
         if let Some(profile) = status.profile {
             state.profile = ProfileId(profile);
@@ -315,6 +319,12 @@ impl IdentityProvider for RemoteHost {
             .expect("composed only after the custodian opened the vault")
     }
 
+    fn persona_public_key(&self) -> Ed25519PublicKey {
+        let persona = lock(&self.state).persona;
+        Ed25519PublicKey::from_bytes(&persona)
+            .expect("composed only after the custodian opened the vault")
+    }
+
     fn derive_keypair(&self, _salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {
         Err(IdentityError::DerivationFailed(
             "custody hands out no keypair; sign in custody or declare a secret".into(),
@@ -379,7 +389,9 @@ fn verify(
 mod devices;
 mod documents;
 mod pairing;
+mod persona_words;
 mod resident;
+mod status;
 mod unassociated;
 mod wanted;
 mod wallet_keys;

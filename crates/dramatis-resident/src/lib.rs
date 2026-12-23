@@ -5,6 +5,7 @@ pub mod enrollment;
 pub mod identity;
 pub mod identity_ui;
 pub mod keeper;
+mod persona_words;
 pub mod native;
 #[cfg(feature = "in-process-custody")]
 pub mod profile;

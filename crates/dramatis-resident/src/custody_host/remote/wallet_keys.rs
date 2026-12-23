@@ -95,7 +95,7 @@ impl RemoteHost {
             device_label: device_label.map(str::to_string),
             label: Bytes(label.to_vec()),
         };
-        let Answer::PublicKey { key } = self.call(operation, PROMPTED)? else {
+        let Answer::PublicKey { key, .. } = self.call(operation, PROMPTED)? else {
             return Err(unexpected());
         };
         Ok(key)

@@ -9,26 +9,44 @@ use super::controlled::{
 use super::dated::{created_of, is_utc_seconds};
 use super::did_key::{did_key, public_key_from_did_key, verification_method};
 use super::names::{check_purpose_name, check_tag};
-use super::root::RootRecord;
+use super::root::{RootRecord, SignedRoot};
 use super::{
-    CheckedDocument, Dated, DocumentError, Expectations, PersonaError, ProofOptions, SignError,
-    SignedDocument, sign, sign_with_key,
+    CheckedDocument, Dated, DocumentError, Expectations, Outranks, PersonaError, ProofOptions,
+    SignError, SignedDocument, sign, sign_with_key,
 };
 
-const MEMBERS: [&str; 5] = [
+const ROOT_RECORD: &str = "rootRecord";
+
+const MEMBERS: [&str; 6] = [
     "@context",
     "id",
     "controller",
     "verificationMethod",
     "assertionMethod",
+    ROOT_RECORD,
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PersonaDocument {
     controller: [u8; 32],
-    root: Option<RootRecord>,
+    root: Option<SignedRoot>,
     devices: BTreeMap<String, [u8; 32]>,
     purposes: BTreeMap<String, [u8; 32]>,
+}
+
+impl Outranks for PersonaDocument {
+    fn outranks(&self, held: &Self) -> Result<Option<bool>, PersonaError> {
+        match (&self.root, &held.root) {
+            (None, None) => Ok(None),
+            (Some(_), None) => Ok(Some(true)),
+            (None, Some(_)) => Err(PersonaError::UnderARoot),
+            (Some(brought), Some(kept)) if brought.record() == kept.record() => Ok(None),
+            (Some(brought), Some(kept)) => match brought.replaces(kept)? {
+                true => Ok(Some(true)),
+                false => Err(PersonaError::RootReplaced),
+            },
+        }
+    }
 }
 
 impl PersonaDocument {
@@ -41,9 +59,9 @@ impl PersonaDocument {
         }
     }
 
-    pub const fn under(record: &RootRecord) -> Self {
-        let mut document = Self::new(*record.persona());
-        document.root = Some(*record);
+    pub fn under(root: &SignedRoot) -> Self {
+        let mut document = Self::new(*root.record().persona());
+        document.root = Some(root.clone());
         document
     }
 
@@ -79,9 +97,17 @@ impl PersonaDocument {
         &self.controller
     }
 
+    pub const fn root(&self) -> Option<&SignedRoot> {
+        self.root.as_ref()
+    }
+
+    fn record(&self) -> Option<&RootRecord> {
+        self.root.as_ref().map(SignedRoot::record)
+    }
+
     pub const fn signing_key(&self) -> &[u8; 32] {
         match &self.root {
-            Some(record) => record.root(),
+            Some(root) => root.record().root(),
             None => &self.controller,
         }
     }
@@ -127,7 +153,7 @@ impl PersonaDocument {
 
     pub fn to_object(&self) -> Map<String, Value> {
         let id = self.id();
-        let controller = match &self.root {
+        let controller = match self.record() {
             Some(record) => record.id(),
             None => self.controller_did_key(),
         };
@@ -139,6 +165,9 @@ impl PersonaDocument {
         insert_list(&mut object, "verificationMethod", methods);
         let named = references(&id, listed().map(|(fragment, _)| fragment));
         insert_list(&mut object, PROOF_PURPOSE, named);
+        if let Some(root) = &self.root {
+            object.insert(ROOT_RECORD.into(), root.object().clone().into());
+        }
         object
     }
 
@@ -150,35 +179,35 @@ impl PersonaDocument {
         if !is_utc_seconds(created) {
             return Err(DocumentError::InvalidCreated.into());
         }
-        let url = match &self.root {
+        let url = match self.record() {
             Some(record) => record.method_url(),
             None => verification_method(&self.controller),
         };
         let mut options = ProofOptions::new(url, PROOF_PURPOSE);
         options.created = Some(created.into());
-        match &self.root {
+        match self.record() {
             Some(record) => sign_with_key(self.to_object(), &options, record.root(), signer),
             None => sign(self.to_object(), &options, signer),
         }
     }
 
     pub fn parse_signed(text: &str) -> Result<Dated<Self>, PersonaError> {
-        let checked = SignedDocument::parse(text)?.check(&Expectations::purpose(PROOF_PURPOSE))?;
-        let document = Self::from_checked(&checked)?;
-        Ok(Dated::new(document, created_of(&checked)?))
+        let signed = SignedDocument::parse(text)?;
+        match signed.as_object().get(ROOT_RECORD) {
+            None => {
+                let checked = signed.check(&Expectations::purpose(PROOF_PURPOSE))?;
+                let document = Self::from_checked(&checked)?;
+                Ok(Dated::new(document, created_of(&checked)?))
+            },
+            Some(Value::Object(root)) => {
+                Self::read_under(&signed, &SignedRoot::from_object(root.clone())?)
+            },
+            Some(_) => Err(PersonaError::NotAnObject(ROOT_RECORD)),
+        }
     }
 
-    pub fn parse_signed_under(
-        text: &str,
-        record: &RootRecord,
-    ) -> Result<Dated<Self>, PersonaError> {
-        Self::read_signed_under(&SignedDocument::parse(text)?, record)
-    }
-
-    pub(crate) fn read_signed_under(
-        signed: &SignedDocument,
-        record: &RootRecord,
-    ) -> Result<Dated<Self>, PersonaError> {
+    fn read_under(signed: &SignedDocument, root: &SignedRoot) -> Result<Dated<Self>, PersonaError> {
+        let record = root.record();
         let url = record.method_url();
         let checked = signed.check_with(&Expectations::purpose(PROOF_PURPOSE), |asked| {
             (asked == url).then_some(*record.root())
@@ -187,12 +216,15 @@ impl PersonaDocument {
         if string(object, "controller")? != record.id() {
             return Err(PersonaError::WrongController);
         }
-        let document = Self::under(record).read_listing(object)?;
+        let document = Self::under(root).read_listing(object)?;
         Ok(Dated::new(document, created_of(&checked)?))
     }
 
     pub fn from_checked(checked: &CheckedDocument) -> Result<Self, PersonaError> {
         let object = checked_object(checked)?;
+        if object.contains_key(ROOT_RECORD) {
+            return Err(PersonaError::UnderARoot);
+        }
         let controller = public_key_from_did_key(string(object, "controller")?)
             .map_err(|_| PersonaError::BadController)?;
         if checked.public_key() != &controller

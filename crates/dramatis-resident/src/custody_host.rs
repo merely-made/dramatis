@@ -11,6 +11,7 @@ use castellan_client::custody::{
 };
 use castellan_client::custody_payload::{PayloadRequest, PayloadResult};
 use dramatis::view::{IdentitySurfaceSnapshot, VaultLockView};
+use personae::recovery_phrase::RecoveryPhrase;
 use personae::{IdentityError, IdentityProvider, PersonaId, ProfileId, RetainedKeys};
 
 use crate::identity_ui::NativeIdentityUi;
@@ -32,6 +33,12 @@ pub trait LockHolder: Send + Sync {
     fn lock(&self);
 
     fn unlock(&self, vault: &dyn IdentityProvider) -> Result<(), IdentityError>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PersonaKeys {
+    pub root: [u8; 32],
+    pub persona: [u8; 32],
 }
 
 pub enum VaultOutput {
@@ -74,7 +81,11 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
             protection: snapshot.vault.protection,
             profile: snapshot.profiles.into_iter().find(|profile| profile.selected)
                 .map(|profile| ProfileId(profile.id)),
-            persona_public_key: unlocked.then(|| self.master_public_key().to_bytes()),
+            persona_public_key: unlocked.then(|| self.persona_public_key().to_bytes()),
+            root_public_key: unlocked
+                .then(|| self.master_public_key())
+                .filter(|root| *root != self.persona_public_key())
+                .map(|root| root.to_bytes()),
             wallet_public_key: if unlocked {
                 self.root_public_key(KeySource::Wallet, None).ok()
             } else {
@@ -107,6 +118,10 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     fn apply_intent(&self, intent: &str, payload: &[u8]) -> Result<(), String>;
     fn switch_profile(&self, intent: SwitchProfileIntentV1) -> Result<(), String>;
     fn create_profile(&self, intent: CreateProfileIntentV1) -> Result<(), String>;
+    fn seat_persona(&self, profile: &ProfileId, display_name: &str, phrase: &RecoveryPhrase) -> Result<[u8; 32], CustodyRefusal> {
+        let _ = (profile, display_name, phrase);
+        Err(CustodyRefusal::Refused { reason: "this custody host makes no persona from words".into() })
+    }
     fn release(&self, source: KeySource, profile: Option<&ProfileId>, salts: &[Vec<u8>]) -> Result<([u8; 32], Vec<ReleasedSecret>), CustodyRefusal>;
     fn attest(&self, source: KeySource, profile: Option<&ProfileId>, salt: &[u8]) -> Result<insigne::DerivedKeyAttestation, CustodyRefusal>;
     fn sign(&self, source: KeySource, profile: Option<&ProfileId>, salt: &[u8], message: &[u8]) -> Result<([u8; 32], Vec<u8>), CustodyRefusal>;
@@ -114,6 +129,10 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     fn sign_named_delegation(&self, _profile: &ProfileId, _audience: &str, _salt: &[u8], _message: &[u8])
         -> Result<([u8; 32], Vec<u8>), CustodyRefusal> { Err(CustodyRefusal::NotReleasable) }
     fn root_public_key(&self, source: KeySource, profile: Option<&ProfileId>) -> Result<[u8; 32], CustodyRefusal>;
+    fn persona_keys(&self, profile: Option<&ProfileId>) -> Result<PersonaKeys, CustodyRefusal> {
+        let root = self.root_public_key(KeySource::Persona, profile)?;
+        Ok(PersonaKeys { root, persona: root })
+    }
     fn vault_command(&self, profile: &ProfileId, command: &str, args: &[String]) -> Result<VaultOutput, CustodyRefusal>;
     fn change_passphrase(&self, old: &[u8], new: &[u8]) -> Result<(), PassphraseChangeFailureV1>;
     fn epoch_keys(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, requests: &[EpochKeyRequest]) -> Result<Vec<ReleasedEpochKey>, CustodyRefusal>;
@@ -214,6 +233,18 @@ pub(crate) fn refusal(code: &str) -> CustodyRefusal {
         "no-wallet" => CustodyRefusal::NoWallet,
         "no-persona" => CustodyRefusal::NoPersona,
         "operation-or-scope" | "operation-denied" => CustodyRefusal::NotReleasable,
+        "words-refused" => CustodyRefusal::Refused {
+            reason: "these are not 12 words that belong together".into(),
+        },
+        "profile-refused" => CustodyRefusal::Refused {
+            reason: "that profile name is taken, or this machine already has that persona".into(),
+        },
+        "clock-behind" => CustodyRefusal::Refused {
+            reason: "this machine's clock is behind what it has already signed".into(),
+        },
+        "root-replaced" => CustodyRefusal::Refused {
+            reason: "this persona was restored elsewhere, and this machine no longer signs for it".into(),
+        },
         "no-device-identity" => CustodyRefusal::Refused {
             reason: "this machine has no device name yet: set the app's device label".into(),
         },

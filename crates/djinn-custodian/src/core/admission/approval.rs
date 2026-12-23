@@ -326,6 +326,11 @@ impl Core {
                     digest(&payload.0),
                 ),
             ),
+            Operation::SeatPersona { profile, .. } => self.coarse(
+                principal,
+                |g| matches!(g, Grant::Manage { .. }),
+                ("seat-persona", profile.clone(), String::new(), String::new()),
+            ),
             Operation::HasProfile { profile } => self.coarse(
                 principal,
                 |g| matches!(g, Grant::Manage { .. }),

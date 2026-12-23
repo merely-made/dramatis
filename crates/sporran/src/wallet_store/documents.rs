@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
+use insigne::document::root::SignedRoot;
 use personae::PersonaId;
 
 use super::io::save_bytes_atomic;
@@ -23,6 +24,18 @@ pub fn persona_document_path(data_root: &Path, persona: PersonaId) -> PathBuf {
 
 pub fn root_record_path(data_root: &Path, persona: PersonaId) -> PathBuf {
     documents_dir(data_root, persona).join(ROOT_RECORD_FILENAME)
+}
+
+pub fn load_root_record(data_root: &Path, persona: PersonaId) -> io::Result<Option<SignedRoot>> {
+    let Some(text) = load_document(&root_record_path(data_root, persona))? else {
+        return Ok(None);
+    };
+    let invalid = |error: String| io::Error::new(io::ErrorKind::InvalidData, error);
+    let root = SignedRoot::parse(&text).map_err(|error| invalid(error.to_string()))?;
+    match PersonaId::for_master(root.record().persona()) == persona {
+        true => Ok(Some(root)),
+        false => Err(invalid("the root record is another persona's".into())),
+    }
 }
 
 pub fn device_document_path(data_root: &Path, persona: PersonaId, tag: &str) -> PathBuf {

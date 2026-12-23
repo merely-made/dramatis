@@ -1,9 +1,10 @@
 use super::*;
 use castellan_client::custody::{CustodyEpoch, PairingCall, PairingMade, ResidentStatus};
 use custody_wire::contract::Status;
-use dramatis::view::VaultProtectionView;
+use personae::recovery_phrase::RecoveryPhrase;
+use crate::custody_host::PersonaKeys;
 
-fn epoch(status: &Status) -> Result<CustodyEpoch, CustodyRefusal> {
+pub(super) fn epoch(status: &Status) -> Result<CustodyEpoch, CustodyRefusal> {
     let epoch = CustodyEpoch {
         instance: status.instance.clone(),
         generation: status.generation,
@@ -36,28 +37,7 @@ impl ResidentCustody for RemoteHost {
         &self,
         wallet_root: Option<&Path>,
     ) -> Result<ResidentStatus, CustodyRefusal> {
-        let status = self.read_status(Duration::from_secs(2))?;
-        let custody_epoch = Some(epoch(&status)?);
-        let (lock, persona_public_key, wallet_public_key) = if status.locked {
-            (VaultLockView::Locked, None, None)
-        } else {
-            (VaultLockView::Unlocked, status.master_public_key, status.wallet_public_key)
-        };
-        let (persona_public_key, wallet_public_key) = match self.wanted.mismatch() {
-            Some(_) => (None, None),
-            None => (persona_public_key, wallet_public_key),
-        };
-        Ok(ResidentStatus {
-            lock,
-            protection: VaultProtectionView::Passphrase,
-            profile: status.profile.map(ProfileId),
-            persona_public_key,
-            wallet_public_key,
-            wallet_root: wallet_root.map(Path::to_owned),
-            custody_epoch,
-            wallet_carry: status.wallet_carry,
-            profile_mismatch: self.wanted.mismatch(),
-        })
+        self.reported(wallet_root)
     }
     fn snapshot(&self) -> std::io::Result<IdentitySurfaceSnapshot> {
         match self.call(Operation::Snapshot {}, NONINTERACTIVE) {
@@ -129,7 +109,7 @@ impl ResidentCustody for RemoteHost {
             .map(|salt| Ok((salt.clone(), self.attest_derived_key(salt)?)))
             .collect::<Result<Vec<_>, IdentityError>>()?;
         let signer = Arc::new(KeptByCustodian(self.me.clone()));
-        let captured = Arc::new(RetainedKeys::kept_elsewhere(master, attested, signer)?);
+        let captured = Arc::new(RetainedKeys::kept_elsewhere(master, attested, signer)?.under(self.persona_public_key()));
         retained.retain(|kept| kept.master_public_key() == master);
         retained.push(Arc::clone(&captured));
         Ok(captured)
@@ -314,9 +294,22 @@ impl ResidentCustody for RemoteHost {
             profile: profile.map(|p| p.0.clone()),
         };
         match self.call(operation, NONINTERACTIVE)? {
-            Answer::PublicKey { key } => Ok(key),
+            Answer::PublicKey { key, .. } => Ok(key),
             _ => Err(unexpected()),
         }
+    }
+
+    fn persona_keys(&self, profile: Option<&ProfileId>) -> Result<PersonaKeys, CustodyRefusal> {
+        self.keys_of(profile)
+    }
+
+    fn seat_persona(
+        &self,
+        profile: &ProfileId,
+        display_name: &str,
+        phrase: &RecoveryPhrase,
+    ) -> Result<[u8; 32], CustodyRefusal> {
+        self.seat(profile, display_name, phrase)
     }
 
     fn vault_command(

@@ -8,7 +8,7 @@ use ed25519_dalek::Signer;
 use insigne::document::PersonaError;
 use insigne::document::directory::{Directory, Taken, Unlisted};
 use insigne::document::persona::PersonaDocument;
-use insigne::document::root::RootRecord;
+use insigne::document::root::{RootRecord, SignedRoot};
 use insigne::persona_uuid;
 use persona_common::{
     CREATED, TAG_A, TAG_B, array, device, edited, key, public, sign_device, sign_object_as,
@@ -31,8 +31,16 @@ fn sign_record(record: &RootRecord, by: u8, created: &str) -> String {
     text(signed.unwrap())
 }
 
+fn held(root: u8, created: &str) -> SignedRoot {
+    SignedRoot::parse(&sign_record(&record(root), WORDS, created)).unwrap()
+}
+
 fn listing(root: u8) -> PersonaDocument {
-    PersonaDocument::under(&record(root))
+    listing_at(root, CREATED)
+}
+
+fn listing_at(root: u8, recorded: &str) -> PersonaDocument {
+    PersonaDocument::under(&held(root, recorded))
         .with_device(TAG_A, public(2))
         .and_then(|document| document.with_device(TAG_B, public(3)))
         .unwrap()
@@ -45,12 +53,8 @@ fn sign_listing(document: &PersonaDocument, root: u8, created: &str) -> String {
 
 fn directory() -> Directory {
     let mut directory = Directory::new();
-    let texts = (
-        sign_record(&record(ROOT), WORDS, CREATED),
-        sign_listing(&listing(ROOT), ROOT, CREATED),
-    );
-    assert_eq!(directory.take_root(&texts.0), Ok(Taken::Stored));
-    assert_eq!(directory.take_persona(&texts.1), Ok(Taken::Stored));
+    let text = sign_listing(&listing(ROOT), ROOT, CREATED);
+    assert_eq!(directory.take_persona(&text), Ok(Taken::Stored));
     for tag in [TAG_A, TAG_B] {
         let text = sign_device(&device(&listing(ROOT), tag));
         assert_eq!(directory.take_device(&text), Ok(Taken::Stored));
@@ -67,7 +71,7 @@ fn the_persona_keeps_its_name_whatever_root_acts() {
         assert_eq!(document.controller(), &public(WORDS));
         assert_eq!(document.signing_key(), &public(root));
         let text = sign_listing(&document, root, CREATED);
-        let read = PersonaDocument::parse_signed_under(&text, &record(root)).unwrap();
+        let read = PersonaDocument::parse_signed(&text).unwrap();
         assert_eq!(read.document(), &document);
     }
     assert_eq!(record(ROOT).id(), record(NEXT).id());
@@ -83,49 +87,52 @@ fn a_replaced_root_is_shut_out_whatever_time_it_writes() {
     let stolen = sign_listing(&listing(ROOT), ROOT, FAR_LATER);
     assert_eq!(directory.take_persona(&stolen), Ok(Taken::Stored));
 
-    let replacement = sign_record(&record(NEXT), WORDS, LATER);
-    assert_eq!(directory.take_root(&replacement), Ok(Taken::Stored));
-    assert!(directory.persona(&persona).is_none());
-    assert_eq!(directory.author(&public(10)).err(), Some(Unlisted::Absent));
-    assert!(directory.take_persona(&stolen).is_err());
-
-    let only_b = PersonaDocument::under(&record(NEXT))
+    let replacement = held(NEXT, LATER);
+    let only_b = PersonaDocument::under(&replacement)
         .with_device(TAG_B, public(3))
         .unwrap();
     let text = sign_listing(&only_b, NEXT, LATER);
     assert_eq!(directory.take_persona(&text), Ok(Taken::Stored));
+    assert_eq!(directory.author(&public(10)).err(), Some(Unlisted::Absent));
     let kept = sign_device(&device(&listing(ROOT), TAG_B));
-    assert_eq!(directory.take_device(&kept), Ok(Taken::Stored));
+    assert_eq!(directory.take_device(&kept), Ok(Taken::Kept));
     let listed = directory.author(&public(20)).unwrap();
     assert_eq!(listed.persona(), persona);
     assert_eq!((listed.master(), listed.root()), (&public(WORDS), &public(NEXT)));
     let dropped = sign_device(&device(&listing(ROOT), TAG_A));
     assert!(directory.take_device(&dropped).is_err());
 
-    let old = sign_record(&record(ROOT), WORDS, CREATED);
-    assert_eq!(directory.take_root(&old), Ok(Taken::Kept));
-    assert!(directory.take_persona(&stolen).is_err());
-    assert_eq!(directory.root_text(&persona), Some(replacement.as_str()));
+    assert_eq!(directory.take_persona(&stolen), Err(PersonaError::RootReplaced));
+    assert_eq!(directory.root(&persona), Some(&replacement));
 }
 
 #[test]
 fn a_root_cannot_name_its_successor() {
-    let object = record(NEXT).to_object();
+    let forged = sign_object_as(&key(ROOT), record(NEXT).to_object());
+    assert_eq!(SignedRoot::parse(&forged), Err(PersonaError::SignerNotController));
+    let mut object = listing(NEXT).to_object();
+    object.insert("rootRecord".into(), serde_json::from_str(&forged).unwrap());
+    let url = record(NEXT).method_url();
+    let text = sign_object_under_at(&url, &key(NEXT), object, Some(LATER));
     let mut directory = directory();
-    assert_eq!(
-        directory.take_root(&sign_object_as(&key(ROOT), object)),
-        Err(PersonaError::SignerNotController)
-    );
+    assert_eq!(directory.take_persona(&text), Err(PersonaError::SignerNotController));
     assert!(directory.author(&public(10)).is_ok());
 }
 
 #[test]
 fn a_persona_under_a_root_needs_its_record_and_takes_no_plain_document() {
-    let text = sign_listing(&listing(ROOT), ROOT, CREATED);
-    assert!(matches!(
-        Directory::new().take_persona(&text),
-        Err(PersonaError::RootNotHeld(_))
-    ));
+    let mut object = listing(ROOT).to_object();
+    object.remove("rootRecord");
+    let url = record(ROOT).method_url();
+    let bare = sign_object_under_at(&url, &key(ROOT), object, Some(CREATED));
+    assert!(PersonaDocument::parse_signed(&bare).is_err());
+    let mut object = listing(ROOT).to_object();
+    object.insert("rootRecord".into(), json!("elsewhere"));
+    let text = sign_object_under_at(&url, &key(ROOT), object, Some(CREATED));
+    assert!(PersonaDocument::parse_signed(&text).is_err());
+    let mut object = listing(ROOT).to_object();
+    object.insert("rootRecord".into(), held(NEXT, LATER).object().clone().into());
+    let text = sign_object_under_at(&url, &key(ROOT), object, Some(CREATED));
     assert!(PersonaDocument::parse_signed(&text).is_err());
 
     let plain = PersonaDocument::new(public(WORDS));
@@ -134,22 +141,25 @@ fn a_persona_under_a_root_needs_its_record_and_takes_no_plain_document() {
         directory().take_persona(&text),
         Err(PersonaError::UnderARoot)
     );
-    assert_eq!(Directory::new().take_persona(&text), Ok(Taken::Stored));
+    let mut directory = Directory::new();
+    assert_eq!(directory.take_persona(&text), Ok(Taken::Stored));
+    let rooted = sign_listing(&listing(ROOT), ROOT, CREATED);
+    assert_eq!(directory.take_persona(&rooted), Ok(Taken::Stored));
 }
 
 #[test]
 fn a_record_that_repeats_the_root_changes_nothing_else() {
     let mut directory = directory();
-    let again = sign_record(&record(ROOT), WORDS, LATER);
-    assert_eq!(directory.take_root(&again), Ok(Taken::Stored));
+    let again = sign_listing(&listing_at(ROOT, LATER), ROOT, LATER);
+    assert_eq!(directory.take_persona(&again), Ok(Taken::Stored));
     assert!(directory.author(&public(10)).is_ok());
-    let tie = sign_record(&record(NEXT), WORDS, LATER);
+    let tie = sign_listing(&listing_at(NEXT, LATER), NEXT, FAR_LATER);
     assert_eq!(
-        directory.take_root(&tie),
+        directory.take_persona(&tie),
         Err(PersonaError::SameTimeDifferentContent)
     );
     assert!(directory.forget(&persona_uuid(&public(WORDS))));
-    assert_eq!(directory.root_text(&persona_uuid(&public(WORDS))), None);
+    assert_eq!(directory.root(&persona_uuid(&public(WORDS))), None);
 }
 
 #[test]

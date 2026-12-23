@@ -7,8 +7,8 @@ use super::controlled::{
 use super::dated::{created_of, is_utc_seconds};
 use super::did_key::{did_key, public_key_from_did_key, verification_method};
 use super::{
-    CheckedDocument, Dated, DocumentError, Expectations, PersonaError, ProofOptions, SignError,
-    SignedDocument, sign,
+    CheckedDocument, Dated, DocumentError, Expectations, Outranks, PersonaError, ProofOptions,
+    SignError, SignedDocument, sign,
 };
 
 const ROOT: &str = "root";
@@ -25,6 +25,53 @@ const MEMBERS: [&str; 5] = [
 pub struct RootRecord {
     persona: [u8; 32],
     root: [u8; 32],
+}
+
+impl Outranks for RootRecord {}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SignedRoot {
+    read: Dated<RootRecord>,
+    signed: Map<String, Value>,
+}
+
+impl SignedRoot {
+    pub fn parse(text: &str) -> Result<Self, PersonaError> {
+        Self::read(SignedDocument::parse(text)?)
+    }
+
+    pub fn from_object(signed: Map<String, Value>) -> Result<Self, PersonaError> {
+        Self::read(SignedDocument::from_object(signed)?)
+    }
+
+    fn read(signed: SignedDocument) -> Result<Self, PersonaError> {
+        Ok(Self {
+            read: RootRecord::read_signed(&signed)?,
+            signed: signed.as_object().clone(),
+        })
+    }
+
+    pub const fn record(&self) -> &RootRecord {
+        self.read.document()
+    }
+
+    pub fn created(&self) -> &str {
+        self.read.created()
+    }
+
+    pub const fn object(&self) -> &Map<String, Value> {
+        &self.signed
+    }
+
+    pub fn replaces(&self, held: &Self) -> Result<bool, PersonaError> {
+        self.read.replaces(&held.read)
+    }
+}
+
+impl std::fmt::Display for SignedRoot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", Value::Object(self.signed.clone()))
+    }
 }
 
 impl RootRecord {
@@ -77,7 +124,11 @@ impl RootRecord {
     }
 
     pub fn parse_signed(text: &str) -> Result<Dated<Self>, PersonaError> {
-        let checked = SignedDocument::parse(text)?.check(&Expectations::purpose(PROOF_PURPOSE))?;
+        Self::read_signed(&SignedDocument::parse(text)?)
+    }
+
+    fn read_signed(signed: &SignedDocument) -> Result<Dated<Self>, PersonaError> {
+        let checked = signed.check(&Expectations::purpose(PROOF_PURPOSE))?;
         let record = Self::from_checked(&checked)?;
         Ok(Dated::new(record, created_of(&checked)?))
     }

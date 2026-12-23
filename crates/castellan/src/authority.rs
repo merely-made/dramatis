@@ -311,6 +311,10 @@ impl<S: IdentityStorage + 'static> IdentityProvider for PersonaeHost<S> {
         IdentityProvider::master_public_key(&*self.vault.lock().unwrap())
     }
 
+    fn persona_public_key(&self) -> Ed25519PublicKey {
+        IdentityProvider::persona_public_key(&*self.vault.lock().unwrap())
+    }
+
     fn derive_keypair(&self, salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {
         self.vault.lock().unwrap().derive_keypair(salt)
     }

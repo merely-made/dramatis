@@ -163,7 +163,7 @@ impl CustodyIdentity {
             remaining(),
             |client| client.status(),
         )?;
-        let Some(master) = status
+        let Some(persona) = status
             .persona_public_key
             .filter(|_| status.lock == VaultLockView::Unlocked)
         else {
@@ -171,13 +171,17 @@ impl CustodyIdentity {
                 crate::custody::CustodyRefusal::Locked,
             ));
         };
-        let master = Ed25519PublicKey::from_bytes(&master).map_err(CustodyClientError::Release)?;
+        let master = status.root_public_key.unwrap_or(persona);
+        let [master, persona] = [master, persona].map(|key| Ed25519PublicKey::from_bytes(&key));
+        let master = master.map_err(CustodyClientError::Release)?;
+        let persona = persona.map_err(CustodyClientError::Release)?;
         let this = Self {
             endpoint: endpoint.to_owned(),
             app: app.clone(),
             declaration: declaration.clone(),
             requested_profile,
             master,
+            persona,
             status,
             jobs: Mutex::new(starting.sender.take()),
             job_thread: Mutex::new(starting.thread.take()),

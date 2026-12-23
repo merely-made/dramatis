@@ -1,26 +1,32 @@
 use std::fs;
 
 use castellan::custody::bootstrap::{self, Unlock};
-use castellan::custody::phrase::{ShownPhrase, seat_new_root};
+use castellan::custody::phrase::seat_new_root;
 use castellan::custody::roster::enroll_profile;
 use castellan::custody::{
     IdentityStorage, InMemoryStorage, Profile, ProfileMaster, UnlockMethod,
     UnlockMethods,
 };
 use custody_wire::Operation;
-use custody_wire::contract::Outcome;
-use custody_wire::secret::Bytes;
+use custody_wire::contract::{Answer, Outcome};
+use custody_wire::secret::{Bytes, Secret};
 use insigne::document::directory::{Directory, Taken};
 use insigne::document::persona::PersonaDocument;
-use insigne::document::root::RootRecord;
+use insigne::document::PersonaError;
+use insigne::document::root::SignedRoot;
 use personae::recovery_phrase::RecoveryPhrase;
 use personae::{IdentityError, IdentityProvider, PersonaId, ProfileId, ProfileSummary};
 use serde_json::json;
 use sporran::wallet_store::{persona_document_path, root_record_path};
 
-use super::h2_tests::{base, config, direct, wallet};
-use super::pairing_tests::{open, step};
+use super::h2_tests::{answer, base, config, direct, vault, wallet};
+use super::pairing_tests::{
+    compared, confirm, custodian, epoch_key, held, install, message, open, second_machine, step,
+};
+use crate::Refusal;
+use crate::wallet::documents::take_persona;
 use super::{Harness, PASSPHRASE, code, djinn};
+use crate::core::SessionId;
 
 const WORDS: &str =
     "legal winner thank year wave sausage worth useful legal winner thank yellow";
@@ -68,7 +74,6 @@ fn unlocked(dir: &tempfile::TempDir) {
         label: Bytes(b"mesh".to_vec()),
     };
     assert!(matches!(h.outcome(session, key), Outcome::Success { .. }));
-    assert_eq!(code(&step(&mut h, session, open())), "persona-under-root");
     assert!(matches!(
         h.outcome(session, Operation::Lock {}),
         Outcome::Success { .. }
@@ -89,18 +94,6 @@ fn texts(dir: &tempfile::TempDir) -> (String, String) {
 }
 
 #[test]
-fn words_are_given_only_when_some_are_typed_back() {
-    let shown = ShownPhrase::make().unwrap();
-    let words: Vec<_> = shown.words().collect();
-    let asked = shown.asked();
-    assert!(asked.windows(2).all(|pair| pair[0] < pair[1]) && asked[2] <= 12);
-    let shown = shown.confirm(["wrong", "wrong", "wrong"]).err().expect("refused");
-    let typed = asked.map(|place| format!(" {} ", words[place - 1].to_uppercase()));
-    let phrase = shown.confirm([&typed[0], &typed[1], &typed[2]]).ok().expect("confirmed");
-    assert_eq!(phrase.words().collect::<Vec<_>>(), words);
-}
-
-#[test]
 fn a_persona_made_with_words_is_named_by_them_and_signed_by_its_root() {
     let (dir, storage) = machine();
     seat(&dir, &*storage, EARLY);
@@ -112,9 +105,10 @@ fn a_persona_made_with_words_is_named_by_them_and_signed_by_its_root() {
     assert_eq!(vault.public_profile().persona_public_key, named.public_key());
 
     let (record, document) = texts(&dir);
-    let record = RootRecord::parse_signed(&record).unwrap();
-    assert_eq!(record.document().root(), &root);
-    let document = PersonaDocument::parse_signed_under(&document, record.document()).unwrap();
+    let record = SignedRoot::parse(&record).unwrap();
+    assert_eq!(record.record().root(), &root);
+    let document = PersonaDocument::parse_signed(&document).unwrap();
+    assert_eq!(document.document().root(), Some(&record));
     assert_eq!(document.document().signing_key(), &root);
     assert_eq!(document.document().devices().len(), 1);
 
@@ -142,18 +136,97 @@ fn words_bring_the_persona_back_and_shut_the_old_machine_out() {
 
     let (old, now) = (texts(&lost), texts(&new));
     let mut peer = Directory::new();
-    assert_eq!(peer.take_root(&old.0), Ok(Taken::Stored));
     assert_eq!(peer.take_persona(&old.1), Ok(Taken::Stored));
-    assert_eq!(peer.take_root(&now.0), Ok(Taken::Stored));
     assert_eq!(peer.take_persona(&now.1), Ok(Taken::Stored));
-    assert!(peer.take_persona(&old.1).is_err());
-    assert_eq!(peer.take_root(&old.0), Ok(Taken::Kept));
+    assert_eq!(peer.take_persona(&old.1), Err(PersonaError::RootReplaced));
     assert_eq!(peer.personas().collect::<Vec<_>>(), vec![*persona().as_uuid()]);
 
-    fs::write(root_record_path(&wallet(&lost), persona()), &now.0).unwrap();
-    fs::remove_file(persona_document_path(&wallet(&lost), persona())).unwrap();
+    let named = words().keypair().public_key().to_bytes();
+    assert_eq!(take_persona(&wallet(&lost), &now.1), Ok((named, true)));
+    assert_eq!(texts(&lost), now);
     unlocked(&lost);
-    assert!(!persona_document_path(&wallet(&lost), persona()).exists());
+    assert_eq!(texts(&lost), now);
+    assert_eq!(take_persona(&wallet(&new), &old.1), Err(Refusal("root-replaced")));
+    assert_eq!(texts(&new), now);
+}
+
+fn seat_through(h: &mut Harness, session: SessionId, profile: &str) -> Outcome {
+    let operation = Operation::SeatPersona {
+        profile: profile.into(),
+        display_name: "Words".into(),
+        words: Secret::copy_from(WORDS.as_bytes()),
+    };
+    h.outcome(session, operation)
+}
+
+#[test]
+fn the_custodian_makes_a_persona_from_words_and_opens_it() {
+    let dir = vault();
+    let (mut h, session) = custodian(&dir);
+    let named = words().keypair().public_key().to_bytes();
+    let bad = Operation::SeatPersona {
+        profile: "words".into(),
+        display_name: "Words".into(),
+        words: Secret::copy_from(b"legal winner"),
+    };
+    assert_eq!(code(&h.outcome(session, bad)), "words-refused");
+    assert_eq!(code(&seat_through(&mut h, session, "work")), "profile-refused");
+    assert_eq!(h.core.status().profile.as_deref(), Some("work"));
+    assert_eq!(h.core.status().persona_public_key, None);
+    assert_eq!(
+        answer(seat_through(&mut h, session, "words")),
+        Answer::PublicKey { key: named, persona: None }
+    );
+    let status = h.core.status();
+    assert_eq!(status.profile.as_deref(), Some("words"));
+    assert_eq!(status.persona_public_key, Some(named));
+    let root = status.master_public_key.unwrap();
+    assert_ne!(root, named);
+    let (text, _, tag) = held(&mut h, session, &persona().as_uuid().to_string());
+    let document = PersonaDocument::parse_signed(&text).unwrap().into_document();
+    assert_eq!((document.controller(), document.signing_key()), (&named, &root));
+    assert!(document.device_key(&tag).is_some());
+    assert_eq!(code(&seat_through(&mut h, session, "again")), "profile-refused");
+}
+
+#[test]
+fn a_persona_from_words_pairs_a_machine_until_the_words_are_used_again() {
+    let (first_dir, second_dir) = (vault(), second_machine());
+    let (mut first, a) = custodian(&first_dir);
+    let (mut second, b) = custodian(&second_dir);
+    let named = words().keypair().public_key().to_bytes();
+    assert!(matches!(seat_through(&mut first, a, "words"), Outcome::Success { .. }));
+    let old_root = first.core.status().master_public_key.unwrap();
+
+    let shown = compared(&mut first, a, &mut second, b);
+    let bundle = message(confirm(&mut first, a, &shown, true));
+    assert!(matches!(confirm(&mut second, b, &shown, true), Outcome::Success { .. }));
+    let installed = step(&mut second, b, install(bundle, "studio"));
+    assert!(matches!(installed, Outcome::Success { .. }), "{installed:?}");
+
+    let id = persona().as_uuid().to_string();
+    let (text, _, _) = held(&mut second, b, &id);
+    assert_eq!(text, held(&mut first, a, &id).0);
+    assert_eq!(epoch_key(&mut second, b, &id), epoch_key(&mut first, a, &id));
+    let roots = || -> Vec<[u8; 32]> {
+        let roots = sporran::wallet_grant::wallet_trusted_roots(&wallet(&second_dir), [9; 32]);
+        roots.unwrap().iter().map(|root| root.issuer).collect()
+    };
+    assert!(roots().contains(&old_root) && !roots().contains(&named));
+
+    let (third, storage) = machine();
+    let document = PersonaDocument::parse_signed(&text).unwrap();
+    let made = document.document().root().unwrap().created().to_string();
+    let later = crate::wallet::documents::system_clock(Some(&made)).unwrap();
+    seat(&third, &*storage, &later);
+    unlocked(&third);
+    let restored = texts(&third).1;
+    let take = Operation::TakePersonaDocument { document: restored };
+    assert_eq!(
+        answer(second.outcome(b, take)),
+        Answer::DocumentTaken { stored: true, listed: Some(false) }
+    );
+    assert!(!roots().contains(&old_root));
 }
 
 #[test]

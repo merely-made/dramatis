@@ -129,7 +129,7 @@ impl Core {
             } => self
                 .vault
                 .device_author_key(&persona, device_label.as_deref(), &label.0)
-                .map(|key| Answer::PublicKey { key }),
+                .map(|key| Answer::PublicKey { key, persona: None }),
             Operation::DeviceAuthorSign {
                 persona,
                 device_label,

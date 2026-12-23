@@ -19,6 +19,7 @@ fn a_call_and_its_answer_round_trip_as_json() {
         protection: VaultProtectionView::Ephemeral,
         profile: Some(ProfileId("default".into())),
         persona_public_key: None,
+        root_public_key: None,
         wallet_public_key: Some([3; 32]),
         wallet_root: None,
         wallet_carry: None,

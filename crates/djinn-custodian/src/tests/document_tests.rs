@@ -210,7 +210,7 @@ fn an_app_sets_the_entries_of_the_labels_its_grant_names() {
     let (mut h, session) = custodian(&dir);
     let mesh = entry("mesh", true, true, &[("iroh", "IrohEndpoint", "node-id")]);
     let own = published(&mut h, session, vec![mesh]);
-    let Answer::PublicKey { key: author } = answer(h.outcome(session, device_key(b"mesh", true)))
+    let Answer::PublicKey { key: author, .. } = answer(h.outcome(session, device_key(b"mesh", true)))
     else {
         panic!()
     };

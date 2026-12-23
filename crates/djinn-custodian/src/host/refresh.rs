@@ -1,4 +1,4 @@
-use personae::PersonaId;
+use personae::{IdentityProvider as _, PersonaId};
 
 use super::{HostCustody, Refusal};
 use crate::wallet::documents;

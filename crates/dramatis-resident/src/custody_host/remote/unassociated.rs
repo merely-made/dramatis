@@ -7,7 +7,7 @@ impl RemoteHost {
         let action = UnassociatedAction::Create {
             owner: owner.into(),
         };
-        let Answer::PublicKey { key } = self.call(Operation::Unassociated { action }, PROMPTED)?
+        let Answer::PublicKey { key, .. } = self.call(Operation::Unassociated { action }, PROMPTED)?
         else {
             return Err(unexpected());
         };

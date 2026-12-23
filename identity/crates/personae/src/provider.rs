@@ -22,6 +22,10 @@ impl AttestationKeys for DerivedKeyAttestation {
 pub trait IdentityProvider: Send + Sync {
     fn master_public_key(&self) -> Ed25519PublicKey;
 
+    fn persona_public_key(&self) -> Ed25519PublicKey {
+        self.master_public_key()
+    }
+
     fn derive_keypair(&self, salt: &[u8]) -> Result<Ed25519Keypair, IdentityError>;
 
     fn derived_keypair(&self, salt: &[u8]) -> Result<DerivedKeypair, IdentityError> {
@@ -52,6 +56,10 @@ pub trait IdentityProvider: Send + Sync {
 impl<T: IdentityProvider + ?Sized> IdentityProvider for std::sync::Arc<T> {
     fn master_public_key(&self) -> Ed25519PublicKey {
         (**self).master_public_key()
+    }
+
+    fn persona_public_key(&self) -> Ed25519PublicKey {
+        (**self).persona_public_key()
     }
 
     fn derive_keypair(&self, salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {
@@ -95,19 +103,27 @@ pub fn attest_derived_key(master: &Ed25519Keypair, salt: &[u8]) -> DerivedKeyAtt
 
 pub struct InMemoryProvider {
     master: Ed25519Keypair,
+    persona: Option<Ed25519PublicKey>,
 }
 
 impl InMemoryProvider {
     pub fn random() -> Self {
         Self {
             master: Ed25519Keypair::generate(),
+            persona: None,
         }
     }
 
     pub fn from_seed(seed: [u8; 32]) -> Self {
         Self {
             master: Ed25519Keypair::from_seed(seed),
+            persona: None,
         }
+    }
+
+    pub fn under(mut self, persona: Ed25519PublicKey) -> Self {
+        self.persona = Some(persona);
+        self
     }
 
     pub fn master_keypair(&self) -> &Ed25519Keypair {
@@ -118,6 +134,10 @@ impl InMemoryProvider {
 impl IdentityProvider for InMemoryProvider {
     fn master_public_key(&self) -> Ed25519PublicKey {
         self.master.public_key()
+    }
+
+    fn persona_public_key(&self) -> Ed25519PublicKey {
+        self.persona.unwrap_or_else(|| self.master.public_key())
     }
 
     fn derive_keypair(&self, salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {

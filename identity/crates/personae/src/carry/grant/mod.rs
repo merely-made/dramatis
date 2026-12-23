@@ -93,7 +93,7 @@ pub(crate) fn persona_master<P: IdentityProvider>(
     persona: PersonaId,
 ) -> Result<P, DelegationError> {
     let master = lookup(persona)?;
-    if PersonaId::for_master(&master.master_public_key().to_bytes()) != persona {
+    if PersonaId::for_master(&master.persona_public_key().to_bytes()) != persona {
         return Err(DelegationError::WrongIssuer);
     }
     Ok(master)

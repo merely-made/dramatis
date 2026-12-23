@@ -56,6 +56,10 @@ impl Keeper {
         &self.host
     }
 
+    pub(crate) fn ui(&self) -> &dyn NativeIdentityUi {
+        self.ui.as_ref()
+    }
+
     pub(crate) fn change_passphrase_native(
         &self,
     ) -> dramatis::authentication::PassphraseChangeReceiptV1 {

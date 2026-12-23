@@ -132,6 +132,7 @@ impl Core {
             locked: self.vault.is_locked(),
             profile: self.vault.profile().map(str::to_string),
             master_public_key: self.vault.master_public_key(),
+            persona_public_key: self.vault.persona_public_key(),
             protection,
             wallet_public_key: self.vault.wallet_public_key(),
             wallet_carry: self.vault.wallet_carry(),

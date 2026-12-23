@@ -36,7 +36,7 @@ impl ProfileMaster {
     }
 
     pub fn provider(&self) -> Result<InMemoryProvider, IdentityError> {
-        Ok(InMemoryProvider::from_seed(self.held()?.to_seed()))
+        Ok(InMemoryProvider::from_seed(self.held()?.to_seed()).under(self.persona_key()))
     }
 
     pub(crate) fn to_stored(&self) -> (Option<[u8; 32]>, Option<[u8; 32]>) {

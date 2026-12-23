@@ -321,6 +321,7 @@ fn answer_name(answer: &CustodyAnswer) -> &'static str {
         CustodyAnswer::DocumentTaken(_) => "a taken document",
         CustodyAnswer::Refresh { .. } => "a refresh message",
         CustodyAnswer::Refreshed(_) => "an installed refresh",
+        CustodyAnswer::PersonaSeated { .. } => "a persona made or restored",
     }
 }
 
@@ -465,6 +466,7 @@ mod documents;
 mod roster;
 mod unassociated;
 mod pairing;
+mod persona_words;
 mod refresh;
 
 pub use blocking::BlockingCustodyClient;

@@ -118,6 +118,7 @@ pub enum Operation {
     TakePersonaDocument { document: String },
     MakeRefresh { device_id: String },
     InstallRefresh { message: Bytes },
+    SeatPersona { profile: String, display_name: String, words: Secret },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -276,6 +277,8 @@ pub enum Answer {
     PublicKey {
         #[serde(with = "fixed")]
         key: [u8; 32],
+        #[serde(with = "fixed_opt", default, skip_serializing_if = "Option::is_none")]
+        persona: Option<[u8; 32]>,
     },
     Bool {
         value: bool,
@@ -354,6 +357,8 @@ pub struct Status {
     pub wallet_public_key: Option<[u8; 32]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wallet_carry: Option<String>,
+    #[serde(with = "fixed_opt", default, skip_serializing_if = "Option::is_none")]
+    pub persona_public_key: Option<[u8; 32]>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

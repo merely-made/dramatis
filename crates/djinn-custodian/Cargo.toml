@@ -30,7 +30,7 @@ uuid.workspace = true
 insigne = { workspace = true, features = ["verify", "document"] }
 humantime = "2"
 notochord.workspace = true
-personae.workspace = true
+personae = { workspace = true, features = ["recovery-phrase"] }
 base64.workspace = true
 blake3.workspace = true
 getrandom = "0.4"

@@ -23,6 +23,7 @@ struct RetainedKey {
 
 pub struct RetainedKeys {
     master: Ed25519PublicKey,
+    persona: Ed25519PublicKey,
     keys: Vec<RetainedKey>,
     signer: Option<Arc<dyn RetainedSigner>>,
 }
@@ -44,6 +45,7 @@ impl RetainedKeys {
         }
         Ok(Self {
             master: provider.master_public_key(),
+            persona: provider.persona_public_key(),
             keys,
             signer: None,
         })
@@ -74,9 +76,15 @@ impl RetainedKeys {
         }
         Ok(Self {
             master,
+            persona: master,
             keys,
             signer: Some(signer),
         })
+    }
+
+    pub fn under(mut self, persona: Ed25519PublicKey) -> Self {
+        self.persona = persona;
+        self
     }
 
     pub fn holds(&self, salts: &[Vec<u8>]) -> bool {
@@ -106,6 +114,10 @@ impl std::fmt::Debug for RetainedKeys {
 impl IdentityProvider for RetainedKeys {
     fn master_public_key(&self) -> Ed25519PublicKey {
         self.master
+    }
+
+    fn persona_public_key(&self) -> Ed25519PublicKey {
+        self.persona
     }
 
     fn derive_keypair(&self, salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {

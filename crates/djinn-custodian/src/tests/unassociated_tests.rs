@@ -12,7 +12,7 @@ fn act(action: UnassociatedAction) -> Operation {
 }
 
 fn create(h: &mut Harness, session: u64) -> [u8; 32] {
-    let Answer::PublicKey { key } = answer(h.outcome(session, act(UnassociatedAction::Create { owner: "app".into() }))) else { panic!() };
+    let Answer::PublicKey { key, .. } = answer(h.outcome(session, act(UnassociatedAction::Create { owner: "app".into() }))) else { panic!() };
     key
 }
 
@@ -34,7 +34,7 @@ fn a_custodied_unassociated_key_signs_releases_and_links_to_nothing() {
     assert_eq!((public_key, attestation), (public, None), "no attestation: nothing ties it to a root");
     assert!(Ed25519PublicKey::from_bytes(&public).unwrap().verify(b"edition", &Ed25519Signature::from_bytes(&signature)));
 
-    let Answer::PublicKey { key: master } = answer(h.outcome(session, Operation::PublicKey { source: custody_wire::contract::Source::Persona, profile: None })) else { panic!() };
+    let Answer::PublicKey { key: master, .. } = answer(h.outcome(session, Operation::PublicKey { source: custody_wire::contract::Source::Persona, profile: None })) else { panic!() };
     assert_ne!(master, public);
 
     let files: Vec<_> = walk(&dir.path().join("vault").join("unassociated"));

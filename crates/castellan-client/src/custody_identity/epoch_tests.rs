@@ -11,11 +11,13 @@ pub(super) fn actorless_fixture() -> (CustodyIdentity, mpsc::Receiver<Job>) {
         declaration: None,
         requested_profile: None,
         master,
+        persona: master,
         status: ResidentStatus {
             lock: VaultLockView::Unlocked,
             protection: dramatis::view::VaultProtectionView::Ephemeral,
             profile: Some(ProfileId("test".into())),
             persona_public_key: Some(master.to_bytes()),
+            root_public_key: None,
             wallet_public_key: None,
             wallet_root: None,
             custody_epoch: None,

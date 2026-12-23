@@ -11,7 +11,7 @@ categories = ["authentication"]
 
 [dependencies]
 personae.workspace = true
-insigne = { workspace = true, features = ["verify"] }
+insigne = { workspace = true, features = ["document", "verify"] }
 notochord.workspace = true
 muniment.workspace = true
 eidetic.workspace = true

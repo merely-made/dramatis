@@ -193,6 +193,14 @@ pub(crate) async fn answer(
                 .map_err(refused)?;
             Ok(CustodyAnswer::Done)
         },
+        CustodyCall::CreatePersonaWithWords { profile, display_name } => {
+            unlocked(&keeper)?;
+            words(keeper, profile, display_name, crate::persona_words::create).await
+        },
+        CustodyCall::RestorePersonaFromWords { profile, display_name } => {
+            unlocked(&keeper)?;
+            words(keeper, profile, display_name, crate::persona_words::restore).await
+        },
         CustodyCall::Release { source, salts } => {
             unlocked(&keeper)?;
             release(&keeper, &app, &authority, source, None, salts).await
@@ -223,11 +231,11 @@ pub(crate) async fn answer(
                     let mut status = status(&keeper)?;
                     let host = Arc::clone(keeper.host());
                     let named = profile.clone();
-                    status.persona_public_key = Some(
-                        tokio::task::spawn_blocking(move || host.root_public_key(source, Some(&named)))
-                            .await
-                            .map_err(failed)??,
-                    );
+                    let keys = tokio::task::spawn_blocking(move || host.persona_keys(Some(&named)))
+                        .await
+                        .map_err(failed)??;
+                    status.persona_public_key = Some(keys.persona);
+                    status.root_public_key = (keys.root != keys.persona).then_some(keys.root);
                     status.profile = Some(profile);
                     Ok(CustodyAnswer::Status(status))
                 },
@@ -342,6 +350,20 @@ pub(crate) async fn answer(
     }
 }
 
+type WithWords = fn(&Keeper, &ProfileId, &str) -> Result<[u8; 32], CustodyRefusal>;
+
+async fn words(
+    keeper: Arc<Keeper>,
+    profile: ProfileId,
+    display_name: String,
+    act: WithWords,
+) -> Result<CustodyAnswer, CustodyRefusal> {
+    tokio::task::spawn_blocking(move || act(&keeper, &profile, &display_name))
+        .await
+        .map_err(failed)?
+        .map(|persona_public_key| CustodyAnswer::PersonaSeated { persona_public_key })
+}
+
 fn call_name(call: &CustodyCall) -> &'static str {
     match call {
         CustodyCall::Payload(_) => "retained_payload",
@@ -374,6 +396,8 @@ fn call_name(call: &CustodyCall) -> &'static str {
         CustodyCall::TakePersonaDocument { .. } => "take_persona_document",
         CustodyCall::MakeRefresh { .. } => "make_refresh",
         CustodyCall::InstallRefresh { .. } => "install_refresh",
+        CustodyCall::CreatePersonaWithWords { .. } => "create_persona_with_words",
+        CustodyCall::RestorePersonaFromWords { .. } => "restore_persona_from_words",
     }
 }
 

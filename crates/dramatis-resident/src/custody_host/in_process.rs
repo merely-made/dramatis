@@ -8,10 +8,11 @@ use custody_wire::secret::Bytes;
 use dramatis::authentication::PassphraseChangeFailureV1;
 use dramatis::intents::{CreateProfileIntentV1, SwitchProfileIntentV1};
 use castellan_client::custody::{CustodyRefusal, DeviceEntry, EpochKeyRequest, KeySource, PersonaDocuments, ReleasedDeviceKey, ReleasedEpochKey, ReleasedSecret, StationGrantRequest, TakenDocument};
-use djinn_custodian::wallet::documents::system_clock;
+use djinn_custodian::wallet::documents::{next_root_time, system_clock};
 use djinn_custodian::wallet::publish;
 use castellan_client::custody_payload::{PayloadBytes, PayloadOperation as AppPayload, PayloadRequest, PayloadResult};
 use dramatis::view::{IdentitySurfaceSnapshot, VaultLockView};
+use personae::recovery_phrase::RecoveryPhrase;
 use personae::{IdentityError, IdentityProvider, InMemoryProvider, PersonaId, ProfileId, RetainedKeys};
 
 use super::{LockHolder, ResidentCustody, VaultOutput, WalletPublic, refusal};
@@ -69,6 +70,10 @@ struct Borrowed<'a, S: IdentityStorage + 'static>(&'a PersonaeHost<S>);
 impl<S: IdentityStorage + 'static> IdentityProvider for Borrowed<'_, S> {
     fn master_public_key(&self) -> personae::Ed25519PublicKey {
         self.0.master_public_key()
+    }
+
+    fn persona_public_key(&self) -> personae::Ed25519PublicKey {
+        self.0.persona_public_key()
     }
 
     fn derive_keypair(&self, salt: &[u8]) -> Result<personae::Ed25519Keypair, IdentityError> {
@@ -160,6 +165,20 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
 
     fn create_profile(&self, intent: CreateProfileIntentV1) -> Result<(), String> {
         PersonaeHost::create_profile(self, intent).map(|_| ()).map_err(|e| e.to_string())
+    }
+
+    fn seat_persona(&self, profile: &ProfileId, display_name: &str, phrase: &RecoveryPhrase) -> Result<[u8; 32], CustodyRefusal> {
+        let root = self.data_root().ok_or(CustodyRefusal::NoWallet)?;
+        let persona = phrase.keypair().public_key().to_bytes();
+        let created = next_root_time(root, PersonaId::for_master(&persona)).map_err(wallet_refusal)?;
+        let named = CreateProfileIntentV1 { id: profile.0.clone(), display_name: display_name.into() };
+        PersonaeHost::seat_persona(self, named, phrase, &created).map_err(|error| CustodyRefusal::Refused { reason: error.to_string() })?;
+        Ok(persona)
+    }
+
+    fn persona_keys(&self, profile: Option<&ProfileId>) -> Result<super::PersonaKeys, CustodyRefusal> {
+        let provider = provider(self, KeySource::Persona, profile, self.data_root())?;
+        Ok(super::PersonaKeys { root: provider.master_public_key().to_bytes(), persona: provider.persona_public_key().to_bytes() })
     }
 
     fn release(&self, source: KeySource, profile: Option<&ProfileId>, salts: &[Vec<u8>]) -> Result<([u8; 32], Vec<ReleasedSecret>), CustodyRefusal> {

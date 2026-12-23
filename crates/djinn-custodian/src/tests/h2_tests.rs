@@ -141,7 +141,7 @@ fn derived_keys_of_either_root_are_answered_where_the_key_is() {
     assert_eq!(public_key, derived);
     assert!(personae::Ed25519PublicKey::from_bytes(&public_key).unwrap().verify(b"act", &personae::Ed25519Signature::from_bytes(&signature)));
     let home_key = Operation::PublicKey { source: Source::Persona, profile: Some("home".into()) };
-    assert!(matches!(answer(h.outcome(session, home_key)), Answer::PublicKey { key } if key == direct(dir.path(), "home").master_public_key().to_bytes()));
+    assert!(matches!(answer(h.outcome(session, home_key)), Answer::PublicKey { key, .. } if key == direct(dir.path(), "home").master_public_key().to_bytes()));
 
     let work_root = personae::carry::PersonaChainRoot(work.master_public_key().to_bytes());
     let seed = castellan::custody::wallet::ensure_wallet_state(&wallet(&dir), work_root, "fixture").unwrap();

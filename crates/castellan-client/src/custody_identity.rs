@@ -73,6 +73,7 @@ pub struct CustodyIdentity {
     declaration: Option<AppDeclaration>,
     requested_profile: Option<ProfileId>,
     master: Ed25519PublicKey,
+    persona: Ed25519PublicKey,
     status: ResidentStatus,
     jobs: Mutex<Option<mpsc::Sender<Job>>>,
     job_thread: Mutex<Option<std::thread::JoinHandle<()>>>,
@@ -158,6 +159,26 @@ impl CustodyIdentity {
                 display_name,
             })?)
         })
+    }
+
+    pub fn create_persona_with_words(
+        &self,
+        profile: ProfileId,
+        display_name: impl Into<String>,
+    ) -> Result<[u8; 32], CustodyClientError> {
+        let display_name = display_name.into();
+        self.forget();
+        self.ask(move |client| client.create_persona_with_words(profile, display_name))
+    }
+
+    pub fn restore_persona_from_words(
+        &self,
+        profile: ProfileId,
+        display_name: impl Into<String>,
+    ) -> Result<[u8; 32], CustodyClientError> {
+        let display_name = display_name.into();
+        self.forget();
+        self.ask(move |client| client.restore_persona_from_words(profile, display_name))
     }
 
     pub fn sign(&self, salt: &[u8], message: &[u8]) -> Result<([u8; 32], Vec<u8>), IdentityError> {
@@ -321,6 +342,10 @@ impl std::fmt::Debug for CustodyIdentity {
 impl IdentityProvider for CustodyIdentity {
     fn master_public_key(&self) -> Ed25519PublicKey {
         self.master
+    }
+
+    fn persona_public_key(&self) -> Ed25519PublicKey {
+        self.persona
     }
 
     fn derive_keypair(&self, _salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {

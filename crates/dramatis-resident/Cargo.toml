@@ -23,7 +23,7 @@ eidetic.workspace = true
 insigne = { workspace = true, features = ["verify"] }
 notochord.workspace = true
 ostiary = { workspace = true, features = ["native"] }
-personae.workspace = true
+personae = { workspace = true, features = ["recovery-phrase"] }
 rpassword = "7"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true

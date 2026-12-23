@@ -58,6 +58,8 @@ pub struct DeviceDocument {
     services: BTreeMap<(String, String), Service>,
 }
 
+impl super::Outranks for DeviceDocument {}
+
 impl DeviceDocument {
     pub fn new(persona: &PersonaDocument, tag: &str) -> Result<Self, PersonaError> {
         let signing_key = *persona

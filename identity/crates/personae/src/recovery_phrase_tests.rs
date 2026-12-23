@@ -111,3 +111,15 @@ fn a_mistyped_phrase_is_refused_without_repeating_it() {
         "RecoveryPhrase(..)"
     );
 }
+
+#[test]
+fn words_are_given_only_when_some_are_typed_back() {
+    let shown = ShownPhrase::make();
+    let words: Vec<_> = shown.words().collect();
+    let asked = shown.asked();
+    assert!(asked.windows(2).all(|pair| pair[0] < pair[1]) && asked[0] >= 1 && asked[2] <= 12);
+    let shown = shown.confirm(["wrong", "wrong", "wrong"]).err().expect("refused");
+    let typed = asked.map(|place| format!(" {} ", words[place - 1].to_uppercase()));
+    let phrase = shown.confirm([&typed[0], &typed[1], &typed[2]]).ok().expect("confirmed");
+    assert_eq!(phrase.words().collect::<Vec<_>>(), words);
+}

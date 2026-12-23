@@ -46,8 +46,10 @@ built: Gemot's relay pool on device carriers (D108, ruled; built since, see Prog
 2026-12-22: a persona can have a 12-word recovery phrase (D109), written as phase W. Built: W1,
 the words and the key they make, and W5, the signed record that names the root. Ruled the same
 day: the words make a key above the root (D110). Built in castellan and the custodian, for new
-personas only: making (W2), restoring (W3) and refusing a replaced root (W4). Not built: any
-operation or screen that reaches them, the readers (W6), and moving what an old root sealed.
+personas only: making (W2), restoring (W3) and refusing a replaced root (W4). The two operations
+an app calls (Armillary `7af3193`) and custody's answers to them are built, and a persona document
+carries its root record. Not built: the windows that show and ask for the words, the readers
+outside Dramatis (W6), and moving what an old root sealed.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -461,6 +463,12 @@ document keeps D11's id, names the root record's id as controller and is signed 
 key the persona is named by, with a root or without; `signing_key` answers the key that signs.
 What is found from the persona's name goes on being found from it.
 
+The signed record travels inside the persona document, as the member `rootRecord`. That member's
+name is ours and in no standard. A reader checks the record against the persona's `did:key`, then
+the document against the root the record names, from the one text; so nothing downstream needs a
+place for a separate record. Between two documents of one persona the newer record wins whatever
+the documents' own `created`; under one record the newer document wins, as D36 has it.
+
 *What W2 to W4 and W6 change* (read 2026-12-22, from a search of each repository's non-test
 source; a call the search missed is possible):
 
@@ -469,8 +477,8 @@ source; a call the search missed is possible):
 | castellan | a profile stores a master seed and nothing beside it (`custody/profile_wire.rs`), so a held profile needs the persona's public key too; `authority/profiles.rs`, `custody/wallet/carry.rs` and `custody/wallet/masters.rs` compute the persona from the master |
 | personae | `carry/grant/mod.rs:96` checks a grant's persona against its signer's key |
 | djinn-custodian | `wallet/documents.rs` builds, holds and takes persona documents by master; the record needs a file beside them; `wallet/pairing.rs`, `wallet/refresh.rs`, `wallet/publish.rs`, `host/` carry or compute the same |
-| custody wire (Armillary's ostiary) | no operation makes a persona with words, or replaces a root, or carries a record |
-| Murm | the door presents a persona document and devices (`transport/src/directory/door.rs`), the sync gate takes them (`sync/src/space/gate.rs`); neither has a place for a record |
+| custody wire (Armillary's ostiary) | no operation makes a persona with words or restores one |
+| Murm | the door presents a persona document and devices (`transport/src/directory/door.rs`), the sync gate takes them (`sync/src/space/gate.rs`) |
 | Eidetic | `stickleback/src/writer/listed.rs` folds documents from a log |
 | Distillery | `mesh/src/directory.rs`, `mesh/src/gate.rs`, `mesh_custody.rs`, `mesh_host/carrier.rs` |
 | Mere | `pandect/src/personal_sync/writers.rs`, `drops.rs` |
@@ -483,23 +491,33 @@ old root: the record shuts a thief out only where it has arrived. What is derive
 (D30's lease key, D33's SSH authority, D93's released secrets) is new after a replacement, so what
 was sealed under the old secrets needs carrying, and the thief may already hold them.
 
-*What custody does* (`castellan::custody::phrase`). `ShownPhrase` holds new words, asks for three
-of them back by place and gives up the phrase only when they match. `seat_new_root` takes a phrase,
+*What custody does* (`castellan::custody::phrase`). `ShownPhrase`, in personae, holds new words,
+asks for three of them back by place and gives up the phrase only when they match. `seat_new_root` takes a phrase,
 makes a random root, signs a root record with the words' key and saves the record (`root.json`,
 beside `persona.json`) and the profile. Making, restoring and replacing are this one call: the
 record is newer each time. The profile stores the root's seed and the words' public key. The
 custodian signs the persona document with that root while the held record names it, and refuses
 with `root-replaced` when a newer record names another.
 
-*What custody refuses for such a persona.* Offering a pairing (`persona-under-root`), since a
-grant's persona is checked against its signer's key. A new root on a machine that already holds
-one for that persona, since what the old root's secrets sealed would no longer open; that is the
-carrying named above, and is not ruled. A new root when the machine's clock is behind the record
-it holds. After a restore the device list starts empty.
+*What custody refuses for such a persona.* A new root on a machine that already holds one for that
+persona, since what the old root's secrets sealed would no longer open; that is the carrying named
+above, and is not ruled. A new root when the machine's clock is behind the record it holds. After a
+restore the device list starts empty, and each device pairs again. A grant names the persona and is
+signed by the root, so a paired machine stops trusting a replaced root's grants once it takes the
+newer document.
 
-*Why no operation reaches it yet.* An app computes the persona from the master public key custody
-reports. For a persona under a root that key is the root, so an app not yet moved (W6) would name
-the wrong persona. A custodian built before this change would do the same with the stored profile.
+*How an app reaches it.* An app declares `create_persona_with_words` or
+`restore_persona_from_words` and sends a profile name and a display name, never words. The resident
+opens its own windows: it shows the words and asks three back, or asks for all 12, and passes the
+phrase to the custodian, which seats the persona and opens it. The answer is the persona's public
+key. Closing a window or three wrong tries make nothing.
+
+*What custody reports.* The status an app reads names the persona by its own key, and carries the
+root's key beside it (`root_public_key`) only where the two differ, so an app naming the persona
+from the status is right without a change. What a signature or grant is checked against is the
+root. An app built before this change does not read the new field, and refuses a release from such
+a persona because the releasing key is not the one it expected. A custodian built before it reads
+the stored profile as a plain one and names the wrong persona.
 
 *Existing personas.* A persona that exists has a root no words made, so words cannot be given to
 it afterwards without changing what it is named by. Existing vaults and wallets are not touched.
@@ -2556,7 +2574,8 @@ treats the root as the persona would change.", Mark: **"Hey, sure, sounds fine."
 - *Mine, to be judged:* the record's shape and the third document (phase W, "The root record"); a
   persona whose record is held refuses a persona document signed by its own key, so the words' key
   never signs one; a record that names the persona's own key as root is refused; three words are
-  asked back; custody's behaviour in phase W, "What custody does" and "What custody refuses".
+  asked back; the record inside the persona document under `rootRecord`; custody's behaviour in
+  phase W, from "What custody does" to "What custody reports".
 
 Links: area custody · refines persona document D21, persona document D109 · draws on persona document D10, persona document D17 · plans W · summary The 12 words make an offline key above the root: the persona is named by it, and it signs a record naming the current root, so a stolen root can be replaced.
 
@@ -3687,6 +3706,12 @@ Not rulings. Each is what the P2 lane was briefed to build.
   vault bring back its `did:key` and document id under a new root; a peer holding the newer record
   refuses the old root's document, and the old machine stops publishing. *Not run:* an installed
   custodian; any Linux or Mac machine.
+- 2026-12-22. The persona document carries its root record, and making and restoring are reachable
+  through custody: two operations in Armillary (`7af3193`), one in the custodian, and the
+  resident's window calls, whose only implementation is the tests'. A persona made from words pairs
+  a second machine, and that machine drops the old root once it takes the document made under a
+  restored one. On temporary vaults and wallets only. *Not run:* an installed custodian; an
+  existing app against the new status; any Linux or Mac machine.
 
 ## Sources
 

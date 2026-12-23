@@ -18,6 +18,12 @@ pub(crate) fn created_of(checked: &CheckedDocument) -> Result<&str, PersonaError
     }
 }
 
+pub trait Outranks {
+    fn outranks(&self, _held: &Self) -> Result<Option<bool>, PersonaError> {
+        Ok(None)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dated<T> {
     document: T,
@@ -44,7 +50,13 @@ impl<T: PartialEq> Dated<T> {
         &self.created
     }
 
-    pub fn replaces(&self, held: &Self) -> Result<bool, PersonaError> {
+    pub fn replaces(&self, held: &Self) -> Result<bool, PersonaError>
+    where
+        T: Outranks,
+    {
+        if let Some(outranks) = self.document.outranks(&held.document)? {
+            return Ok(outranks);
+        }
         match self.created.cmp(&held.created) {
             std::cmp::Ordering::Greater => Ok(true),
             std::cmp::Ordering::Less => Ok(false),
@@ -57,6 +69,8 @@ impl<T: PartialEq> Dated<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    impl Outranks for &str {}
 
     #[test]
     fn only_utc_whole_seconds() {

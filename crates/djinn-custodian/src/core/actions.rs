@@ -4,7 +4,7 @@ impl Core {
     pub(super) fn execute(&mut self, deferred: Deferred, effects: &mut Effects) -> Outcome {
         match deferred {
             Deferred::Operation(operation) => {
-                let identity = if matches!(&operation, Operation::Intent { .. }) {
+                let identity = if matches!(&operation, Operation::Intent { .. } | Operation::SeatPersona { .. }) {
                     Some((
                         self.vault.profile().map(str::to_string),
                         self.vault.master_public_key(),
@@ -131,7 +131,7 @@ impl Core {
                 UnassociatedAction::Create { owner } => self
                     .vault
                     .unassociated_create(&owner)
-                    .map_or_else(refuse, |key| success(Answer::PublicKey { key })),
+                    .map_or_else(refuse, |key| success(Answer::PublicKey { key, persona: None })),
                 UnassociatedAction::Sign { owner, public_key, message } => self
                     .vault
                     .unassociated_sign(&owner, &public_key.0, &message.0)
@@ -190,7 +190,11 @@ impl Core {
             Operation::PublicKey { source, profile } => self
                 .vault
                 .public_key(source, profile.as_deref())
-                .map_or_else(refuse, |key| success(Answer::PublicKey { key })),
+                .map_or_else(refuse, |(key, persona)| success(Answer::PublicKey { key, persona })),
+            Operation::SeatPersona { profile, display_name, words } => self
+                .vault
+                .seat_persona(&profile, &display_name, words.expose())
+                .map_or_else(refuse, |key| success(Answer::PublicKey { key, persona: None })),
             Operation::Intent { intent, payload } => self
                 .vault
                 .intent(&intent, &payload.0)

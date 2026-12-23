@@ -52,7 +52,7 @@ fn now_ms() -> Result<u64, Refusal> {
     u64::try_from(now.as_millis()).map_err(|_| Refusal("clock-behind"))
 }
 
-fn profile(error: personae::IdentityError) -> Refusal {
+pub(super) fn profile(error: personae::IdentityError) -> Refusal {
     match error {
         personae::IdentityError::Backend(reason) => {
             eprintln!("djinn-custodian: profile-refused: {reason}");
@@ -142,10 +142,7 @@ impl HostCustody {
         if !host.holds_master().map_err(identity)? {
             return Err(Refusal("no-master"));
         }
-        if host.persona_public_key() != host.master_public_key() {
-            return Err(Refusal("persona-under-root"));
-        }
-        let persona = PersonaId::for_master(&host.master_public_key().to_bytes());
+        let persona = PersonaId::for_master(&host.persona_public_key().to_bytes());
         if sporran::wallet_store::load_persona_wallet(&self.wallet, persona)
             .map_err(storage)?
             .is_none()

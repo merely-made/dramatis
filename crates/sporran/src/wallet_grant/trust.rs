@@ -6,7 +6,7 @@ use personae::PersonaId;
 use personae::carry::DevicePublicKey;
 use notochord::{ChainFault, TrustedRoot, validate_chain};
 
-use crate::wallet_store::{load_identity_wallet, load_persona_wallet};
+use crate::wallet_store::{load_identity_wallet, load_persona_wallet, load_root_record};
 
 use super::{DeviceId, load_device_grant_set, load_revocation_ledger};
 
@@ -27,9 +27,11 @@ pub fn wallet_trusted_roots(
         let Some(manifest) = load_persona_wallet(data_root, persona.persona_id)? else {
             continue;
         };
+        let root = load_root_record(data_root, persona.persona_id)?
+            .map_or(manifest.chain_root.0, |root| *root.record().root());
         roots.push(TrustedRoot {
-            authority: manifest.chain_root.0,
-            issuer: manifest.chain_root.0,
+            authority: root,
+            issuer: root,
         });
     }
     Ok(roots)

@@ -6,14 +6,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use custody_wire::contract::DeviceEntry;
 use insigne::document::device::{DeviceDocument, Service};
 use insigne::document::persona::PersonaDocument;
-use insigne::document::root::RootRecord;
+use insigne::document::root::SignedRoot;
 use insigne::document::{Dated, Role, SignError, is_utc_seconds};
 use personae::{
     DeviceAgreement, DeviceAuthor, DeviceDocumentKey, DeviceKeypair, PersonaId, device_tag,
 };
 use sporran::wallet_store::{
-    device_document_path, list_device_documents, load_document, persona_document_path,
-    root_record_path, save_document,
+    device_document_path, list_device_documents, load_document, load_root_record,
+    persona_document_path, root_record_path, save_document,
 };
 use zeroize::Zeroize;
 
@@ -77,8 +77,11 @@ fn signing<E>(error: SignError<E>, signer: impl FnOnce(E) -> Refusal) -> Refusal
     }
 }
 
-fn invalid(_: insigne::document::PersonaError) -> Refusal {
-    Refusal("document-invalid")
+fn invalid(error: insigne::document::PersonaError) -> Refusal {
+    match error {
+        insigne::document::PersonaError::RootReplaced => Refusal("root-replaced"),
+        _ => Refusal("document-invalid"),
+    }
 }
 
 fn bad<E>(_: E) -> Refusal {
@@ -92,21 +95,22 @@ pub fn held(root: &Path, persona: PersonaId) -> Result<(Option<String>, Vec<Stri
     ))
 }
 
-pub fn root_record(root: &Path, persona: PersonaId) -> Result<Option<Dated<RootRecord>>, Refusal> {
-    let Some(text) = load_document(&root_record_path(root, persona)).map_err(storage)? else {
-        return Ok(None);
-    };
-    let record = RootRecord::parse_signed(&text).map_err(invalid)?;
-    match PersonaId::for_master(record.document().persona()) == persona {
-        true => Ok(Some(record)),
-        false => Err(Refusal("document-invalid")),
-    }
+pub fn root_record(root: &Path, persona: PersonaId) -> Result<Option<SignedRoot>, Refusal> {
+    load_root_record(root, persona).map_err(|error| match error.kind() {
+        std::io::ErrorKind::InvalidData => Refusal("document-invalid"),
+        _ => storage(error),
+    })
+}
+
+pub fn next_root_time(root: &Path, persona: PersonaId) -> Result<String, Refusal> {
+    let held = root_record(root, persona)?;
+    system_clock(held.as_ref().map(SignedRoot::created)).ok_or(Refusal("clock-behind"))
 }
 
 pub(super) fn acting_root(root: &Path, persona: &[u8; 32], signing: &[u8; 32]) -> Result<(), Refusal> {
-    let record = root_record(root, PersonaId::for_master(persona))?;
-    let acting = record.as_ref().map_or(persona, |record| record.document().root());
-    match (acting == signing, record.is_some()) {
+    let held = root_record(root, PersonaId::for_master(persona))?;
+    let acting = held.as_ref().map_or(persona, |held| held.record().root());
+    match (acting == signing, held.is_some()) {
         (true, _) => Ok(()),
         (false, true) => Err(Refusal("root-replaced")),
         (false, false) => Err(Refusal("no-root-record")),
@@ -114,26 +118,41 @@ pub(super) fn acting_root(root: &Path, persona: &[u8; 32], signing: &[u8; 32]) -
 }
 
 fn read_persona(root: &Path, text: &str) -> Result<Dated<PersonaDocument>, Refusal> {
-    let signed: serde_json::Value = serde_json::from_str(text).map_err(|_| Refusal("document-invalid"))?;
-    let named = signed.get("id").and_then(serde_json::Value::as_str).unwrap_or_default();
-    let persona = uuid::Uuid::parse_str(named).map_err(|_| Refusal("document-invalid"))?;
-    match root_record(root, PersonaId::from_uuid(persona))? {
-        Some(record) => PersonaDocument::parse_signed_under(text, record.document()),
-        None => PersonaDocument::parse_signed(text),
+    let brought = PersonaDocument::parse_signed(text).map_err(invalid)?;
+    let persona = PersonaId::for_master(brought.document().controller());
+    let Some(held) = root_record(root, persona)? else {
+        return Ok(brought);
+    };
+    let root = brought.document().root().ok_or(Refusal("document-invalid"))?;
+    if root.record() != held.record() && !root.replaces(&held).map_err(invalid)? {
+        return Err(Refusal("root-replaced"));
     }
-    .map_err(invalid)
+    Ok(brought)
+}
+
+fn save_persona(root: &Path, brought: &PersonaDocument, text: &str) -> Result<(), Refusal> {
+    let persona = PersonaId::for_master(brought.controller());
+    if let Some(brought) = brought.root() {
+        let held = root_record(root, persona)?;
+        if held.is_none_or(|held| brought.replaces(&held) == Ok(true)) {
+            let path = root_record_path(root, persona);
+            save_document(&path, &brought.to_string()).map_err(storage)?;
+        }
+    }
+    save_document(&persona_document_path(root, persona), text).map_err(storage)
 }
 
 pub(super) fn held_persona(root: &Path, master: &[u8; 32]) -> Result<Option<Dated<PersonaDocument>>, Refusal> {
-    let path = persona_document_path(root, PersonaId::for_master(master));
-    let Some(text) = load_document(&path).map_err(storage)? else {
+    let persona = PersonaId::for_master(master);
+    let Some(text) = load_document(&persona_document_path(root, persona)).map_err(storage)? else {
         return Ok(None);
     };
-    let read = match root_record(root, PersonaId::for_master(master))? {
-        Some(record) => PersonaDocument::parse_signed_under(&text, record.document()).ok(),
-        None => PersonaDocument::parse_signed(&text).ok(),
-    };
-    Ok(read.filter(|held| held.document().controller() == master))
+    let acting = root_record(root, persona)?;
+    let acting = acting.as_ref().map(SignedRoot::record);
+    Ok(PersonaDocument::parse_signed(&text).ok().filter(|held| {
+        held.document().controller() == master
+            && held.document().root().map(SignedRoot::record) == acting
+    }))
 }
 
 pub fn publish_persona(
@@ -158,7 +177,7 @@ pub fn publish_persona_listing(
     let held = held_persona(root, master)?;
     let record = root_record(root, PersonaId::for_master(master))?;
     let mut wanted = match &record {
-        Some(record) => PersonaDocument::under(record.document()),
+        Some(record) => PersonaDocument::under(record),
         None => PersonaDocument::new(*master),
     };
     for (name, key) in purposes {
@@ -212,9 +231,9 @@ pub fn adopt_persona(
         return Err(Refusal("device-not-listed"));
     }
     let listed = match held_persona(root, &master)? {
-        Some(held) if held.created() >= brought.created() => held.into_document(),
+        Some(held) if brought.replaces(&held) != Ok(true) => held.into_document(),
         _ => {
-            save_document(&persona_document_path(root, persona), text).map_err(storage)?;
+            save_persona(root, brought.document(), text)?;
             brought.into_document()
         },
     };
@@ -226,20 +245,22 @@ pub fn adopt_persona(
 }
 
 pub fn take_persona(root: &Path, text: &str) -> Result<([u8; 32], bool), Refusal> {
-    let (master, stored) = weigh_persona(root, text)?;
+    let (brought, stored) = weigh(root, text)?;
     if stored {
-        let path = persona_document_path(root, PersonaId::for_master(&master));
-        save_document(&path, text).map_err(storage)?;
+        save_persona(root, &brought, text)?;
     }
-    Ok((master, stored))
+    Ok((*brought.controller(), stored))
 }
 
 pub fn weigh_persona(root: &Path, text: &str) -> Result<([u8; 32], bool), Refusal> {
+    weigh(root, text).map(|(brought, stored)| (*brought.controller(), stored))
+}
+
+fn weigh(root: &Path, text: &str) -> Result<(PersonaDocument, bool), Refusal> {
     let brought = read_persona(root, text)?;
-    let master = *brought.document().controller();
-    let held = held_persona(root, &master)?.ok_or(Refusal("persona-not-held"))?;
+    let held = held_persona(root, brought.document().controller())?.ok_or(Refusal("persona-not-held"))?;
     let stored = brought.replaces(&held).map_err(invalid)?;
-    Ok((master, stored))
+    Ok((brought.into_document(), stored))
 }
 
 pub fn lists_this_machine(root: &Path, master: &[u8; 32]) -> Result<Option<bool>, Refusal> {

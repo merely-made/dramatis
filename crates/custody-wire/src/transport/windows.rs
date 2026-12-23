@@ -1,12 +1,14 @@
 use std::fs::File;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, RawHandle};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_BROKEN_PIPE, ERROR_IO_PENDING, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, GENERIC_READ,
     GENERIC_WRITE, GetLastError, HANDLE, INVALID_HANDLE_VALUE, LocalFree,
 };
 use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_OVERLAPPED, ReadFile, WriteFile};
-use windows_sys::Win32::System::IO::{GetOverlappedResult, OVERLAPPED};
+use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows_sys::Win32::System::Threading::CreateEventW;
 use windows_sys::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
@@ -38,7 +40,7 @@ impl Drop for Owned {
     }
 }
 
-fn overlapped(handle: HANDLE, start: impl FnOnce(*mut OVERLAPPED) -> i32) -> std::io::Result<u32> {
+fn overlapped(handle: HANDLE, closed: Option<&AtomicBool>, start: impl FnOnce(*mut OVERLAPPED) -> i32) -> std::io::Result<u32> {
     let event = Owned(unsafe { CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()) });
     if event.0.is_null() {
         return Err(std::io::Error::last_os_error());
@@ -49,6 +51,9 @@ fn overlapped(handle: HANDLE, start: impl FnOnce(*mut OVERLAPPED) -> i32) -> std
         let error = unsafe { GetLastError() };
         if error != ERROR_IO_PENDING {
             return Err(std::io::Error::from_raw_os_error(error as i32));
+        }
+        if closed.is_some_and(|closed| closed.load(Ordering::SeqCst)) {
+            unsafe { CancelIoEx(handle, &operation) };
         }
     }
     let mut done = 0u32;
@@ -61,13 +66,14 @@ fn overlapped(handle: HANDLE, start: impl FnOnce(*mut OVERLAPPED) -> i32) -> std
 struct PipeStream {
     file: File,
     server: bool,
+    closed: Arc<AtomicBool>,
 }
 
 impl std::io::Read for PipeStream {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let handle = self.file.as_raw_handle() as HANDLE;
         let len = buf.len().min(u32::MAX as usize) as u32;
-        match overlapped(handle, |op| unsafe { ReadFile(handle, buf.as_mut_ptr(), len, std::ptr::null_mut(), op) }) {
+        match overlapped(handle, Some(&self.closed), |op| unsafe { ReadFile(handle, buf.as_mut_ptr(), len, std::ptr::null_mut(), op) }) {
             Ok(read) => Ok(read as usize),
             Err(error) if error.raw_os_error() == Some(ERROR_BROKEN_PIPE as i32) => Ok(0),
             Err(error) => Err(error),
@@ -79,7 +85,7 @@ impl std::io::Write for PipeStream {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
         let handle = self.file.as_raw_handle() as HANDLE;
         let len = buf.len().min(u32::MAX as usize) as u32;
-        overlapped(handle, |op| unsafe { WriteFile(handle, buf.as_ptr(), len, std::ptr::null_mut(), op) }).map(|n| n as usize)
+        overlapped(handle, Some(&self.closed), |op| unsafe { WriteFile(handle, buf.as_ptr(), len, std::ptr::null_mut(), op) }).map(|n| n as usize)
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
@@ -92,13 +98,15 @@ impl Duplex for PipeStream {
         Ok(Box::new(PipeStream {
             file: self.file.try_clone()?,
             server: self.server,
+            closed: Arc::clone(&self.closed),
         }))
     }
 
     fn shutdown_both(&self) {
         let handle = self.file.as_raw_handle() as HANDLE;
+        self.closed.store(true, Ordering::SeqCst);
         unsafe {
-            windows_sys::Win32::System::IO::CancelIoEx(handle, std::ptr::null());
+            CancelIoEx(handle, std::ptr::null());
             if self.server {
                 DisconnectNamedPipe(handle);
             }
@@ -176,7 +184,7 @@ impl Listener for NamedPipeListener {
         loop {
             let file = self.create()?;
             let handle = file.as_raw_handle() as HANDLE;
-            match overlapped(handle, |op| unsafe { ConnectNamedPipe(handle, op) }) {
+            match overlapped(handle, None, |op| unsafe { ConnectNamedPipe(handle, op) }) {
                 Ok(_) => {}
                 Err(error) if error.raw_os_error() == Some(ERROR_PIPE_CONNECTED as i32) => {}
                 Err(error) => return Err(error),
@@ -184,7 +192,7 @@ impl Listener for NamedPipeListener {
             match peer_facts::pipe_client_peer(handle) {
                 Ok(peer) => {
                     return Ok(Connection {
-                        stream: Box::new(PipeStream { file, server: true }),
+                        stream: Box::new(PipeStream { file, server: true, closed: Arc::default() }),
                         peer,
                         process: Default::default(),
                     });
@@ -322,13 +330,33 @@ mod tests {
         let server = listener.create().unwrap();
         let client = std::thread::spawn(move || NamedPipeConnector::new(&name).connect().map(|c| c.stream));
         let handle = server.as_raw_handle() as HANDLE;
-        match overlapped(handle, |op| unsafe { ConnectNamedPipe(handle, op) }) {
+        match overlapped(handle, None, |op| unsafe { ConnectNamedPipe(handle, op) }) {
             Ok(_) => {}
             Err(error) if error.raw_os_error() == Some(ERROR_PIPE_CONNECTED as i32) => {}
             Err(error) => panic!("connect: {error}"),
         }
         let _stream = client.join().unwrap().unwrap();
         assert_eq!(unsafe { impersonated_client_sid(handle) }.unwrap(), user);
+    }
+
+    #[test]
+    fn a_read_begun_after_a_shutdown_returns() {
+        let user = crate::peer::current_user_sid().unwrap();
+        let name = format!(r"\\.\pipe\custody-wire-shutdown-{}", std::process::id());
+        let listener = NamedPipeListener::new(&name, &user);
+        let server = std::thread::spawn(move || listener.accept().unwrap());
+        let client = loop {
+            match NamedPipeConnector::new(&name).connect() {
+                Ok(connection) => break connection.stream,
+                Err(_) => std::thread::sleep(std::time::Duration::from_millis(5)),
+            }
+        };
+        let _server = server.join().unwrap();
+        let mut reader = client.try_clone_duplex().unwrap();
+        client.shutdown_both();
+        let (done, waited) = std::sync::mpsc::channel();
+        std::thread::spawn(move || done.send(reader.read(&mut [0u8; 1]).is_err()));
+        assert_eq!(waited.recv_timeout(std::time::Duration::from_secs(5)), Ok(true), "the read never returned");
     }
 }
 
@@ -359,7 +387,7 @@ impl Connector for NamedPipeConnector {
             let file = unsafe { File::from_raw_handle(handle as RawHandle) };
             let peer = peer_facts::pipe_server_peer(handle)?;
             return Ok(Connection {
-                stream: Box::new(PipeStream { file, server: false }),
+                stream: Box::new(PipeStream { file, server: false, closed: Arc::default() }),
                 peer,
                 process: Default::default(),
             });

@@ -377,6 +377,33 @@ mod tests {
         assert_eq!(names(book.alarms()), vec!["Bob"]);
     }
 
+    #[test]
+    fn a_key_change_without_a_proof_raises_an_alarm() {
+        let mut book = book();
+        let mut alice = Contact::new("Alice", key(1));
+        alice.rotate_to(key(2), None).unwrap();
+        book.insert(alice);
+        let mut bob = Contact::new("Bob", key(3));
+        bob.rotate_to(key(4), Some(proof(ProofMethod::Signature)))
+            .unwrap();
+        book.insert(bob);
+
+        assert_eq!(names(book.alarms()), vec!["Alice"]);
+    }
+
+    #[test]
+    fn a_first_key_raises_no_alarm() {
+        let mut book = book();
+        book.insert(Contact::new("Alice", key(1)));
+        let did = PlcDid::parse("did:plc:z72i7hdynmk6r22z27h6tvur").unwrap();
+        book.insert(Contact::new_plc("Bluesky", did, key(2)));
+        let mut mum = Contact::new_local("Mum", LocalId::from_random([3; 16]));
+        mum.rotate_to(key(3), None).unwrap();
+        book.insert(mum);
+
+        assert_eq!(book.alarms().count(), 0);
+    }
+
     fn mixed_book() -> ContactBook {
         let mut book = book();
         book.insert(Contact::new("Alice", key(1)).with_handle(Handle::acct("a@x.org")));

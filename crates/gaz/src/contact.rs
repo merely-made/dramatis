@@ -266,6 +266,11 @@ impl Contact {
                 .handles
                 .iter()
                 .any(|handle| handle.binding.is_alarming())
+            || self
+                .root_line
+                .iter()
+                .skip(1)
+                .any(|root| root.proof.is_none())
     }
 
     pub fn find_handle(&self, query: &str) -> Option<&Handle> {

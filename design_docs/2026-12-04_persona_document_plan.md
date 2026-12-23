@@ -48,8 +48,10 @@ the words and the key they make, and W5, the signed record that names the root. 
 day: the words make a key above the root (D110). Built in castellan and the custodian, for new
 personas only: making (W2), restoring (W3) and refusing a replaced root (W4). The two operations
 an app calls (Armillary `7af3193`) and custody's answers to them are built, and a persona document
-carries its root record. Not built: the windows that show and ask for the words, the readers
-outside Dramatis (W6), and moving what an old root sealed.
+carries its root record. The identity pane offers both, Djinn's own windows show and ask for the
+words, and the readers outside Dramatis follow the persona's name (W6). Not built: giving words to
+a persona made without them, replacing a root on a machine that already holds one, and moving what
+an old root sealed.
 
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
@@ -510,7 +512,21 @@ newer document.
 `restore_persona_from_words` and sends a profile name and a display name, never words. The resident
 opens its own windows: it shows the words and asks three back, or asks for all 12, and passes the
 phrase to the custodian, which seats the persona and opens it. The answer is the persona's public
-key. Closing a window or three wrong tries make nothing.
+key. Closing a window or three wrong tries make nothing. An empty display name makes the resident
+ask for one first, which is what the identity pane sends.
+
+*Djinn's windows* (Graphshell's `mere-resident/src/identity_ui.rs`). Windows uses the windows it
+already had for passwords. On Linux (zenity, yad or kdialog) and macOS (osascript) the words go to
+the window program on its standard input, since a program's arguments can be read by other
+processes on the machine.
+
+*The rule for readers.* `IdentityProvider::persona_public_key` names the persona and
+`master_public_key` is the root that acts for it. A reader takes the first to name a persona or to
+compare with a listed one, and the second for what a root signs: certificates, delegations,
+invitations and attestations. For a persona with no root record the two are one key.
+
+*What stays with the old root after a restore.* Grants, places, moot memberships and co-op
+ownership that name the root key, which the restored persona's new root does not match.
 
 *What custody reports.* The status an app reads names the persona by its own key, and carries the
 root's key beside it (`root_public_key`) only where the two differ, so an app naming the persona
@@ -2935,7 +2951,8 @@ Not rulings. Each is what the P2 lane was briefed to build.
 - 2026-12-22. `CredentialLineage::device_loss_note` (`personae/src/vault.rs`) says "A recovery
   phrase unlocks the vault". Under D109 it does not: it makes a key. The padlock profile's
   reserved `recov` slot is what would unlock a vault. `RecoveryPolicy` in `personae/src/carry`
-  names a seed phrase and is only stored and shown; nothing acts on it. Both are for W2.
+  names a seed phrase and is only stored and shown; nothing acts on it. Both are for W2. The note's
+  text was corrected the same day; `RecoveryPolicy` is as it was.
 - 2026-12-09. An attested device's root and its persona are one key, the profile master, so
   an upgrading device's listed seat and its old attested seat stand for the same root. That
   is what lets D85's retirement be read from the lane: once a root's listed seat is a member,
@@ -3712,6 +3729,15 @@ Not rulings. Each is what the P2 lane was briefed to build.
   a second machine, and that machine drops the old root once it takes the document made under a
   restored one. On temporary vaults and wallets only. *Not run:* an installed custodian; an
   existing app against the new status; any Linux or Mac machine.
+- 2026-12-23. The 12 words are usable from the identity pane, and W6's readers are changed: the pane's
+  two buttons (`ad0e4f4`), Djinn's windows and Graphshell's readers (`8bb0529e`), Distillery
+  (`a9661a7`), Knot (`c939c87`) and Turnstone (`77681348`). Murm (`04d1795`), Eidetic (`2ee7795`)
+  and Mere (`bea6f7b`) needed a test each and no change. In Knot and Turnstone only code that asks
+  a live custodian changed, so neither has a test for a persona under a root, which W6 asks for.
+  Link unlocking in Djinn, and key cards and link reading in Turnstone, landed while this was in
+  hand and named the persona by its root; they were changed with the rest. An installed Djinn from
+  before this change cannot read the pane's new declaration. *Not run:* an installed custodian; the
+  windows themselves, on any system; any Linux or Mac machine.
 
 ## Sources
 

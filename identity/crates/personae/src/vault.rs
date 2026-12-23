@@ -58,7 +58,7 @@ impl CredentialLineage {
             },
             Self::LocallyGeneratedExternallyRegistered => {
                 "Not recoverable from the vault alone: register a replacement with the service. \
-                 A recovery phrase unlocks the vault; it does not regenerate this key."
+                 A recovery phrase brings the persona back, not this key."
             },
             Self::ExternallyIssued => {
                 "Not backupable: credentials of this kind rotate and expire by design. \

@@ -13,6 +13,9 @@ pub(super) fn epoch(status: &Status) -> Result<CustodyEpoch, CustodyRefusal> {
 }
 
 impl ResidentCustody for RemoteHost {
+    fn wallet_dir(&self) -> Option<std::path::PathBuf> {
+        self.installed.wallet.clone()
+    }
     fn device_label(&self) -> Option<String> {
         lock(&self.device_label).clone()
     }

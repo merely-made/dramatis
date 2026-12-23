@@ -8,6 +8,15 @@ use serde::Deserialize;
 pub struct InstalledCustodian {
     pub endpoint: String,
     pub server: ServerExpectation,
+    #[serde(skip)]
+    pub wallet: Option<PathBuf>,
+}
+
+fn wallet_beside(installed: &Path) -> Option<PathBuf> {
+    let config = std::fs::read(custody_wire::place::config_file(installed.parent()?)).ok()?;
+    let config: serde_json::Value = serde_json::from_slice(&config).ok()?;
+    let vault = config.get("vault")?.get("directory")?.as_str()?;
+    Some(personae::wallet_dir(Path::new(vault)))
 }
 
 static FIXTURE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -47,6 +56,7 @@ impl InstalledCustodian {
         Ok(Self {
             endpoint: custody_wire::place::derived_endpoint(root)?,
             server: custody_wire::place::own_account()?,
+            wallet: wallet_beside(config),
         })
     }
 
@@ -61,7 +71,8 @@ impl InstalledCustodian {
         if value.get("agent").is_some() {
             return Err(custody_wire::place::old_form(path, "it names an SSH agent endpoint"));
         }
-        serde_json::from_value(value).map_err(|e| format!("{}: {e}", path.display()))
+        let installed: Self = serde_json::from_value(value).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(Self { wallet: wallet_beside(path), ..installed })
     }
 }
 

@@ -756,6 +756,29 @@ reviewed Dramatis and Graphshell as built; its findings and Mark's answers:
 
 Links: area custody · refines custody D11, custody D20 · contradicts custody D21 (the deny-to-polkit flip and the retired-grant refusal) · plans H0 · summary Reviewed against the standards path: polkit over D-Bus with no details and no SSH approval, Landlock through the maintained crate with the seccomp allowlist gone, Djinn's grants in the binary with device keys for any door-declared label, the client side derived on Linux and Windows, and the KRL compiled by the caller.
 
+### custody D23. Djinn tells apps where the wallet folder is (2026-12-23)
+
+*Read:* while its station is open, Signalman rereads its own station pass from the wallet folder
+(Retinue, `crates/station-custody/src/lease.rs`, through `load_active` in
+`sporran/src/station_grant/mod.rs`). It takes the folder from Djinn's status and leaves the station
+pending when the status names none (`apps/signalman-desktop/src/station.rs`). Custody returns a pass
+when it issues one; no call reads the current one back. A Djinn whose custodian is a separate
+process has named none: the code's reason was that such a custodian holds the wallet itself, and
+`d7843b3` (2026-12-05) made that the only behaviour and tested it. No ruling was found behind it;
+persona document D24 says where the wallet lives and that hosts pass no path.
+Asked whether to **"have Djinn tell apps where the wallet folder is"**, Mark: **"yep"**.
+- The resident's status names the folder for a separate custodian, as it does for in-process
+  custody. The custodian's own configuration names the vault, and the wallet is beside it
+  (`dramatis-resident/src/custodian.rs`, `wallet_beside`).
+- Naming it gives an app no new access: since D11 the folder is the owner's, at a fixed place.
+- Persona document D32 stands: Knot takes its persona from custody's open profile and opens no
+  wallet file. Its remark that an app cannot read an installed custodian's wallet stopped being
+  true with D11.
+- Not taken: a custody call that reads the pass back, so that Signalman never opens the folder.
+  It would change Armillary, Dramatis and Retinue.
+
+Links: area custody · draws on custody D11, persona document D24, persona document D32 · plans H0 · summary Djinn's status names the wallet folder to apps when the custodian is a separate process too.
+
 ## Phases
 
 ### H0. The custodian under the owner's account (custody D11 to D13)

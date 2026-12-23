@@ -121,6 +121,23 @@ fn a_locked_start_returns_pending_and_an_unlock_from_another_process_opens_it() 
 }
 
 #[test]
+fn a_separate_custodian_and_the_resident_agree_on_the_wallet() {
+    let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let root = tempfile::tempdir().unwrap();
+    let served = serve_locked(root.path(), &[("owner", "Owner", [7u8; 32])]);
+    let custody = startup_vault::open_custody(
+        &root.path().join("unused-vault"),
+        None,
+        false,
+        &mut NothingToAskWith,
+        &mut |_: &str, _: serde_json::Value| {},
+        &mut |_| {},
+    )
+    .expect("a locked start is not a failed start");
+    assert_eq!(custody.host.wallet_dir().as_deref(), Some(served.wallet.as_path()));
+}
+
+#[test]
 fn a_late_unlock_holding_another_profile_keeps_identity_pending_and_names_both() {
     let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let root = tempfile::tempdir().unwrap();

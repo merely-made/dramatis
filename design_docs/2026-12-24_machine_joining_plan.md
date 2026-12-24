@@ -157,6 +157,8 @@ Dramatis depends on no Mere crate.
   Dramatis's wrapper has tests for each `Refused` case, back-dating included.
 - **J2. A persona with recovery words.** Made on O-PC with Mark writing down the words; restoring from
   them is run once on a throwaway vault first. The old persona is kept.
+  Not while O-PC's Djinn is being replaced: that install stops Djinn and copies the vault as its way back.
+  Djinn's shared store there is off, and was never on (checked by the install session, 2026-12-24).
 - **J3. Signing as a machine.** A machine without the root opens the app door, writes synced edits and
   passes on a narrower permission; each is refused once the machine is off the list. The secrets that
   persona document D93 releases are examined for a joined machine.

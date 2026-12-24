@@ -1,49 +1,50 @@
 # dramatis
 
-The identity tier of the Merely stack. *Dramatis personae*: the persons of
-the drama, both you and the other players.
+Experimental identity and secret-custody tier of the Merely stack. *Dramatis
+personae*: the persons of the drama, both you and the other participants.
 
-| Crate | Holds |
-|---|---|
-| [`personae`](identity/crates/personae) | the master keypair, per-protocol derivation, sealed records, the carry model, issuing |
-| [`insigne`](identity/crates/insigne) | proofs: typed keys, delegation certificates, revocations and attestations, as plain data; checking behind `verify` |
-| [`gaz`](crates/gaz) | stored contacts: anchored records, petnames, per-endpoint trust, kith and kin |
-| [`notochord`](identity/crates/notochord) | owner-controlled session admission: delegation chains, owner policy, the revocation ledger |
-| [`dramatis`](crates/dramatis) | the facade other repositories pin: the views, intents and receipts hosts render |
-| [`castellan-client`](crates/castellan-client) | the application side of castellan's custody route: calls, answers, payloads and, with `client`, the custody and identity clients |
-| [`castellan`](crates/castellan) | secret custody: the vault and its unlock ladder, SSH certificates and their revocation list, the wallet's seeds and private epochs; every release is a gate petition. Linked only by the custodian and the resident, never by an application |
-| [`sporran`](crates/sporran) | a persona's wallet on disk: the store adapter for `personae::carry`, with device grants, pairing, revocation, device settings and the wallet-sealed Muniment backend |
-| [`djinn-custodian`](crates/djinn-custodian) | the independently launched custody process, installers and native host |
-| [`dramatis-surface`](crates/dramatis-surface) | Dramatis as a producer: the roster, vault lock and passphrase change as portable cards plus bounded action forms, over Djinn's custody route. Hosts present it as a pane; there is no Dramatis window |
-| [`dramatis-resident`](crates/dramatis-resident) | identity startup, public read models and scoped custody service; host callbacks supply native interaction |
-| [`custody-wire`](crates/custody-wire) | the authenticated local custody contract and client, without the vault implementation |
-| [`gazette`](crates/gazette) | the directory domain: WebFinger discovery and the intake that hands what it learns to `gaz` |
+## Workspace
 
-The independently launched `djinn-custodian` holds Castellan's vault and
-wallet. Mere's resident reaches it through `custody-wire`; applications reach
-identity through the resident's public door.
-The portable identity models and public views remain separate from custody.
-The [custody plan](design_docs/2026-10-28_custody_plan.md) keeps the production
-deployment gates.
+| Crate | Path | Holds |
+| --- | --- | --- |
+| `personae` | [`identity/crates/personae`](identity/crates/personae) | Master keypair, per-protocol derivation, sealed records, carry model, and issuing |
+| `insigne` | [`identity/crates/insigne`](identity/crates/insigne) | Portable proof data (typed keys, delegation certificates, revocations, attestations) and `verify` checks |
+| `notochord` | [`identity/crates/notochord`](identity/crates/notochord) | Owner-controlled session admission: delegation chains, owner policy, and revocation ledger |
+| `gaz`, `gazette` | [`crates/gaz`](crates/gaz), [`crates/gazette`](crates/gazette) | Stored contacts (anchored records, petnames, endpoint trust, kith and kin) and WebFinger directory intake |
+| `dramatis` | [`crates/dramatis`](crates/dramatis) | Portable identity views, intents, and receipts facade pinned by consumers |
+| `sporran` | [`crates/sporran`](crates/sporran) | On-disk persona wallet over `personae::carry`, device grants/pairing, and wallet-sealed Muniment backend |
+| `castellan` | [`crates/castellan`](crates/castellan) | Secret vault, unlock ladder, SSH CA/CRL, and wallet seeds (linked only by custodian/resident, never apps) |
+| `castellan-client`, `custody-wire` | [`crates/castellan-client`](crates/castellan-client), [`crates/custody-wire`](crates/custody-wire) | Application-side custody/identity client (over Armillary's `ostiary`) and local authenticated custody wire protocol |
+| `djinn-custodian` | [`crates/djinn-custodian`](crates/djinn-custodian) | Independently launched custody daemon, installers, and native host |
+| `dramatis-resident` | [`crates/dramatis-resident`](crates/dramatis-resident) | Identity startup, public read models, and scoped custody service for host residents |
+| `dramatis-surface` | [`crates/dramatis-surface`](crates/dramatis-surface) | Roster, vault lock, and passphrase cards/forms mounted by host panes (such as `graphshell-dramatis-pane`) |
 
-Dramatis has no application of its own. It is a producer: a host (today
-Graphshell's viewer, through `graphshell-dramatis-pane`) mounts
-`dramatis-surface` and draws its cards, and Djinn still shows the consent and
-passphrase prompts. The surface takes Graphshell's projection contract from
-crates.io, so this repository names neither Mere nor Graphshell by git.
+## Architecture and boundaries
 
-This repository depends on no mere crate; `castellan-client` reaches djinn
-through Armillary's door contract, `ostiary`, never djinn itself. mere and its siblings pin it by
-git revision, and every pin in one build graph must name the same revision,
-or personae's types split in two.
+`djinn-custodian` holds Castellan's vault and wallet as a separate process;
+[Graphshell](https://github.com/merely-made/graphshell)'s `mere-resident`
+reaches it over `custody-wire`, and applications talk to the resident through
+[Armillary](https://github.com/merely-made/armillary)'s `ostiary` door
+contract. Dramatis has zero git dependencies on Mere or Graphshell (taking
+projection contracts from crates.io). Consumers in one build graph pull
+`dramatis.git` on `main` so `personae` types share a single identity. See
+[`design_docs/DOC_README.md`](design_docs/DOC_README.md).
 
-Documentation: [`design_docs/DOC_README.md`](design_docs/DOC_README.md).
+## Build and check
 
-Licensed under the [Mozilla Public License 2.0](LICENSE).
+```sh
+cargo test --workspace
+cargo test --manifest-path identity/Cargo.toml --workspace
+```
 
-## Local checks
+Builds on stable Rust (`rust-toolchain.toml`, MSRV 1.97.1). `Cargo.lock` is
+untracked (`house resolved show <commit>`); enable commit hooks with
+`prek install` and run `prek run --all-files`.
 
-Enable the commit checks with `prek install --allow-missing-config`; run
-`prek run --all-files` alongside the existing local gates. Check definitions
-live in `.pre-commit-config.yaml`, with source-size exclusions and exceptions
-in `line-ceiling.toml`. Shared house style and rollout: `mere/design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md`.
+## License
+
+[MPL-2.0](LICENSE).
+
+---
+
+*This readme is periodically refreshed with an automated workflow. I edit as needed but take it with a grain of salt!*

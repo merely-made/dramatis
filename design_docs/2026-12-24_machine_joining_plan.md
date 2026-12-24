@@ -1,7 +1,7 @@
 # Joining machines: one persona, several computers, permissions that can be passed on
 
-**Status:** 2026-12-24: every question put to Mark is ruled (section 5); choices of mine wait on his
-judgment. Nothing is built and no machine has changed.
+**Status:** 2026-12-24: ruled (section 5) and cleared to build: "Hey, I'm down. Go for it." Nothing is built
+and no machine has changed.
 
 **For:** Mark's computers reaching each other's data. "the point is remote, mutual access". Another
 machine joins his persona, then each reads and changes what the other holds. T-PC is the first. This
@@ -267,9 +267,10 @@ key for each app's data.
 
 Links: area custody · draws on machine joining D6 · plans J4 · summary Djinn syncs closed apps' data without being able to read it.
 
-### Choices of mine, to be judged
-The space key; the path layout; the fourth acceptance rule; holding late edits with their writer; the
-`Refused` cases; keeping the old persona on O-PC.
+### Choices of mine
+Put to Mark with the design and not objected to ("Hey, I'm down. Go for it.", 2026-12-24): shared data has
+its own key; an edit that arrives after the end date waits with its writer; the old persona stays on O-PC,
+unused. Not put to him, still to be judged: the path layout; the fourth acceptance rule; the `Refused` cases.
 
 ## 6. Open
 
@@ -279,4 +280,4 @@ The space key; the path layout; the fourth acceptance rule; holding late edits w
 
 ## 7. Progress
 
-- **2026-12-24.** Written.
+- **2026-12-24.** Written, ruled, and cleared to build.

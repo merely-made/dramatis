@@ -1,7 +1,7 @@
 # Joining machines: one persona, several computers, permissions that can be passed on
 
-**Status:** 2026-12-24: design agreed in part (section 5), three questions open (section 6). Nothing is
-built and no machine has changed.
+**Status:** 2026-12-24: every question put to Mark is ruled (section 5); choices of mine wait on his
+judgment. Nothing is built and no machine has changed.
 
 **For:** Mark's computers reaching each other's data. "the point is remote, mutual access". Another
 machine joins his persona, then each reads and changes what the other holds. T-PC is the first. This
@@ -117,10 +117,14 @@ Built already: the consent dialog, the per-app list of keys, and refusal of a ke
 (`ostiary` `AppGrant`, `AppAuthority`). To build:
 
 - Sharing must be encrypted whenever a machine is joined. `sync.encrypted` is off by default today, and
-  one key opens every app's data. Each app's data gets its own key.
-- An approval must name a program the system can recognise (section 6, question 1). On Windows it holds
-  the program's file location. **On Linux it holds nothing: once an app is approved, any program can use
-  its name.**
+  one key opens every app's data. Each app's data gets its own key, so Djinn can pass a closed app's edits
+  along without reading them (D10).
+- An approval must name a program the system can recognise (D8). On Windows it holds the program's file
+  location. **On Linux it holds nothing: once an app is approved, any program can use its name.** First, the
+  consent dialog records the program and Djinn starts it with a one-time handle. Then the apps are
+  packaged, and the custodian checks the identity the system vouches for. Until then a program that skips
+  the door gets what Djinn gets.
+- An approval lasts until Mark removes it; a setting per app asks again at each login (D9).
 - The approvals move from Djinn's settings into Dramatis's record. Djinn asks; Dramatis decides.
 
 Firefox has a limit of its own: without a Primary Password, whoever copies two files from the profile
@@ -157,8 +161,8 @@ Dramatis depends on no Mere crate.
   passes on a narrower permission; each is refused once the machine is off the list. The secrets that
   persona document D93 releases are examined for a joined machine.
 - **J4. Connected, then open.** After login and before any approval, no app's data can be read, and
-  sealed data still moves. An approved app gets its own keys only. A second program using its name is
-  refused.
+  sealed data still moves, for closed apps too. An approved app gets its own keys only. On Linux and
+  Windows a second program using its name at the door is refused. An app set to ask at each login asks.
 - **J5. The joining pane.** Two machines join by the nearby list and by a ticket, with the code compared
   and both sides asked. A wrong code fails.
 - **J6. One device list.** Djinn's `paired_devices` is gone and nothing reads it.
@@ -167,7 +171,11 @@ Dramatis depends on no Mere crate.
 - **J8. Removal.** T-PC is removed and access stops both ways, a back-dated edit included; then it joins
   again. T-PC's former persona is listed for Mark and deleted on his yes.
 
-J3 needs J1; J7 needs J2 to J6; J8 needs J7.
+- **J9. Packaged apps.** Each app ships as a Flatpak on Linux and an MSIX package on Windows, and the custodian
+  admits an app by the identity the system gives it. A program outside a package that asks the
+  custodian directly is refused. J7 and J8 don't wait for this.
+
+J3 needs J1; J7 needs J2 to J6; J8 needs J7; J9 needs J4.
 
 ## 4. Findings
 
@@ -240,16 +248,32 @@ persona: **"Delete it after joining"**, listed first and asked again.
 
 Links: area custody · refines custody D11 · plans J7, J8 · summary T-PC gets the custodian here; its former persona goes after joining, on a second yes.
 
+### machine joining D8. An approval belongs to the program, by launch first and packaging after (2026-12-24)
+Shown that Linux approvals name no program and that skipping Djinn's door reaches the custodian: **"Both,
+packaging after (Recommended)"**, over packaging before T-PC joins, or launch by Djinn alone.
+
+Links: area custody · refines custody D20 · plans J4, J9 · summary Djinn recognises an approved app by starting it; packaged identities checked by the custodian follow.
+
+### machine joining D9. An approval lasts until removed (2026-12-24)
+**"Until removed, adjustable (Recommended)"**: once per app per machine, with a setting to ask at each login.
+
+Links: area custody · draws on machine joining D6 · plans J4 · summary App approvals are remembered until removed; a setting per app asks at each login.
+
+### machine joining D10. A closed app's data keeps moving, sealed (2026-12-24)
+**"Yes, still sealed (Recommended)"**: Djinn passes on encrypted edits it can't read, with encryption on and a
+key for each app's data.
+
+Links: area custody · draws on machine joining D6 · plans J4 · summary Djinn syncs closed apps' data without being able to read it.
+
 ### Choices of mine, to be judged
 The space key; the path layout; the fourth acceptance rule; holding late edits with their writer; the
 `Refused` cases; keeping the old persona on O-PC.
 
-## 6. Open questions
+## 6. Open
 
-1. What makes an approval belong to one program: its file and being started by Djinn, or packaging that the
-   system vouches for?
-2. Is an approval kept until removed, or asked again at each login?
-3. Does an approved app's data keep moving while the app is closed?
+- When the space key moves to a new machine after a recovery (J2 restores the root; custody must carry or
+  replace this key too).
+- Whether Djinn's own work on synced data (search, the timeline) counts as an app that needs approval.
 
 ## 7. Progress
 

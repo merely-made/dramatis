@@ -5,6 +5,8 @@ mod handshake;
 #[cfg(feature = "tokio")]
 mod io;
 mod owner;
+#[cfg(feature = "permits")]
+pub mod permits;
 mod policy;
 mod secure;
 mod types;

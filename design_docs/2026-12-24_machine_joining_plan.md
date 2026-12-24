@@ -63,7 +63,7 @@ ours, since our edits are p2panda operations and not Willow entries.
 | Meadowcap | Here |
 |---|---|
 | namespace (owned) | one persona's shared data, under a **space key** kept in the root machine's custodian |
-| subspace | the writing machine's author key |
+| subspace | the author key that wrote the edit: a machine's, or one of its apps' |
 | path | app, then kind of data: `turnstone/sessions` |
 | time range | start of membership to the end date |
 | read and write | two permissions, as Meadowcap has them |
@@ -71,19 +71,35 @@ ours, since our edits are p2panda operations and not Willow entries.
 - The space key is its own key: Willow's parameters make a key an owner only when its last bit is 1,
   which half of all keys fail, so a persona's root can't be used directly. Custody makes keys until one
   fits.
-- T-PC's default: read everything; write everything, as itself.
+- T-PC's default: read everything; write everything, as itself. Its permission names no writer, since it
+  must be able to pass part on to its apps' keys. "As itself" holds because a permission only serves the
+  key it was given to.
 - Passing on: a machine signs a narrower permission for another key with its machine key. Friends'
   reading permissions and Gemot's scoped ones move to the same form.
 - Limits we add: a longest chain (the library sets none), and a refusal from a locked custodian handled
   before the library is called, since it panics when a signer fails.
 
+`notochord::permits` (feature `permits`), as built:
+
 ```rust
-// illustrative
-pub struct Verdict { pub writer: SubspaceId, pub place: Path, pub until: Timestamp }
-pub fn admit(op: &Coordinates, chain: &WriteCapability, list: &PersonaDocument, now: Timestamp)
-    -> Result<Verdict, Refused>;
-pub enum Refused { NotListed(SubspaceId), OutsideArea, Expired { renew: bool }, TooLong, Unlisted(usize) }
+pub fn open_space(space: Key, access: Access, holder: Key) -> Result<Unsigned, PermitFault>;
+impl Permit { pub fn narrow(&self, reach: &Reach, holder: Key) -> Result<Unsigned, PermitFault>; }
+impl Unsigned { pub fn message(&self) -> &[u8]; pub fn signed(self, signature: [u8; 64]) -> Result<Permit, PermitFault>; }
+
+pub fn admit_edit(edit: &Edit, permit: &Permit, machines: &impl Machines, rules: Rules, now_ms: u64) -> Result<(), Refused>;
+pub fn admit_reader(reader: Key, permit: &Permit, machines: &impl Machines, rules: Rules, now_ms: u64) -> Result<Reach, Refused>;
+pub enum Refused {
+    NoSharedData, OtherData, WrongAccess, NotTheHolder, TooManyHolders, NotListed(usize),
+    OutsidePlace, OtherWriter, OutsideDates, NotBegun, Ended,
+}
 ```
+
+- Custody signs `message()` and hands the signature back, so a locked or refusing custodian never meets
+  the library.
+- `Rules` holds the longest chain (five holders) and how many of the last holders may be off the list:
+  none for Mark's machines, one for a friend, who then can't pass anything further.
+- The space key is listed in the persona document as the purpose key `shared-data`.
+- Only `Ended` is worth offering again.
 
 ### Renewal and removal
 
@@ -154,7 +170,7 @@ Dramatis depends on no Mere crate.
 ## 3. Parts and their done-conditions
 
 - **J1. Permission library.** The trimmed copy passes the published vectors, builds for the web, and
-  Dramatis's wrapper has tests for each `Refused` case, back-dating included.
+  Dramatis's wrapper has tests for each `Refused` case, back-dating included. **Done 2026-12-24.**
 - **J2. A persona with recovery words.** Made on O-PC with Mark writing down the words; restoring from
   them is run once on a throwaway vault first. The old persona is kept.
   Not while O-PC's Djinn is being replaced: that install stops Djinn and copies the vault as its way back.
@@ -192,6 +208,13 @@ J3 needs J1; J7 needs J2 to J6; J8 needs J7; J9 needs J4.
     clears it.
   - Its authors accept no contribution with AI output (`LLM_POLICY.md`). No outside audit found.
   - Programs and patch: `Code/testing/dramatis/machine-joining/`.
+- **2026-12-24, the published copy** (`mark-ik/willow_rs`, branch `mark-ik/trim`, `a045a424`): its own 291
+  tests pass, and the published vectors pass against that branch with 450 of 450 taken and 1,486 of 1,486
+  refused. Its three fuzz targets for the removed store went with the store; the others were not run.
+- **2026-12-24, leap seconds.** `willow25` turns a UTC date into its own count 5 seconds low, and turns it
+  back correctly. Willow counts atomic time, so our wrapper converts to that first.
+- **2026-12-24, a slow clock.** A machine whose clock is behind the root's refuses a brand-new permission as
+  `NotBegun` until it catches up. J5 has to start a permission a little in the past, or say so.
 - **2026-12-24, Meadowcap** has no revocation, so removal is ours (section 2).
 - **2026-12-24, telling programs apart.** `pin()` in `mere-resident/src/applications.rs` returns nothing
   on Unix, and `identify` then admits any caller. Djinn can start an app and hand it a one-time handle
@@ -270,7 +293,8 @@ Links: area custody · draws on machine joining D6 · plans J4 · summary Djinn 
 ### Choices of mine
 Put to Mark with the design and not objected to ("Hey, I'm down. Go for it.", 2026-12-24): shared data has
 its own key; an edit that arrives after the end date waits with its writer; the old persona stays on O-PC,
-unused. Not put to him, still to be judged: the path layout; the fourth acceptance rule; the `Refused` cases.
+unused. Not put to him, still to be judged: the path layout; the fourth acceptance rule; the `Refused` cases;
+five holders at most; one holder off the list for a friend.
 
 ## 6. Open
 
@@ -281,3 +305,5 @@ unused. Not put to him, still to be judged: the path layout; the fourth acceptan
 ## 7. Progress
 
 - **2026-12-24.** Written, ruled, and cleared to build.
+- **2026-12-24, J1.** Built in `identity/crates/notochord/src/permits/`; 12 tests, and it builds for
+  `wasm32-unknown-unknown`. Nothing calls it yet: J3 does.

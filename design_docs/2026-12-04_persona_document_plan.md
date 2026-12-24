@@ -53,6 +53,9 @@ words, and the readers outside Dramatis follow the persona's name (W6). Not buil
 a persona made without them, replacing a root on a machine that already holds one, and moving what
 an old root sealed.
 
+2026-12-24: the app side of phase E (joining, signing on a machine without the root, removal in
+apps' data) is designed in the [machine joining plan](2026-12-24_machine_joining_plan.md).
+
 **For:** carrying out custody D17, D18 and D19 (`2026-10-28_custody_plan.md`), in Mark's words:
 - D17, asked whether the author key should stop doubling as the carrier address: **"Yes."**
 - D18: the split reaches **"Everywhere it doubles"**; the signing rule is ruled, custody signs

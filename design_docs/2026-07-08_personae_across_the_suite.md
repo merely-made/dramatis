@@ -126,8 +126,9 @@ Speculative today, but the direction the substrate makes cheap.
    from your "mere research face," or a derived face of one root? The wallet holds
    a registry; apps choose which faces they surface. Lean: one root, app-scoped
    derived faces, so cross-app-you is possible but never forced.
-2. **Grant vocabulary.** meadowcap now, Biscuit later (the wallet plan's open
-   question); it must stay app-neutral enough for mic-passing, DM-grants, and moot
+2. **Grant vocabulary.** *Settled 2026-12-24: Meadowcap
+   ([machine joining D3](2026-12-24_machine_joining_plan.md)).* Was: meadowcap now, Biscuit later (the wallet
+   plan's open question); it must stay app-neutral enough for mic-passing, DM-grants, and moot
    admission to share it.
 3. **Discovery across apps.** One identity reachable in four apps: does presence
    unify or stay per-app? Privacy says per-app by default, opt-in to unify.

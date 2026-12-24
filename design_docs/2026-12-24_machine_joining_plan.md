@@ -1,0 +1,256 @@
+# Joining machines: one persona, several computers, permissions that can be passed on
+
+**Status:** 2026-12-24: design agreed in part (section 5), three questions open (section 6). Nothing is
+built and no machine has changed.
+
+**For:** Mark's computers reaching each other's data. "the point is remote, mutual access". Another
+machine joins his persona, then each reads and changes what the other holds. T-PC is the first. This
+is the design behind D5 of the pairing plan
+(`repos/graphshell/design_docs/graphshell_docs/implementation_strategy/2026-10-28_device_pairing_plan.md`)
+and the app side of phase E in the [persona document plan](2026-12-04_persona_document_plan.md).
+
+Not here: reaching a machine on another network (pairing plan D6), SSH trust (D3, D4), a phone app,
+an identity without Djinn ([its own plan](2026-12-24_identity_without_djinn_plan.md)).
+
+## 1. What stands in the way today
+
+*Read* in the code on 2026-12-24, at Dramatis `bfc8213`, Graphshell `b38411b2`, Armillary `bfc1742`.
+
+- **A joined machine can't sign.** It holds no master key (persona document D41). Three places accept
+  only a key the master proved: Djinn's app door (`retained_keys` in dramatis-resident), synced domain
+  edits (`CustodyWriter`, `DomainSigner`), and friend permissions (`friend-reads`, chain depth 0). No
+  ruling chose that; they predate the signed device list.
+- **Permissions can't be passed on.** `notochord::validate_chain` checks longer chains, but each link's
+  signer still needs an attestation from the master.
+- **No screen joins a machine.** Custody can carry a pairing; the pairing messages have no route
+  between two machines, and no app shows them.
+- **Two device lists.** Djinn's settings hold `paired_devices` beside the persona document's list.
+- **T-PC has no custodian.** `install-linux.sh` doesn't install one.
+
+## 2. The design
+
+### Three keys, three jobs
+
+| Key | Where | What it does |
+|---|---|---|
+| Recovery (12 words) | on no computer | names the persona; can replace the root (persona document D110) |
+| Root | the first machine's custodian | signs the device list and the first permission |
+| Machine | each machine's own custodian | signs that machine's edits, and any permission it passes on |
+
+Every machine writes only as itself. No secret that can act for another machine leaves the machine it
+was made on.
+
+### When an edit is accepted
+
+A receiving machine takes an edit only if all four hold:
+
+1. **Listed.** The signer is in the newest device list the receiver holds.
+2. **Allowed.** A Meadowcap permission chain reaches the signer and covers the place and time of the edit.
+3. **In date.** The permission's end date has not passed on the receiver's own clock when the edit
+   *arrives*. Meadowcap compares its dates only with the date written inside the edit, so a removed
+   machine could back-date; *measured*, section 4.
+4. **Listed all the way.** Every link in the chain held by one of Mark's machines is on the list too,
+   and the first link always goes to one of them. A copied space key alone then gives a thief nothing.
+
+An edit that fails only 3 is held by its writer and offered again after renewal. An edit already
+accepted stays.
+
+### Permissions
+
+Meadowcap, checked by a trimmed copy of the authors' library. Its terms map as follows; the mapping is
+ours, since our edits are p2panda operations and not Willow entries.
+
+| Meadowcap | Here |
+|---|---|
+| namespace (owned) | one persona's shared data, under a **space key** kept in the root machine's custodian |
+| subspace | the writing machine's author key |
+| path | app, then kind of data: `turnstone/sessions` |
+| time range | start of membership to the end date |
+| read and write | two permissions, as Meadowcap has them |
+
+- The space key is its own key: Willow's parameters make a key an owner only when its last bit is 1,
+  which half of all keys fail, so a persona's root can't be used directly. Custody makes keys until one
+  fits.
+- T-PC's default: read everything; write everything, as itself.
+- Passing on: a machine signs a narrower permission for another key with its machine key. Friends'
+  reading permissions and Gemot's scoped ones move to the same form.
+- Limits we add: a longest chain (the library sets none), and a refusal from a locked custodian handled
+  before the library is called, since it panics when a signer fails.
+
+```rust
+// illustrative
+pub struct Verdict { pub writer: SubspaceId, pub place: Path, pub until: Timestamp }
+pub fn admit(op: &Coordinates, chain: &WriteCapability, list: &PersonaDocument, now: Timestamp)
+    -> Result<Verdict, Refused>;
+pub enum Refused { NotListed(SubspaceId), OutsideArea, Expired { renew: bool }, TooLong, Unlisted(usize) }
+```
+
+### Renewal and removal
+
+- Permissions last 30 days, a setting. When a machine meets the root machine, and is still listed, it
+  is given a fresh one. Nothing is asked.
+- Removal signs a list without the machine and changes the reading keys, as custody already does
+  (persona document D50, D67). What the machine wrote before stays; anything of its that arrives later is left
+  out (D74, extended from graphs to every app's synced data). A machine that hasn't heard stops at the
+  end date.
+- What a removed machine already read can't be taken back.
+
+### Logging in, and opening an app
+
+Mark, after choosing between unlock methods: logging in should connect the machine, "I don't think that
+everything should be open just from that", and each app is authorised in turn, with Firefox as the model.
+
+| Step | Firefox | Here |
+|---|---|---|
+| Join | the signed-in computer shows a QR code; both screens confirm | the same, plus the compared code (dramatis_repo D16) |
+| What the machine gets | its own tokens and the keys for the scopes it asked for, never the password | its own machine key and permissions, never the root |
+| An app asks | a consent screen; one key per scope | Djinn's consent dialog; the keys that app declared |
+| See and remove | "Connected services" | the identity pane's list of machines and apps |
+
+So there are two states where today there is one:
+
+- **Connected**, from logging in: the machine is on the mesh under its own key and sealed data can move.
+  No app's data is readable.
+- **Open for an app**, from Mark's approval of that app: the keys that app declared, and no others.
+
+Built already: the consent dialog, the per-app list of keys, and refusal of a key an app wasn't given
+(`ostiary` `AppGrant`, `AppAuthority`). To build:
+
+- Sharing must be encrypted whenever a machine is joined. `sync.encrypted` is off by default today, and
+  one key opens every app's data. Each app's data gets its own key.
+- An approval must name a program the system can recognise (section 6, question 1). On Windows it holds
+  the program's file location. **On Linux it holds nothing: once an app is approved, any program can use
+  its name.**
+- The approvals move from Djinn's settings into Dramatis's record. Djinn asks; Dramatis decides.
+
+Firefox has a limit of its own: without a Primary Password, whoever copies two files from the profile
+reads the saved logins, and with one it asks once per session.
+
+### Unlocking
+
+- **O-PC:** Windows Hello alone.
+- **T-PC:** logging in, through the desktop's Secret Service (vault lock ruling 91, [custody plan](2026-10-28_custody_plan.md)
+  VL-91). It opens the connected state only.
+- The 12 words are for recovery, never daily use. The passphrase stays as a second way in.
+- Scanning with a phone is wanted and comes later: it needs either a phone app of ours or a phone's
+  passkey, and I found no tested case of a desktop program getting a key from a phone's passkey.
+
+### Where it lives
+
+| Piece | Repository |
+|---|---|
+| Rules, permissions, device list, approvals, the joining pane | Dramatis (`personae`, `insigne`, `notochord`, `dramatis-surface`, custodian) |
+| The trimmed library | a fork of `willow_rs`, its own repository |
+| Carrying opaque pairing messages: nearby list, and a ticket by QR or text | Murm, behind a trait `dramatis-surface` owns, wired in Graphshell's `dramatis-pane` |
+| Checking edits of app data on arrival | Eidetic's stickleback and Mere's pandect, calling Dramatis |
+| Asking and carrying | Djinn (Graphshell) |
+
+Dramatis depends on no Mere crate.
+
+## 3. Parts and their done-conditions
+
+- **J1. Permission library.** The trimmed copy passes the published vectors, builds for the web, and
+  Dramatis's wrapper has tests for each `Refused` case, back-dating included.
+- **J2. A persona with recovery words.** Made on O-PC with Mark writing down the words; restoring from
+  them is run once on a throwaway vault first. The old persona is kept.
+- **J3. Signing as a machine.** A machine without the root opens the app door, writes synced edits and
+  passes on a narrower permission; each is refused once the machine is off the list. The secrets that
+  persona document D93 releases are examined for a joined machine.
+- **J4. Connected, then open.** After login and before any approval, no app's data can be read, and
+  sealed data still moves. An approved app gets its own keys only. A second program using its name is
+  refused.
+- **J5. The joining pane.** Two machines join by the nearby list and by a ticket, with the code compared
+  and both sides asked. A wrong code fails.
+- **J6. One device list.** Djinn's `paired_devices` is gone and nothing reads it.
+- **J7. T-PC.** The Linux installer installs the custodian. T-PC joins with Mark answering; an edit in an
+  app in use crosses each way.
+- **J8. Removal.** T-PC is removed and access stops both ways, a back-dated edit included; then it joins
+  again. T-PC's former persona is listed for Mark and deleted on his yes.
+
+J3 needs J1; J7 needs J2 to J6; J8 needs J7.
+
+## 4. Findings
+
+- **2026-12-24, the library** (`willow25` 0.8.0, `willow_rs` `3281b8c`; vectors `0c6d078`).
+  - All 450 good files accepted and re-encoded identically; all 1,486 bad ones refused. 478,727 damaged
+    inputs: no crash, no forged permission; 15 were a chain cut back to an earlier valid link.
+  - A permission covering 40 to 10 days ago accepted an edit made today and dated 11 days ago.
+  - A separate key holder can sign for it. If that holder refuses, `try_delegate` panics.
+  - Trimmed (two dependencies and the storage module out, `ed25519-dalek` 2 to 3): a 24-line change, the
+    same vectors pass, it builds for `wasm32-unknown-unknown`, 97 packages in place of 136.
+  - RUSTSEC-2026-0620 (`curve25519-dalek` 4.1.3) needs a nightly compiler and AVX-512; the move to 5.1.0
+    clears it.
+  - Its authors accept no contribution with AI output (`LLM_POLICY.md`). No outside audit found.
+  - Programs and patch: `Code/testing/dramatis/machine-joining/`.
+- **2026-12-24, Meadowcap** has no revocation, so removal is ours (section 2).
+- **2026-12-24, telling programs apart.** `pin()` in `mere-resident/src/applications.rs` returns nothing
+  on Unix, and `identify` then admits any caller. Djinn can start an app and hand it a one-time handle
+  (`armillary/crates/djinn/src/door/launch.rs`, `djinn --launch`), which the consent dialog never sets up.
+  A program that skips the door and asks the custodian gets what Djinn gets (custody D20).
+- **2026-12-24, Linux.** The desktop portal takes an app's name from its sandbox; an app outside one can
+  claim any name (KDE's portal permissions page). `fprintd` offers no key.
+- **2026-12-24, O-PC.** Windows reports passkey interface version 9 and Hello available. The persona
+  `9e04ef20` has three small files in custody, all from 2026-12-23.
+- References: Meadowcap and Willow'25 (willowprotocol.org); Mozilla's ecosystem platform pages on pairing
+  and scoped keys; RFC 9987 section 10; W3C DID Core 5.3; Matrix cross-signing; WebAuthn level 3.
+
+## 5. Decisions
+
+### machine joining D1. Joining lives in Dramatis's pane (2026-12-24)
+Not a Djinn window. Mark: "like the producer frame model"; Djinn is "to be a daemon, not … an
+application that you open". Pairing messages travel **"Both"** ways: a nearby list, and a ticket by QR or text.
+
+Links: area identity · refines persona document D40 · plans J5 · summary Machines join in Dramatis's embeddable pane, by nearby list or ticket.
+
+### machine joining D2. A machine signs as itself, within limits (2026-12-24)
+**"Finish it, with limits (Recommended)"**: every place accepts a listed machine's own key, its permission is
+checked as its edits arrive, it may pass on part of what it holds, and T-PC gets everything by default.
+
+Links: area identity · refines persona document D41 · plans J3 · summary Listed machine keys sign everywhere, under a permission that can be narrowed and passed on.
+
+### machine joining D3. Meadowcap, by a trimmed copy of its authors' library (2026-12-24)
+Format: "Yeah, I'm down for MeadowCap." Checker: "evaluate their library in more detail before trying to
+make our own checker", then, shown section 4, **"Use a trimmed copy"** over using it as published or writing our own.
+
+Links: area identity · amends the certificate format question in `2026-12-04_custody_standards_plan.md` 5.13 · plans J1 · summary Permissions are Meadowcap, checked by our trimmed copy of willow25.
+
+### machine joining D4. Removal by list and by end date; 30 days (2026-12-24)
+**"Both, as today (Recommended)"** and **"30 days (Recommended)"**, renewed by itself on meeting O-PC, a
+setting. Edits made past the date wait on their machine.
+
+Links: area identity · draws on persona document D50, persona document D67 · refines persona document D74 · plans J8 · summary A dropped machine stops when others hear, or at its 30-day end date.
+
+### machine joining D5. A new persona with recovery words before T-PC joins (2026-12-24)
+**"New persona now (Recommended)"**. The words are a fallback: "the 12 words should not be the only way of
+signing in". This replaces `9e04ef20` as the persona T-PC joins. Djinn's shared store on O-PC waits for it.
+
+Links: area custody · draws on persona document D110 · plans J2 · summary T-PC joins a new persona made with 12 recovery words.
+
+### machine joining D6. Logging in connects; each app is approved (2026-12-24)
+Asked how T-PC unlocks: "the login connecting you to the mesh makes sense. I don't think that everything
+should be open just from that, though, right? Maybe an app has to be opened and authorized to send some
+data so that not just any program can ask for the key." And: "let's get this application versus logging in
+split done"; "Let's have Firefox be our model." Phone scanning: "We got to build that", not now.
+
+Links: area custody · refines custody D20 · draws on persona document D105 · plans J4 · summary Login opens only the connection; an app's data opens when that app is approved.
+
+### machine joining D7. T-PC's software and its former persona (2026-12-24)
+The custodian installer and T-PC's update happen here: **"Here, as part of this (Recommended)"**. The former
+persona: **"Delete it after joining"**, listed first and asked again.
+
+Links: area custody · refines custody D11 · plans J7, J8 · summary T-PC gets the custodian here; its former persona goes after joining, on a second yes.
+
+### Choices of mine, to be judged
+The space key; the path layout; the fourth acceptance rule; holding late edits with their writer; the
+`Refused` cases; keeping the old persona on O-PC.
+
+## 6. Open questions
+
+1. What makes an approval belong to one program: its file and being started by Djinn, or packaging that the
+   system vouches for?
+2. Is an approval kept until removed, or asked again at each login?
+3. Does an approved app's data keep moving while the app is closed?
+
+## 7. Progress
+
+- **2026-12-24.** Written.

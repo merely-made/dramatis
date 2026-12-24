@@ -69,6 +69,9 @@ is tracked in the repository plan and Mere's workspace hygiene plan.
   envelope (P1a), both document types (P1b), device keys (P2). Graphshell and Knot follow
   phase R (D30 to D32); Retinue has yet to. Not built: publishing from custody, enrolling a second device, resolution, the consumers.
   2026-12-22: the 12-word recovery phrase ruled (D109, D110, phase W): it makes a key above the root; built through the identity pane and Djinn's windows, in tests; not yet run in an installed Djinn.
+- [machine_joining_plan](2026-12-24_machine_joining_plan.md): **2026-12-24: seven rulings, three questions open;
+  nothing built.** How Mark's machines join one persona and reach each other's data: each machine signs as itself,
+  Meadowcap permissions with 30-day end dates, removal, login apart from app approval, joining in the identity pane.
 - [identity_without_djinn_plan](2026-12-24_identity_without_djinn_plan.md): **2026-12-24: proposed, four questions
   open for Mark.** An identity personae could keep for an app when Djinn is absent, for sharing Isocosm's table with
   friends (Isocosm case 1436). It would amend the repository plan's D12.

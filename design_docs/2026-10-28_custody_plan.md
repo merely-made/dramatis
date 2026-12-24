@@ -1037,6 +1037,8 @@ and the threat statement's Linux at-rest line. No progress entry exists.
 - Done when: the assessment is recorded and the root is built; see the first open question.
 - Needs: its own assessment
 - Rulings: vault lock 91, 42
+- 2026-12-24: wanted for T-PC, where login is to connect the machine and open no app's data
+  ([machine joining D6](2026-12-24_machine_joining_plan.md)).
 - From: `repos/mere/design_docs/archive_docs/2026-10-28/2026-10-05_vault_lock_plan.md:534-543,1080-1093`
 
 ### VL-W. Pandect's wallets (D8)

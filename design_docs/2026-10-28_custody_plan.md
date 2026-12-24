@@ -25,6 +25,9 @@ scope. O-PC/T-PC now share the pinned root and T-PC's signed approval grant.
 Live network consent, Hello timeout cleanup, settings UI, P2P routing and remote opening remain open.
 Remaining receiving follows the [fleet rollout](2026-11-05_fleet_custody_rollout_plan.md); installed native cohorts remain separate.
 
+**Update, 2026-12-23:** O-PC runs the custodian under the owner's account for daily use (H0). The November
+service is stopped and disabled there, not removed. H0 waits on Linux and macOS.
+
 **For:** making the custodian the only production owner of Castellan custody and proving it with enforcement evidence, and
 finishing what the lock left. Opened by Mark's request of 2026-10-21 for a security-boundary audit beginning with custody
 isolation, his 2026-10-26 ruling that custody isolation is live work and a macOS-only approach is insufficient, and the
@@ -785,7 +788,7 @@ Links: area custody · draws on custody D11, persona document D24, persona docum
 The owner process and its derived endpoint are implemented. Djinn's on-demand
 launcher lives in `graphshell/host/ports/mere-resident/src/custodian_launch.rs`.
 On 2026-12-12 the protected binary passed on Linux with a disposable owner
-profile (Progress). Daily-use installation and adoption remain separate.
+profile. On 2026-12-23 O-PC switched to it for daily use (Progress).
 - What D11 and D12 settle: the custodian is a process under the owner's account, started by Djinn
   on demand, its state in the owner's profile, nothing elevated; every `vault.json` moves under a
   padlock; the old file goes once the new one is proven; muniment migrates a redb-2 store.
@@ -795,8 +798,10 @@ profile (Progress). Daily-use installation and adoption remain separate.
   assessment is `2026-12-04_custody_standards_plan.md` (D14); D20 settles its forks in code. No update or move machinery is designed here.
 - Done when: on O-PC the custodian runs under the owner's account with no service installed,
   nothing in install or adopt asks for elevation, one passphrase opens the vault and the adopted
-  wallet, and Signalman's station opens on COM7 (D20 drops the
-  `remote-approval.redb` condition); Linux and macOS pass the same on a fleet host each; the docs say so.
+  wallet, and Signalman's station opens on the T114 at COM10 (this said COM7 until 2026-12-23, when
+  the Heltec there was found set up as a node; D20 drops the `remote-approval.redb` condition);
+  Linux and macOS pass the same on a fleet host each; the docs say so.
+- O-PC, 2026-12-23: met, except that the disabled service is still installed as the way back.
 - Needs: the assessment above; Eidetic (muniment); Graphshell's resident (it starts the custodian).
 - Rulings: custody D9, D11, D12, D13, D14, D16, D20, D21, D22
 - Docs that still describe the separate account: Constraints "Defaults", H1, the fleet rollout
@@ -1246,8 +1251,8 @@ SS8 parked the plan.
   Reticulum stack are unverified.
 - custody D13: what is still installed on fleet machines from the withdrawn design (updater
   accounts, receivers, sudoers and sshd drop-ins, service accounts and units) and when it goes.
-- H0: O-PC's custodian still runs as `NT SERVICE\djinn-custodian` on the 2026-11-04 build and
-  cannot open the adopted wallet, so Signalman's station does not open there.
+- H0: when O-PC's November service, its consent task, its binaries and its state go. They are disabled
+  and kept as the way back until Mark says so.
 - VL-U: which existing native storage backends can accept remote approval, and
   which require an additional protected opening method? How should an
   authenticated remote work session affect the configurable idle timer?
@@ -1350,6 +1355,35 @@ SS8 parked the plan.
   muniment 0.3.0, which refuses redb-2 files. Versions read from the two executables' strings;
   the file itself was not read.
 
+- 2026-12-23, H0, O-PC. What stood between the November service and a current pair on Windows.
+  - *Startup.* A pipe read begun just after `shutdown_both` waited for good
+    (`crates/custody-wire/src/transport/windows.rs`): `CancelIoEx` ends only what is already under
+    way. Djinn opens and drops a client at every start to see whether a custodian answers
+    (graphshell `custodian_launch.rs`, `reachable`), so it hung there. Fixed in `bea191f`.
+  - *Adoption.* `adopt --from` flushed its staged copy through a read-only handle, which Windows
+    refuses. The adoption tests were Unix-only. Fixed in `3607afa`, with a test that runs the binary
+    on all three systems (`crates/djinn-custodian/tests/adopt.rs`).
+  - *Old station passes.* A `device.cert` from before mere D239 holds its fields in declaration
+    order. `load_carry_view` (`crates/castellan/src/view.rs`) fails whole on one, so the custodian's
+    snapshot, Djinn's identity screens and its SSH certificate fail with it. The switch set one
+    aside and Signalman was issued another for the same device. No reader was added.
+  - *Wallet folder.* `RemoteHost` named none, so Signalman left its station identity pending
+    (retinue `apps/signalman-desktop/src/station.rs`). Djinn names it since `b4b00c8` (D23).
+  - *Permissions.* Djinn asked the owner only about an application it had no entry for (graphshell
+    `door/app_broker.rs`). One that had outgrown its entry was refused without asking, as Turnstone,
+    Signalman, Isocosm and Woodshed had. They were left out of the new settings, so each asks again.
+    Graphshell `3d96d72f`, which is not in this build, also asks about an added route.
+  - *Priority.* Task Scheduler starts a task below normal priority by default, and the custodian
+    inherits it from Djinn. With other builds filling the processor, Djinn took 18 to 20 s to answer
+    and a custody call passed its deadline. O-PC's task now starts at normal (5). Graphshell's
+    `install-windows.ps1` still takes the default (7).
+  - *Lifetime.* The task's job forbids breakaway, so there the custodian should outlive Djinn's
+    restarts but not the task or the sign-in (`custodian-ends-with-session` in Djinn's events).
+    Neither was exercised on O-PC.
+  - *Station radio.* A station needs a board on the `modem` channel. A V4 on its `node` channel does
+    not acknowledge the host's radio profile, and the station fails with "did not report radio
+    profile acknowledgement" (retinue `crates/tulle/src/direct_phy_serial/pump.rs`).
+
 ## Progress
 
 - 2026-10-28: cut from the custody isolation, vault lock and Secret Service plans, with lane L4 of the ownership repair
@@ -1424,3 +1458,10 @@ SS8 parked the plan.
   (`consent-denied`) and locked again. An attended approval was not exercised.
   The owner requested isolated verification only. O-PC still uses the November
   service; installed profiles, settings and services were left alone.
+- 2026-12-23, H0, O-PC. Switched from the November service to a Djinn and custodian built from main, both
+  running as the owner. The vault and the wallet with its four personas were backed up, then adopted; one
+  passphrase entry opens both. Install and adopt asked for no elevation; stopping the service and
+  copying its state out did. Lock, unlock and the SSH certificate work. A Turnstone built on
+  2026-12-22 opens the profile. Signalman was issued a station pass and its station opens on the T114
+  at COM10. The service, its consent task, binaries and state are disabled and kept. Linux and macOS
+  have not switched.

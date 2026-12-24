@@ -598,3 +598,36 @@ git diff --check
   `7fdd51f136865857612b770527d9233416cc920ac75f38a4610027d107d07f63`.
 - Expired Hello dialogs required consent-helper restart and stale-broker cleanup;
   vaults/grants unchanged. Automatic timeout UI cleanup remains an open defect.
+
+## 2026-12-23: O-PC leaves the service
+
+Times are local (EST).
+
+- Builds, release, default features. Djinn from graphshell `669a663c` (`0.0.3-dev.20261223104710`) with
+  dramatis `b4b00c8` and armillary `bfc1742`; the custodian from dramatis `3607afa`. SHA256:
+  - `djinn.exe` `EEF3262722C9A76080A91441B760F49046AFEB2BC67301D15D9EB999D706F2B7` (105,491,968 bytes)
+  - `djinn-custodian.exe` `38121FCD47F105E3DEDA993D87F21CDAE75F6CCBF9735C49160F02A6E27FD0A1` (6,040,576 bytes)
+  - `graphshell-native-host.exe` `9FBEF5FDB1DFD28BAF5C0446EC0844973B8F5E8A029CA2A48A03438A9834C422` (1,826,304 bytes)
+- Tests. Windows: custody-wire 15, djinn-custodian 138, dramatis-resident 13. custody-wire and
+  djinn-custodian together: 169 on Linux (Y-PC, one ignored) and 174 on macOS (Q-PC).
+- Rehearsals on throwaway state, all passed: the custodian's adopt and serve (15:59); the owner script
+  and its undo (16:00, with a Djinn before `b4b00c8`); the exact files above as the resident pair
+  (19:18) and through the launcher, passphrase window and yes/no box (19:19). The administrator
+  script was rehearsed with stand-ins. Control: a Djinn before `b4b00c8` fails the station step for
+  want of the wallet folder.
+- Switch. Administrator part 19:58:07 to 19:58:24: service stopped and disabled, consent task disabled,
+  34 state files copied twice with equal hashes. Owner part 19:59:21 to 20:00:48: Djinn's data copied
+  whole with equal hashes, one old station pass set aside, wallet adopted. Vault adopted 20:07:10,
+  unlocked 20:09:42.
+- Live. One process of each build, as the owner, each under 1% of a core at rest and listening on no
+  network port. The wallet reads as four personas, two devices and one grant, none unavailable.
+  Turnstone admitted 20:26:57. Locked 20:28:55, unlocked 20:31:38, certificate written then; logins
+  to T-PC, Y-PC and Q-PC work with it there. Signalman admitted 20:33:37, pass issued 20:42:28.
+- Station. COM7, 20:42 and 20:45: refused, with the message quoted in Findings; Signalman's survey lists
+  the board as a V4 on channel `node`. COM10, the T114 on channel `modem`: live from 23:48 to 23:50,
+  then closed.
+- Priority. On a stand-in task, changing 7 to 5 left the running program alone, and the next start ran
+  it and its child at Normal. Applied to `djinn-resident` at 23:50 with Djinn and its custodian still
+  running. A start of Djinn itself at 5 has not been seen yet.
+- Kept on O-PC in `Code/archive/djinn-swap-20261223/`: the backup, the service's state, the logs, and the
+  scripts with the way back (`undo-owner.ps1`, then `undo-administrator.ps1`).

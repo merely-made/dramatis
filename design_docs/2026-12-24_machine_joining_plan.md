@@ -1,7 +1,7 @@
 # Joining machines: one persona, several computers, permissions that can be passed on
 
-**Status:** 2026-12-24: ruled (section 5) and cleared to build: "Hey, I'm down. Go for it." Nothing is built
-and no machine has changed.
+**Status:** 2026-12-24: ruled (section 5) and cleared to build: "Hey, I'm down. Go for it." J1 is
+built and J3 is under way (section 7). No machine has changed.
 
 **For:** Mark's computers reaching each other's data. "the point is remote, mutual access". Another
 machine joins his persona, then each reads and changes what the other holds. T-PC is the first. This
@@ -215,6 +215,18 @@ J3 needs J1; J7 needs J2 to J6; J8 needs J7; J9 needs J4.
   back correctly. Willow counts atomic time, so our wrapper converts to that first.
 - **2026-12-24, a slow clock.** A machine whose clock is behind the root's refuses a brand-new permission as
   `NotBegun` until it catches up. J5 has to start a permission a little in the past, or say so.
+- **2026-12-24, J3's ground, read in the code.** At Graphshell `9f8a502b`, Mere `81c4624b6`.
+  - *Personal graph:* already takes a listed machine's own key (persona document D73). Nothing to do.
+  - *Synced domain edits and private lanes:* each edit carried the main key's proof of the writer
+    (`catchment/src/replica.rs`, `DomainHeader.writer`). That proof also tied the edit to the device it
+    names. Once a machine signs alone, the receiver has to find that tie in the device list, or one
+    listed machine could pass its edit off as another's.
+  - *App door:* `door/local_session.rs` proves two keys from the main key for a session that never leaves
+    the computer. The machine's own key can stand there.
+  - *Friend permissions:* `friend_reading.rs` signs with the main key's delegation at depth 0, and
+    `load` refuses a permission whose issuer isn't the main key.
+- **2026-12-24, removal needs a restart today.** Djinn presents its device list to other machines only when
+  its sync host opens (`personal_sync_host.rs`, `present`). J8 has to present it when the list changes.
 - **2026-12-24, Meadowcap** has no revocation, so removal is ours (section 2).
 - **2026-12-24, telling programs apart.** `pin()` in `mere-resident/src/applications.rs` returns nothing
   on Unix, and `identify` then admits any caller. Djinn can start an app and hand it a one-time handle
@@ -301,6 +313,10 @@ five holders at most; one holder off the list for a friend.
 - When the space key moves to a new machine after a recovery (J2 restores the root; custody must carry or
   replace this key too).
 - Whether Djinn's own work on synced data (search, the timeline) counts as an app that needs approval.
+
+- A machine that joins after another has left: how it takes the departed machine's old edits. The device
+  list no longer names their writer, so today it refuses them. The personal graph keeps what the drop had
+  seen (persona document D74); a domain's log has no such mark yet. It matters from the third machine on.
 
 ## 7. Progress
 

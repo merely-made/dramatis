@@ -69,6 +69,9 @@ is tracked in the repository plan and Mere's workspace hygiene plan.
   envelope (P1a), both document types (P1b), device keys (P2). Graphshell and Knot follow
   phase R (D30 to D32); Retinue has yet to. Not built: publishing from custody, enrolling a second device, resolution, the consumers.
   2026-12-22: the 12-word recovery phrase ruled (D109, D110, phase W): it makes a key above the root; built through the identity pane and Djinn's windows, in tests; not yet run in an installed Djinn.
+- [identity_without_djinn_plan](2026-12-24_identity_without_djinn_plan.md): **2026-12-24: proposed, four questions
+  open for Mark.** An identity personae could keep for an app when Djinn is absent, for sharing Isocosm's table with
+  friends (Isocosm case 1436). It would amend the repository plan's D12.
 - [roster_device_id_plan](2026-12-10_roster_device_id_plan.md): **2026-12-12: supplier landed; Graphshell checked; synthesis consumer blocked on a Graphshell feature.**
   One read-only custody call answering this machine's id in the wallet's device roster (Turnstone synthesis
   D43): never mints, never prompts, refused while locked, none when unenrolled; ostiary to the resident.

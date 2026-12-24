@@ -1376,7 +1376,8 @@ SS8 parked the plan.
   - *Priority.* Task Scheduler starts a task below normal priority by default, and the custodian
     inherits it from Djinn. With other builds filling the processor, Djinn took 18 to 20 s to answer
     and a custody call passed its deadline. O-PC's task now starts at normal (5). Graphshell's
-    `install-windows.ps1` still takes the default (7).
+    `install-windows.ps1` took the default (7) until its `86e7aeaf`, which also installs the
+    custodian.
   - *Lifetime.* The task's job forbids breakaway, so there the custodian should outlive Djinn's
     restarts but not the task or the sign-in (`custodian-ends-with-session` in Djinn's events).
     Neither was exercised on O-PC.

@@ -221,8 +221,13 @@ J3 needs J1; J7 needs J2 to J6; J8 needs J7; J9 needs J4.
     (`catchment/src/replica.rs`, `DomainHeader.writer`). That proof also tied the edit to the device it
     names. Once a machine signs alone, the receiver has to find that tie in the device list, or one
     listed machine could pass its edit off as another's.
-  - *App door:* `door/local_session.rs` proves two keys from the main key for a session that never leaves
-    the computer. The machine's own key can stand there.
+  - *App door:* `door/local_session.rs` proves two keys from the main key for a session whose two ends
+    are both inside Djinn. The proof only shows that the session is the one Djinn just admitted, so a
+    key Djinn makes at start does it, with no custodian call. What would change: the persona's public
+    key goes to the browser extension as `subject`, and to a projection's provider as
+    `ViewerContext.subject`; Retinue's station uses it to name a viewer that has no application. Those
+    should be told the open persona's key separately. The custodian's `djinn-door` rule, and the door
+    keys it keeps past a lock so that a locked vault can still be reached, then have no caller.
   - *Friend permissions:* `friend_reading.rs` signs with the main key's delegation at depth 0, and
     `load` refuses a permission whose issuer isn't the main key.
 - **2026-12-24, removal needs a restart today.** Djinn presents its device list to other machines only when
@@ -317,9 +322,26 @@ five holders at most; one holder off the list for a friend.
 - A machine that joins after another has left: how it takes the departed machine's old edits. The device
   list no longer names their writer, so today it refuses them. The personal graph keeps what the drop had
   seen (persona document D74); a domain's log has no such mark yet. It matters from the third machine on.
+- With three machines, an edit can be passed on before its writer's documents arrive. A domain's log then
+  refuses it, and sync doesn't offer an edit twice in one session. Two machines can't meet this: a lane
+  opens only to a machine whose documents are held.
 
 ## 7. Progress
 
 - **2026-12-24.** Written, ruled, and cleared to build.
 - **2026-12-24, J1.** Built in `identity/crates/notochord/src/permits/`; 12 tests, and it builds for
   `wasm32-unknown-unknown`. Nothing calls it yet: J3 does.
+- **2026-12-24, J3, first piece.** Synced domain edits and the two private lanes (document review and
+  document history) are signed by the listed machine's own key, with no word from the main key inside.
+  The receiver looks the key up in the device list and checks it belongs to the device the edit names
+  (Mere `b62f85ed2`, `catchment/src/replica.rs`; Graphshell `74f5ff31`, `sync/personal_seals.rs`,
+  `root_of`). Edits already on disk
+  still read and keep their hashes. Test: `sync/machine_signing_tests.rs`, where a machine dropped from
+  the list has its next edit refused. The space key and permissions are not checked yet.
+  - Old edits that carry the main key's word are still taken, which would let a machine that ever held
+    one keep writing after removal. The new persona (D5) starts with none, so taking them can stop then.
+  - Not run: the two-computer versions of the review, history and domain tests. They need T-PC.
+  - An app reading a domain while an edit arrives can be told "the domain changed while it was being
+    edited" instead of trying again (`mere-resident/src/domain_client/lines.rs`, `steady_lines`). It
+    happens with the old signing too, and fails one long test now and then. Not fixed; it matters once
+    two machines edit together.

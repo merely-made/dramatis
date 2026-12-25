@@ -81,10 +81,7 @@ impl Core {
                 )
             },
             operation => {
-                let kept = matches!(&operation, Operation::SignDerived { source, profile, salt, .. }
-                    if self.vault.keeps(*source, profile.as_deref(), &salt.0));
                 if self.vault.is_locked()
-                    && !kept
                     && !matches!(
                         operation,
                         Operation::Snapshot {}
@@ -95,13 +92,10 @@ impl Core {
                 {
                     return Some(Outcome::refused("locked"));
                 }
-                let (index, mut consent, summary) = match self.authorize(&principal, &operation) {
+                let (index, consent, summary) = match self.authorize(&principal, &operation) {
                     Ok(found) => found,
                     Err(refusal) => return Some(Outcome::refused(refusal.0)),
                 };
-                if kept && consent == Consent::PerGeneration {
-                    consent = Consent::None;
-                }
                 self.gate(
                     session,
                     id,

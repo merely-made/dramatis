@@ -27,8 +27,6 @@ pub fn djinn_grants(consent: &str, sign_consent: &str) -> Value {
          {"prefix": "mere/signalman/sited-station-control/v1/"},
          {"prefix": "mere/signalman/station-readings/v1/"}]}},
       {"operation": "sign", "profile": "current", "consent": consent,
-       "purpose": {"purpose": "derived", "salts": [{"named": "djinn-door"}]}},
-      {"operation": "sign", "profile": "current", "consent": consent,
        "purpose": {"purpose": "derived", "salts": [
          {"exact": "isocosm/table/records/v1"},
          {"prefix": "mere.djinn/personal-inference/writer/v1/"},

@@ -17,12 +17,6 @@ impl Core {
             }
             hasher.finalize().to_hex().to_string()
         };
-        let open_master = self.vault.master_public_key();
-        let master_for = |source: Source, profile: &str| {
-            (matches!(source, Source::Persona) && profile == current)
-                .then_some(open_master.as_ref())
-                .flatten()
-        };
         let releasable = |source: Source, profile: &str, salt: &[u8]| {
             grants().find_map(|(index, grant)| match grant {
                 Grant::Release {
@@ -34,7 +28,7 @@ impl Core {
                     && scope.covers(profile, &current)
                     && rules
                         .iter()
-                        .any(|r| r.allows_under(salt, master_for(source, profile))) =>
+                        .any(|r| r.allows(salt)) =>
                 {
                     Some((index, *consent))
                 },
@@ -55,7 +49,7 @@ impl Core {
                     && scope.covers(profile, &current)
                     && rules
                         .iter()
-                        .any(|r| r.allows_under(salt, master_for(source, profile))) =>
+                        .any(|r| r.allows(salt)) =>
                 {
                     Some((index, *consent))
                 },
@@ -74,7 +68,7 @@ impl Core {
                         && scope.covers(profile, &current)
                         && rules
                             .iter()
-                            .any(|r| r.allows_under(salt, master_for(source, profile))) =>
+                            .any(|r| r.allows(salt)) =>
                     {
                         Some((index, *consent))
                     },

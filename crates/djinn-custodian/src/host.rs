@@ -157,26 +157,8 @@ impl HostCustody {
 
     pub fn unlock(&mut self, passphrase: &[u8]) -> Result<(), Refusal> {
         self.open(passphrase)?;
-        self.keep_door_keys();
         self.publish_at_unlock();
         Ok(())
-    }
-
-    fn door_salts(&self) -> Option<[Vec<u8>; 2]> {
-        self.known_master.as_ref().map(crate::policy::door_salts)
-    }
-
-    fn keep_door_keys(&self) {
-        if let (Some(host), Some(salts)) = (&self.host, self.door_salts()) {
-            let _ = host.retained_keys(&salts);
-        }
-    }
-
-    pub fn keeps(&self, source: Source, profile: Option<&str>, salt: &[u8]) -> bool {
-        source == Source::Persona
-            && self.host.is_some()
-            && profile.is_none_or(|p| Some(p) == self.profile())
-            && self.door_salts().is_some_and(|salts| salts.iter().any(|s| s == salt))
     }
 
     fn open(&mut self, passphrase: &[u8]) -> Result<(), Refusal> {
@@ -287,14 +269,6 @@ impl HostCustody {
 
     pub fn sign(&self, source: Source, profile: Option<&str>, salt: &[u8], message: &[u8]) -> Result<Signed, Refusal> {
         shared_data::not_reserved(salt)?;
-        if self.keeps(source, profile, salt) {
-            let salts = self.door_salts().ok_or(Refusal("locked"))?;
-            let host = self.host.as_ref().ok_or(Refusal("locked"))?;
-            let kept = host.retained_keys(&salts).map_err(identity)?;
-            let (public_key, signature) = kept.sign_derived(salt, message).map_err(identity)?;
-            let attestation = kept.attest_derived_key(salt).map_err(identity)?;
-            return Ok(Signed { public_key, signature, attestation: Some(parts(&attestation)) });
-        }
         if salt.is_empty() {
             if source != Source::Persona || profile.is_some_and(|p| Some(p) != self.profile()) {
                 return Err(Refusal("root-signature-is-the-open-persona"));
@@ -324,9 +298,6 @@ impl HostCustody {
                 shared_data::not_reserved(salt)?;
                 if salt.is_empty() {
                     return Err(Refusal("master-never-released"));
-                }
-                if self.keeps(source, profile, salt) {
-                    return Err(Refusal("door-key-never-released"));
                 }
                 let secret = provider.derive_secret(salt).map_err(identity)?;
                 Ok(Released { salt: salt.clone(), secret })
@@ -380,7 +351,6 @@ impl HostCustody {
         }
         self.known_profile = profile;
         self.known_master = master;
-        self.keep_door_keys();
     }
 
     pub fn has_profile(&self, profile: &str) -> Result<bool, Refusal> {

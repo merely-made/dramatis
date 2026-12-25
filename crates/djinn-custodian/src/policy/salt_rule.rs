@@ -12,20 +12,6 @@ pub enum SaltRule {
     Named(String),
 }
 
-pub fn door_salts(master: &[u8; 32]) -> [Vec<u8>; 2] {
-    let mut hasher = blake3::Hasher::new();
-    hasher.update(b"mere.graphshell/local-browser-network/v1");
-    hasher.update(master);
-    let network = notochord::NetworkId(*hasher.finalize().as_bytes());
-    let scope = insigne::delegation::CapabilityScope {
-        domain: "mere.graphshell".into(),
-        resource: network.0.to_vec(),
-        path_prefix: String::new(),
-        actions: Default::default(),
-    };
-    [insigne::delegation::delegation_signing_salt(&scope), notochord::network_session_signing_salt(&network)]
-}
-
 fn hex(text: &str) -> Option<Vec<u8>> {
     (text.len() % 2 == 0)
         .then(|| (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).ok()).collect())
@@ -37,13 +23,6 @@ fn prefixed(salt: &[u8], prefix: &[u8]) -> bool {
 }
 
 impl SaltRule {
-    pub fn allows_under(&self, salt: &[u8], master: Option<&[u8; 32]>) -> bool {
-        match (self, master) {
-            (Self::Named(name), Some(master)) if name == "djinn-door" => !salt.is_empty() && door_salts(master).iter().any(|door| door == salt),
-            _ => self.allows(salt),
-        }
-    }
-
     pub fn allows(&self, salt: &[u8]) -> bool {
         if salt.is_empty() {
             return false;
@@ -69,7 +48,7 @@ impl SaltRule {
             Self::Any => true,
             Self::Exact(text) | Self::Prefix(text) | Self::Delegation(text) => !text.is_empty(),
             Self::ExactHex(text) | Self::PrefixHex(text) => hex(text).is_some_and(|b| !b.is_empty()),
-            Self::Named(name) => matches!(name.as_str(), "reticulum" | "tucket-station" | "sennet-station" | "djinn-door"),
+            Self::Named(name) => matches!(name.as_str(), "reticulum" | "tucket-station" | "sennet-station"),
         }
     }
 

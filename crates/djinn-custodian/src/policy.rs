@@ -7,7 +7,7 @@ mod salt_rule;
 mod signed;
 pub use djinn::{NAME as DJINN, djinn_grants};
 pub use platform::{ConsentMode, EnvelopeConfig, Owner, polkit_declared};
-pub use salt_rule::{SaltRule, door_salts};
+pub use salt_rule::SaltRule;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

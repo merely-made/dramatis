@@ -30,7 +30,7 @@ Djinn and every other client go through [`custody-wire`](../custody-wire) over a
   - retained payloads.
 - [`policy`](src/policy.rs): installed, deny-by-default, per-principal grants for profile, operation, namespace and consent.
   - A principal matched only by the desktop user's uid or SID cannot sign or release unattended outside declared development mode.
-  - The `djinn-door` rule names exactly the open profile's two door keys, so every other `mere.graphshell` delegation key stays sign-only.
+  - No key signs through a lock. Djinn's door uses a key Djinn makes at each start (machine joining D12), so the custodian keeps no door keys and has no `djinn-door` rule.
   - Djinn's grants live in the binary ([`policy::djinn_grants`](src/policy/djinn.rs)). The principal named `djinn` takes them; `custodian.json` never states them. On Linux and Windows `djinn` is implied from `owner`; on macOS the installer writes its signed matcher. Other entries are the owner's, each with its own grants. A file whose `djinn` entry carries grants, or that has a `consent` field, is in an old form: it is refused by name and left as it is, so move it aside and rerun `djinn-custodian setup`.
 - [`host`](src/host.rs): Djinn's real passphrase vault behind Castellan's `PersonaeHost`.
   - Every start is locked. The first unlock builds the host on the configured or remembered profile; later unlocks reopen it. A changed identity is refused.
@@ -166,7 +166,7 @@ They cover:
 - Djinn never falls back to a vault of its own when the custodian is locked or gone;
 - each H2 operation answers from the vault or wallet opened directly, and is refused without its grant or while locked;
 - the epoch derivation is the one Djinn made;
-- the door rule releases exactly the open profile's door keys, and Djinn's own door function agrees with it;
+- the former door keys are neither signed with nor released, and a locked vault signs nothing;
 - a start with no box and no terminal returns the locked host inside the non-interactive limit, and an unlock from another process opens it ([`dramatis-resident/tests/locked_start.rs`](../dramatis-resident/tests/locked_start.rs));
 - a sealed-record vault round-trips into a passphrase vault with its slots and roster choice, and an existing vault is never replaced ([`src/adoption.rs`](src/adoption.rs));
 - Djinn's lock holders forget their keys on a custodian lock and re-derive through it on unlock.

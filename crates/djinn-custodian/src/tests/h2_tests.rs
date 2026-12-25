@@ -232,55 +232,46 @@ fn passphrase_change_needs_the_manage_grant() {
 
 }
 
-#[test]
-fn the_door_keys_sign_here_through_a_lock_and_are_never_released() {
-    let dir = vault();
-    let work = direct(dir.path(), "work");
-    let door = crate::policy::door_salts(&work.master_public_key().to_bytes());
-    let releasing = base(json!([{"operation": "release", "profile": "any", "salts": [{"named": "djinn-door"}], "consent": "none"}]));
-    let mut r = Harness::new(config(&dir, "deny", releasing));
-    let session = r.open(djinn());
-    r.unlock(session);
-    let derive = Operation::Derive { source: Source::Persona, profile: None, salts: door.iter().cloned().map(Bytes).collect() };
-    assert_eq!(code(&r.outcome(session, derive)), "door-key-never-released");
-    drop(r);
+/// The two salts Djinn's door signed under before it made its own key (machine joining D12).
+fn former_door_salts(master: &[u8; 32]) -> [Vec<u8>; 2] {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"mere.graphshell/local-browser-network/v1");
+    hasher.update(master);
+    let network = notochord::NetworkId(*hasher.finalize().as_bytes());
+    let scope = insigne::delegation::CapabilityScope {
+        domain: "mere.graphshell".into(),
+        resource: network.0.to_vec(),
+        path_prefix: String::new(),
+        actions: Default::default(),
+    };
+    [insigne::delegation::delegation_signing_salt(&scope), notochord::network_session_signing_salt(&network)]
+}
 
-    let grants = base(json!([
-        {"operation": "sign", "profile": "current", "purpose": {"purpose": "derived", "salts": [{"named": "djinn-door"}]}, "consent": "per-generation"}
-    ]));
-    let mut h = Harness::new(config(&dir, "deny", grants));
+#[test]
+fn the_former_door_keys_are_neither_signed_with_nor_released_and_nothing_signs_through_a_lock() {
+    let dir = vault();
+    let door = former_door_salts(&direct(dir.path(), "work").master_public_key().to_bytes());
+    let named = base(json!([{"operation": "sign", "profile": "current", "purpose": {"purpose": "derived", "salts": [{"named": "djinn-door"}]}, "consent": "none"}]));
+    let naming = json!({
+        "vault": {"directory": dir.path().join("vault"), "profile": "work", "data_root": data(&dir)},
+        "owner": {"unix_uid": DJINN_UID}, "consent": "deny", "development": true,
+        "principals": [{"name": "djinn", "match": {"unix-uid": DJINN_UID}, "grants": named}]
+    });
+    assert!(Config::parse(&serde_json::to_vec(&naming).unwrap()).is_err(), "the rule's name is gone");
+
+    let mut h = Harness::new(config(&dir, "deny", crate::policy::djinn_grants("none", "none")));
     let session = h.open(djinn());
     h.unlock(session);
-    let sign = |profile: Option<&str>, salt: &[u8], message: &[u8]| Operation::SignDerived {
-        source: Source::Persona,
-        profile: profile.map(str::to_string),
-        salt: Bytes(salt.to_vec()),
-        message: Bytes(message.to_vec()),
-    };
-    let signed_by = |h: &mut Harness, salt: &[u8]| {
-        let Answer::Signature { public_key, signature, .. } = answer(h.outcome(session, sign(None, salt, b"hello"))) else { panic!() };
-        (public_key, signature)
-    };
+    let sign = |salt: &[u8]| Operation::SignDerived { source: Source::Persona, profile: None, salt: Bytes(salt.to_vec()), message: Bytes(b"hello".to_vec()) };
     for salt in &door {
-        let key = work.derive_keypair(salt).unwrap();
-        assert_eq!(signed_by(&mut h, salt), (key.public_key().to_bytes(), key.sign(b"hello").to_bytes()));
+        assert_eq!(code(&h.outcome(session, sign(salt))), "operation-or-scope");
+        let derive = Operation::Derive { source: Source::Persona, profile: None, salts: vec![Bytes(salt.clone())] };
+        assert_eq!(code(&h.outcome(session, derive)), "operation-or-scope");
     }
     assert!(matches!(answer(h.outcome(session, Operation::Lock {})), Answer::Lock { .. }));
     for salt in &door {
-        let key = work.derive_keypair(salt).unwrap();
-        assert_eq!(signed_by(&mut h, salt), (key.public_key().to_bytes(), key.sign(b"hello").to_bytes()), "locked");
+        assert_eq!(code(&h.outcome(session, sign(salt))), "locked");
     }
-    let guest = insigne::delegation::delegation_signing_salt(&insigne::delegation::CapabilityScope {
-        domain: "mere.graphshell".into(),
-        resource: b"guest-room".to_vec(),
-        path_prefix: "/".into(),
-        actions: Default::default(),
-    });
-    assert_eq!(code(&h.outcome(session, sign(None, &guest, b"hello"))), "locked");
-    h.unlock(session);
-    assert_eq!(code(&h.outcome(session, sign(None, &guest, b"hello"))), "operation-or-scope", "a guest scope key is not a door key");
-    let home = crate::policy::door_salts(&direct(dir.path(), "home").master_public_key().to_bytes());
-    assert_eq!(code(&h.outcome(session, sign(Some("home"), &home[0], b"hello"))), "operation-or-scope", "only the open profile's doors");
 }
 
 #[test]
@@ -311,7 +302,7 @@ fn the_installed_grants_parse_on_every_platform_and_cover_djinns_own_keys() {
         ];
         let derive = Operation::Derive { source: Source::Persona, profile: None, salts: secrets.into_iter().map(Bytes).collect() };
         assert!(matches!(answer(h.outcome(session, derive)), Answer::Secrets { secrets, .. } if secrets.len() == 5));
-        let door = crate::policy::door_salts(&master).to_vec();
+        let door = former_door_salts(&master).to_vec();
         let never: Vec<Vec<u8>> = [door, vec![writer.clone(), prekey.clone(),
             b"mere.gemot.objects.v1/place".to_vec(), b"mesh-author".to_vec(),
             b"isocosm/table/v1".to_vec(), b"graphshell/endpoint-session/coop/v1".to_vec(),

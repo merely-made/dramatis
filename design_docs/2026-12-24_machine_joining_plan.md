@@ -274,6 +274,21 @@ J3 needs J1; J7 needs J2 to J6; J8 needs J7; J9 needs J4.
     places in shared data, can't carry it. What a joined machine needs here is to sign the same
     certificate as itself, with the friend's browser checking that machine against the persona's list.
     `permits` with one outsider is for sharing data, which nothing does yet. Not designed or ruled.
+- **2026-12-25, what still needs the main key on a joined machine.** Read in the code, not run. A joined
+  machine starts Djinn, unless it is built with `inference` and a model is configured.
+  - *Djinn's inference journal key* (`mere-resident/src/resident.rs:236`): its refusal stops Djinn from
+    starting. It opens a file on that machine only, so the machine's own key serves.
+  - *Kept document versions in Knot and Turnstone* (`knot-versions/src/journal.rs`, `journal/received.rs`):
+    a joined machine can't keep one, and drops the other machine's with a log line. D2 covers it: sign with
+    the machine's own key and check it against the list.
+  - *Co-op and remote search invitations* (`resident_mere_coop_identity.rs`): the guest's file already
+    carries the owner's documents, so the guest can check a listed machine there. D2 covers it.
+  - *Places in Turnstone*: opening, founding and writing all fail, in Turnstone, Commons, Gemot and
+    Stickleback. The founding key and the members-only site id have to be the same on every machine.
+  - *Gemini login certificates* (`turnstone/src/gemini_identity.rs:141`): the page fails, and feeds and
+    uploads go out with no certificate. The site knows the person by this key.
+  - *Not affected:* the carriage lease (`carriage_host_commissioning.rs:28`) carries grants that only the
+    main machine gives.
 - **2026-12-24, removal needs a restart today.** Djinn presents its device list to other machines only when
   its sync host opens (`personal_sync_host.rs`, `present`). J8 has to present it when the list changes.
 - **2026-12-24, Meadowcap** has no revocation, so removal is ours (section 2).
@@ -434,7 +449,13 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
 
 ## 6. Open
 
-- How a joined machine lets a friend read Gemini pages through it (section 4, "Friend permissions").
+- How a joined machine lets a friend read Gemini pages through it (section 4, "Friend permissions"). The
+  friend's browser never checks whose permission it is, only that the signature matches the key it names,
+  and the computer that serves the pages checks its own copy. So a joined machine can sign its own with no
+  change on the friend's side.
+- What a joined machine shows a Gemini site that knows the person by a certificate (section 4).
+- Whether places in Turnstone are part of this work, and how a joined machine gets the two keys that have
+  to match (section 4).
 - D17's note goes in the personal graph too, beside the permissions, and is written by the removal itself
   (J8). Not built. A machine that heard of the removal late may hold edits past the note; it should leave
   them out of what apps see, as D74 does.
@@ -473,3 +494,13 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   - Not run: Linux; two computers; a real Djinn with a real custodian.
   - *Next door, not fixed:* `pandect` with every feature on doesn't compile its `p6_interpret_reopen` test
     since `EvalOptions` gained two fields (Mere `6a81e74b0`). With its default features it passes.
+- **2026-12-25, an app's reads and saves no longer stop when an edit arrives.** The failure noted above was
+  not rare: in a release build it failed every time (found by the session installing Djinn on O-PC). Every
+  arriving edit moved the domain's one counter, and an app that met it halfway gave up. Now a version once
+  read stays read, and a save belongs to the version it was made from: it is sent again if that version
+  still stands, and refused if not. Graphshell `ef4d76cc`, `mere-resident/src/domain_client/`. Release: the
+  two-device test failed 3 of 3 before and passed 6 of 6 after. Debug: 399 library, the long test and 81
+  integration tests passed. An app gets this when it is rebuilt.
+- **2026-12-25, apps' unassociated keys on a joined machine.** Signed clips, shared folders and published
+  sites use keys that custody seals with a key from the main key, so a joined machine could make none. It
+  now seals them with its own. Dramatis `1a4a7275`; the custodian's 141 tests passed, one with two custodians.

@@ -66,6 +66,7 @@ pub fn build_remote_auth_enrollment_bundle(
         ticket_id: None,
         grant,
         persona_wallets,
+        earlier_epochs: Vec::new(),
     })
 }
 
@@ -113,10 +114,20 @@ mod tests {
                 chain_root,
                 fixture_epoch(),
             )],
+            earlier_epochs: Vec::new(),
         };
 
         let bytes = encode_remote_auth_enrollment_bundle(&bundle).unwrap();
         let restored = decode_remote_auth_enrollment_bundle(&bytes).unwrap();
         assert_eq!(restored, bundle);
+
+        let mut later = bundle.clone();
+        later.earlier_epochs = vec![EarlierEpoch {
+            persona_id: fixture_persona(),
+            epoch_id: second_epoch(),
+        }];
+        let named = encode_remote_auth_enrollment_bundle(&later).unwrap();
+        assert_eq!(decode_remote_auth_enrollment_bundle(&named).unwrap(), later);
+        assert!(named.len() > bytes.len(), "a bundle with none encodes as it did before");
     }
 }

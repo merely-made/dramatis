@@ -121,5 +121,14 @@ pub struct RemoteAuthEnrollmentBundle {
     pub epochs: Vec<WrappedEpochRecord>,
     #[serde(default)]
     pub persona_wallets: Vec<PersonaWalletManifest>,
+    /// Epochs before a persona's newest that the device is handed too (machine joining D22).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub earlier_epochs: Vec<EarlierEpoch>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EarlierEpoch {
+    pub persona_id: PersonaId,
+    pub epoch_id: KeyEpochId,
 }
 

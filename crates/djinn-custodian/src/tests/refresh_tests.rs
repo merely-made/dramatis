@@ -150,3 +150,46 @@ fn revoking_one_machine_unlists_it_and_the_other_takes_a_refresh_once() {
     first.unlock(a);
     assert_eq!(held(&mut first, a, &persona).0, after_revoke);
 }
+
+fn epochs(root: &Path, persona: PersonaId) -> Vec<(uuid::Uuid, Vec<u8>)> {
+    let bridge = castellan::custody::wallet::load_persona_epoch_bridge(root, persona);
+    let kept = bridge.unwrap().unwrap().epochs.into_iter();
+    let mut kept: Vec<_> = kept.map(|epoch| (epoch.epoch_id.0, epoch.epoch_secret)).collect();
+    kept.sort();
+    kept
+}
+
+#[test]
+fn a_machine_that_joins_after_a_removal_opens_what_was_sealed_before_it() {
+    use custody_wire::contract::PayloadOperation;
+    let (first_dir, gone_dir, late_dir) = (vault(), second_machine(), second_machine());
+    let (mut first, a) = custodian(&first_dir);
+    let master = Ed25519Keypair::from_seed(WORK).public_key().to_bytes();
+    let persona_id = PersonaId::for_master(&master);
+    let persona = persona_id.as_uuid().to_string();
+    let (_left, _, gone) = enrol(&mut first, a, &gone_dir);
+
+    let (clear, scope) = (b"kept before the removal".to_vec(), b"test.scope".as_slice());
+    let hash = eidetic::Hash::of(&clear);
+    let seal = PayloadOperation::Seal { bytes: Bytes(clear.clone()) };
+    let (sealed, marker) =
+        crate::wallet::payload(&wallet(&first_dir), persona_id, &hash, scope, &seal).unwrap();
+    let opens = |dir: &tempfile::TempDir| {
+        let unseal = PayloadOperation::Unseal {
+            bytes: Bytes(sealed.clone()),
+            marker: marker.clone().unwrap(),
+        };
+        crate::wallet::payload(&wallet(dir), persona_id, &hash, scope, &unseal).map(|(bytes, _)| bytes)
+    };
+
+    let before = epochs(&wallet(&first_dir), persona_id);
+    answer(first.outcome(a, Operation::RevokeDevice { device_id: gone }));
+    let kept = epochs(&wallet(&first_dir), persona_id);
+    assert_eq!((before.len(), kept.len()), (1, 2), "the removal turned the epoch");
+
+    let (mut late, c, _) = enrol(&mut first, a, &late_dir);
+    assert_eq!(epochs(&wallet(&late_dir), persona_id), kept, "every epoch the main machine keeps");
+    assert_eq!(epoch_key(&mut late, c, &persona), epoch_key(&mut first, a, &persona));
+    assert_eq!(opens(&late_dir).unwrap(), clear);
+    assert_eq!(epochs(&wallet(&gone_dir), persona_id), before, "the removed machine has nothing new");
+}

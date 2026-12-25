@@ -2,7 +2,7 @@ use std::path::Path;
 
 use castellan::custody::wallet::{
     PersonaMasters, install_remote_auth_pairing_bundle, issue_remote_auth_device_grant_for_pairing,
-    load_current_private_epoch, remote_auth_pairing_bundle,
+    load_current_private_epoch, load_persona_epoch_bridge, remote_auth_pairing_bundle,
 };
 use insigne::document::persona::PersonaDocument;
 use personae::carry::{ACTION_PRIVATE_READ, DeviceExposure};
@@ -99,14 +99,18 @@ pub fn issue<M: PersonaMasters + ?Sized>(
         .iter()
         .any(|scope| scope == ACTION_PRIVATE_READ)
     {
-        let epoch = load_current_private_epoch(root, persona)
+        // The newest and every earlier one, so what was sealed before opens there too (D22).
+        load_current_private_epoch(root, persona)
             .map_err(storage)?
             .ok_or(Refusal("no-epoch"))?;
-        epochs.push(PrivateEpochPlaintext {
-            persona_id: persona,
-            epoch_id: epoch.epoch_id,
-            epoch_secret: epoch.epoch_secret,
-        });
+        let kept = load_persona_epoch_bridge(root, persona).map_err(storage)?;
+        for epoch in kept.ok_or(Refusal("no-epoch"))?.epochs {
+            epochs.push(PrivateEpochPlaintext {
+                persona_id: persona,
+                epoch_id: epoch.epoch_id,
+                epoch_secret: epoch.epoch_secret,
+            });
+        }
     }
     let made = (|| {
         let document = publish::enrol(root, signer, &listed.tag, listed.key, clock)?;

@@ -26,10 +26,37 @@ pub fn remote_auth_pairing_bundle(
     pairing: &ConfirmedPairing,
     persona_documents: Vec<String>,
 ) -> io::Result<RemoteAuthPairingBundle> {
-    let enrollment = build_remote_auth_enrollment_bundle(data_root, pairing.response().device_id)?;
+    let mut enrollment =
+        build_remote_auth_enrollment_bundle(data_root, pairing.response().device_id)?;
+    enrollment.earlier_epochs = earlier_epochs(data_root, &enrollment, pairing.wrapping_key())?;
     pairing
         .seal_bundle(enrollment, persona_documents)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+}
+
+/// The epochs before each persona's newest that this bundle carries wrapped.
+fn earlier_epochs(
+    data_root: &Path,
+    bundle: &RemoteAuthEnrollmentBundle,
+    wrapping_key: [u8; 32],
+) -> io::Result<Vec<EarlierEpoch>> {
+    let carried: Vec<_> = bundle.epochs.iter().flat_map(|record| &record.epochs).collect();
+    let mut earlier = Vec::new();
+    for wallet in &bundle.persona_wallets {
+        let persona_id = wallet.persona_id;
+        let Some(bridge) = load_persona_epoch_bridge(data_root, persona_id)? else {
+            continue;
+        };
+        for epoch_id in bridge.epochs.iter().map(|epoch| epoch.epoch_id) {
+            let index = blinded_epoch_index(persona_id, epoch_id, wrapping_key);
+            if epoch_id != wallet.private_epoch_head
+                && carried.iter().any(|wrapped| wrapped.index == index)
+            {
+                earlier.push(EarlierEpoch { persona_id, epoch_id });
+            }
+        }
+    }
+    Ok(earlier)
 }
 
 pub fn install_remote_auth_pairing_bundle(
@@ -90,10 +117,13 @@ pub(crate) fn install_remote_auth_enrollment_bundle_inner(
                 "remote-auth enrollment bundle carries wrapped private epochs; install needs the pairing-derived wrapping key",
             )
         })?;
+        let granted = |persona| bundle.persona_wallets.iter().any(|w| w.persona_id == persona);
+        let earlier = bundle.earlier_epochs.iter().filter(|epoch| granted(epoch.persona_id));
         let candidates: Vec<(PersonaId, KeyEpochId)> = bundle
             .persona_wallets
             .iter()
             .map(|wallet| (wallet.persona_id, wallet.private_epoch_head))
+            .chain(earlier.map(|epoch| (epoch.persona_id, epoch.epoch_id)))
             .collect();
         decode_wrapped_private_epochs(&bundle.epochs, &candidates, wrapping_key)?
     } else {

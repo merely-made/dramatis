@@ -135,7 +135,7 @@ pub use revocation::{
 };
 pub use trust::{GrantStanding, assess_device_grant, wallet_trusted_roots};
 pub use types::{
-    EpochCarriage, PairingBundleBody, PairingDeviceDocument, PrivateEpochPlaintext,
+    EarlierEpoch, EpochCarriage, PairingBundleBody, PairingDeviceDocument, PrivateEpochPlaintext,
     RemoteAuthEnrollmentBundle, RemoteAuthGrantSpec, RemoteAuthPairingBundle,
     RemoteAuthPairingResponse, RemoteAuthPairingReveal,
     RemoteAuthPairingTicket, RemoteAuthPairingTicketRequest, WrappedEpochMaterial,

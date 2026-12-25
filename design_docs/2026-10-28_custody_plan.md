@@ -1382,7 +1382,7 @@ SS8 parked the plan.
     custodian.
   - *Lifetime.* The task's job forbids breakaway, so there the custodian should outlive Djinn's
     restarts but not the task or the sign-in (`custodian-ends-with-session` in Djinn's events).
-    Neither was exercised on O-PC.
+    On 2026-12-25 it outlived Djinn's forced restart on O-PC. The rest was not exercised.
   - *Station radio.* A station needs a board on the `modem` channel. A V4 on its `node` channel does
     not acknowledge the host's radio profile, and the station fails with "did not report radio
     profile acknowledgement" (retinue `crates/tulle/src/direct_phy_serial/pump.rs`).
@@ -1468,3 +1468,6 @@ SS8 parked the plan.
   2026-12-22 opens the profile. Signalman was issued a station pass and its station opens on the T114
   at COM10. The service, its consent task, binaries and state are disabled and kept. Linux and macOS
   have not switched.
+- 2026-12-25, H0, O-PC. Djinn moved to graphshell `42fa51cb`; the custodian of `3607afa` stays, so the
+  persona document has no `shared-data` key there yet. This Djinn makes its own door key and doesn't use
+  the custodian's `djinn-door` rule; the build it replaced, kept as the way back, does.

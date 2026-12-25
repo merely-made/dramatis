@@ -11,6 +11,7 @@ use castellan_client::custody::{
 };
 use castellan_client::custody_payload::{PayloadRequest, PayloadResult};
 use dramatis::view::{IdentitySurfaceSnapshot, VaultLockView};
+use notochord::permits::{Access, Permit};
 use personae::recovery_phrase::RecoveryPhrase;
 use personae::{IdentityError, IdentityProvider, PersonaId, ProfileId, RetainedKeys};
 
@@ -144,6 +145,12 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     fn device_agreement_key(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8]) -> Result<ReleasedDeviceKey, CustodyRefusal>;
     fn device_author_key(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8]) -> Result<[u8; 32], CustodyRefusal>;
     fn device_author_sign(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8], message: &[u8]) -> Result<([u8; 32], Vec<u8>), CustodyRefusal>;
+    /// This machine's own permission over all of the persona's shared data, given only
+    /// where the main key is held. Other machines' permissions are narrowed from it.
+    fn shared_data_permit(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8], access: Access) -> Result<Permit, CustodyRefusal> {
+        let _ = (wallet_root, persona, device_label, label, access);
+        Err(CustodyRefusal::Refused { reason: "this custody host gives no permissions".into() })
+    }
     fn unassociated_key(&self, owner: &str) -> Result<[u8; 32], CustodyRefusal> {
         let _ = owner;
         Err(CustodyRefusal::Refused { reason: "this custody host holds no unassociated keys".into() })

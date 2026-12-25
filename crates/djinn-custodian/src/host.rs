@@ -20,6 +20,7 @@ mod device;
 mod pairing;
 mod publish;
 mod refresh;
+mod shared_data;
 mod unassociated;
 
 pub use pairing::Step as PairingMade;
@@ -285,6 +286,7 @@ impl HostCustody {
     }
 
     pub fn sign(&self, source: Source, profile: Option<&str>, salt: &[u8], message: &[u8]) -> Result<Signed, Refusal> {
+        shared_data::not_reserved(salt)?;
         if self.keeps(source, profile, salt) {
             let salts = self.door_salts().ok_or(Refusal("locked"))?;
             let host = self.host.as_ref().ok_or(Refusal("locked"))?;
@@ -319,6 +321,7 @@ impl HostCustody {
         let secrets = salts
             .iter()
             .map(|salt| {
+                shared_data::not_reserved(salt)?;
                 if salt.is_empty() {
                     return Err(Refusal("master-never-released"));
                 }
@@ -336,6 +339,7 @@ impl HostCustody {
         if salt.is_empty() {
             return Err(Refusal("master-never-attested"));
         }
+        shared_data::not_reserved(salt)?;
         let provider = self.provider(source, profile)?;
         provider.attest_derived_key(salt).map(|a| parts(&a)).map_err(identity)
     }

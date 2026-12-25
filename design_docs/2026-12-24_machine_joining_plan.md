@@ -99,6 +99,13 @@ pub enum Refused {
 - `Rules` holds the longest chain (five holders) and how many of the last holders may be off the list:
   none for Mark's machines, one for a friend, who then can't pass anything further.
 - The space key is listed in the persona document as the purpose key `shared-data`.
+
+In custody, as built: one operation, `SharedDataPermit { persona, device_label, label, write }`, answered
+with a permission over all of the data for the asking machine's own author key. It needs an open vault that
+holds the main key, and the same grant as signing with that label. The space key comes from the main key
+under a salt no other operation will use (`djinn-custodian/src/wallet/shared_data.rs`), counted up until
+Meadowcap takes the key as an owner. Every other permission is narrowed from this one, signed with
+`DeviceAuthorSign`.
 - Only `Ended` is worth offering again.
 
 ### Renewal and removal
@@ -229,6 +236,12 @@ J3 needs J1; J7 needs J2 to J6; J8 needs J7; J9 needs J4.
     `ViewerContext.subject`; Retinue's station uses it to name a viewer that has no application. Those
     should be told the open persona's key separately. The custodian's `djinn-door` rule, and the door
     keys it keeps past a lock so that a locked vault can still be reached, then have no caller.
+    *2026-12-25:* Djinn's side is built this way under D12. Dramatis `0b5e22c` lets the keeper name the
+    open persona without a key. The custodian's rule and kept keys stay until the Djinn installed on
+    O-PC is one that no longer asks for them, because an older Djinn can't open its door without them.
+  - *A locked vault:* a machine's own key is refused while its vault is locked, by the custodian and by
+    the in-process custody alike, so a locked Djinn writes no synced edit. *2026-12-25:* tests lock the
+    vault that holds that key for a synced domain and for a private lane, on every platform. Passed on Windows; not yet run on Linux.
   - *Friend permissions:* `friend_reading.rs` signs with the main key's delegation at depth 0, and
     `load` refuses a permission whose issuer isn't the main key.
     *2026-12-25:* this permission lets a friend fetch Gemini pages through one computer
@@ -359,7 +372,8 @@ unused. Not put to him, still to be judged: the `Refused` cases.
 ## 6. Open
 
 - When the space key moves to a new machine after a recovery (J2 restores the root; custody must carry or
-  replace this key too).
+  replace this key too). As built it is made from the root, so a recovery makes a new one, as it does the
+  lease and SSH keys: every machine then needs a new permission from the recovered one. Not ruled.
 - Whether Djinn's own work on synced data (search, the timeline) counts as an app that needs approval.
 
 - A machine that joins after another has left: how it takes the departed machine's old edits. The device
@@ -384,6 +398,9 @@ unused. Not put to him, still to be judged: the `Refused` cases.
   - Old edits that carry the main key's word are still taken, which would let a machine that ever held
     one keep writing after removal. The new persona (D5) starts with none, so taking them can stop then.
   - Not run: the two-computer versions of the review, history and domain tests. They need T-PC.
+- **2026-12-25, J3, the app door and the space key.** Djinn's door uses its own key (D12; Dramatis
+  `0b5e22c`, Graphshell `dd9b944f`). The main machine's custody holds the space key and gives that machine
+  its first permission. Nothing asks for one yet, and no edit is checked against one.
   - An app reading a domain while an edit arrives can be told "the domain changed while it was being
     edited" instead of trying again (`mere-resident/src/domain_client/lines.rs`, `steady_lines`). It
     happens with the old signing too, and fails one long test now and then. Not fixed; it matters once

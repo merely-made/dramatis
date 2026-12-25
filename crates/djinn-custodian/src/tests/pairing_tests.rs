@@ -309,6 +309,13 @@ fn two_custodians_enrol_a_second_machine_that_stands_for_the_persona_without_its
     };
     assert_eq!(code(&second.outcome(b, derive)), "no-master");
     assert_eq!(code(&step(&mut second, b, open())), "no-master");
+    let shared = Operation::SharedDataPermit {
+        persona: persona.clone(),
+        device_label: None,
+        label: Bytes(b"mesh".to_vec()),
+        write: true,
+    };
+    assert_eq!(code(&second.outcome(b, shared)), "no-master");
 
     let carrier = Operation::DeviceCarrierKey {
         persona: persona.clone(),

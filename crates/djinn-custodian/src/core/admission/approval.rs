@@ -221,6 +221,7 @@ impl Core {
             | Operation::DeviceAgreementKey { .. }
             | Operation::DeviceAuthorKey { .. }
             | Operation::DeviceAuthorSign { .. }
+            | Operation::SharedDataPermit { .. }
             | Operation::PublishDeviceEntries { .. } => self.authorize_device(principal, operation),
             Operation::Pairing { step } => self.authorize_pairing(principal, step),
             Operation::Unassociated { action } => {

@@ -162,7 +162,9 @@ fn unlock_leaves_both_documents_signed_and_a_second_unlock_writes_no_byte() {
     let authority = authority.public_key().key_data().ed25519().unwrap().0;
     assert_eq!(first.document().purpose_key("carriage-lease"), Some(&lease));
     assert_eq!(first.document().purpose_key("ssh-ca"), Some(&authority));
-    assert_eq!(first.document().purpose_keys().len(), 2);
+    let shared = first.document().purpose_key(notochord::permits::SHARED_DATA_KEY);
+    assert!(shared.is_some_and(notochord::permits::can_own));
+    assert_eq!(first.document().purpose_keys().len(), 3);
 
     answer(h.outcome(session, device_key(b"mesh", true)));
     relock(&mut h, session);

@@ -13,7 +13,7 @@ use crate::core::Decider;
 use crate::policy::Config;
 
 pub(super) const WORK: [u8; 32] = [0x31; 32];
-const HOME: [u8; 32] = [0x32; 32];
+pub(super) const HOME: [u8; 32] = [0x32; 32];
 
 pub(super) fn vault() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();

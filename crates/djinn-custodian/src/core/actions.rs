@@ -278,6 +278,7 @@ impl Core {
             | Operation::DeviceAgreementKey { .. }
             | Operation::DeviceAuthorKey { .. }
             | Operation::DeviceAuthorSign { .. }
+            | Operation::SharedDataPermit { .. }
             | Operation::PublishDeviceEntries { .. }) => self.perform_device(operation),
             Operation::Pairing { step } => self.perform_pairing(step),
             Operation::Status {}

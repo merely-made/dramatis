@@ -108,6 +108,12 @@ pub enum Operation {
         label: Bytes,
         message: Bytes,
     },
+    SharedDataPermit {
+        persona: String,
+        device_label: Option<String>,
+        label: Bytes,
+        write: bool,
+    },
     Documents { persona: Option<String> },
     PublishDeviceEntries {
         persona: String,
@@ -328,6 +334,7 @@ pub enum Answer {
     },
     DocumentTaken { stored: bool, listed: Option<bool> },
     Refresh { message: Bytes },
+    Permit { bytes: Bytes },
     Refreshed {
         persona: String,
         rotation: u64,

@@ -34,12 +34,18 @@ enum Step {
     },
 }
 
+/// Whether `key` may own shared data. About half of all keys may not: Meadowcap
+/// reads their last bit as marking data that nobody owns.
+pub fn can_own(key: &Key) -> bool {
+    NamespaceId::from_bytes(key).is_owned()
+}
+
 /// The first link: all of the data under `space`, for one machine, with no end date.
 pub fn open_space(space: Key, access: Access, holder: Key) -> Result<Unsigned, PermitFault> {
-    let owner = NamespaceId::from_bytes(&space);
-    if owner.is_communal() {
+    if !can_own(&space) {
         return Err(PermitFault::NotAnOwnerKey);
     }
+    let owner = NamespaceId::from_bytes(&space);
     let holder = SubspaceId::from_bytes(&holder);
     let recorder = Recorder::new(owner.clone());
     match access {

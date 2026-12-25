@@ -12,6 +12,7 @@ use djinn_custodian::wallet::documents::{next_root_time, system_clock};
 use djinn_custodian::wallet::publish;
 use castellan_client::custody_payload::{PayloadBytes, PayloadOperation as AppPayload, PayloadRequest, PayloadResult};
 use dramatis::view::{IdentitySurfaceSnapshot, VaultLockView};
+use notochord::permits::{Access, Permit};
 use personae::recovery_phrase::RecoveryPhrase;
 use personae::{IdentityError, IdentityProvider, InMemoryProvider, PersonaId, ProfileId, RetainedKeys};
 
@@ -271,6 +272,22 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
         }
         let author = djinn_custodian::wallet::device_author(wallet_root, persona, device_label, label).map_err(wallet_refusal)?;
         Ok((author.public_key().to_bytes(), author.sign(message).to_bytes().to_vec()))
+    }
+
+    fn shared_data_permit(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8], access: Access) -> Result<Permit, CustodyRefusal> {
+        if PersonaeHost::is_locked(self) {
+            return Err(CustodyRefusal::Locked);
+        }
+        let refused = |reason| wallet_refusal(djinn_custodian::Refusal(reason));
+        if persona != PersonaId::for_master(&self.persona_public_key().to_bytes()) {
+            return Err(refused("persona-not-open"));
+        }
+        if !self.holds_master().map_err(|_| refused("identity-refused"))? {
+            return Err(refused("no-master"));
+        }
+        let derive = |salt: &[u8]| IdentityProvider::derive_keypair(self, salt).map_err(|_| djinn_custodian::Refusal("identity-refused"));
+        let bytes = djinn_custodian::wallet::shared_data::first_permit(wallet_root, persona, device_label, label, access, derive).map_err(wallet_refusal)?;
+        Permit::from_bytes(&bytes).map_err(|_| refused("identity-refused"))
     }
 
     fn documents(&self, wallet_root: &Path, persona: Option<PersonaId>) -> Result<PersonaDocuments, CustodyRefusal> {

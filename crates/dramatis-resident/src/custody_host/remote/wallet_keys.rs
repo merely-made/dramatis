@@ -1,4 +1,5 @@
 use super::*;
+use notochord::permits::{Access, Permit};
 
 impl RemoteHost {
     pub(super) fn wallet_epoch_keys(
@@ -124,5 +125,27 @@ impl RemoteHost {
         };
         verify(&public_key, &signature, message)?;
         Ok((public_key, signature.to_vec()))
+    }
+
+    pub(super) fn wallet_shared_data_permit(
+        &self,
+        persona: PersonaId,
+        device_label: Option<&str>,
+        label: &[u8],
+        access: Access,
+    ) -> Result<Permit, CustodyRefusal> {
+        let operation = Operation::SharedDataPermit {
+            persona: persona.as_uuid().to_string(),
+            device_label: device_label.map(str::to_string),
+            label: Bytes(label.to_vec()),
+            write: access == Access::Write,
+        };
+        let Answer::Permit { bytes } = self.call(operation, PROMPTED)? else {
+            return Err(unexpected());
+        };
+        Permit::from_bytes(&bytes.0)
+            .ok()
+            .filter(|permit| permit.access() == access)
+            .ok_or_else(unexpected)
     }
 }

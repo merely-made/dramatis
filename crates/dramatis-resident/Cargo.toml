@@ -21,7 +21,7 @@ djinn-custodian = { version = "0.0.1", path = "../djinn-custodian", optional = t
 dramatis.workspace = true
 eidetic.workspace = true
 insigne = { workspace = true, features = ["verify"] }
-notochord.workspace = true
+notochord = { workspace = true, features = ["permits"] }
 ostiary = { workspace = true, features = ["native"] }
 personae = { workspace = true, features = ["recovery-phrase"] }
 rpassword = "7"

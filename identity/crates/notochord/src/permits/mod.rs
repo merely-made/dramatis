@@ -9,7 +9,7 @@ mod permit;
 mod reach;
 
 pub use admit::{Edit, Refused, Rules, admit_edit, admit_reader};
-pub use issue::{Unsigned, open_space};
+pub use issue::{Unsigned, can_own, open_space};
 pub use machines::{ListedMachines, Machines, SHARED_DATA_KEY};
 pub use permit::{Access, MAX_PERMIT_BYTES, Permit};
 pub use reach::{Place, Reach};

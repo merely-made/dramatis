@@ -86,6 +86,10 @@ fn publish_open(
     for (name, salt) in purposes() {
         keys.push((name, (master.derived)(&salt)?));
     }
+    keys.push((
+        notochord::permits::SHARED_DATA_KEY,
+        super::shared_data::owner(master.derived, |key| *key)?,
+    ));
     let face = device_face(root, persona, device_label)?;
     let devices: Vec<_> = face
         .as_ref()

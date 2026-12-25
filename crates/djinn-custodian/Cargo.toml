@@ -29,7 +29,7 @@ ssh-key = { version = "0.7.0", features = ["ed25519"] }
 uuid.workspace = true
 insigne = { workspace = true, features = ["verify", "document"] }
 humantime = "2"
-notochord.workspace = true
+notochord = { workspace = true, features = ["permits"] }
 personae = { workspace = true, features = ["recovery-phrase"] }
 base64.workspace = true
 blake3.workspace = true

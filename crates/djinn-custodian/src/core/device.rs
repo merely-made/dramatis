@@ -1,3 +1,5 @@
+use notochord::permits::Access;
+
 use super::*;
 use crate::host::Documents;
 
@@ -39,6 +41,15 @@ impl Core {
                     message,
                     ..
                 } => ("device-author-sign", persona, one(label), &message.0),
+                Operation::SharedDataPermit {
+                    persona,
+                    label,
+                    write,
+                    ..
+                } => {
+                    let access: &[u8] = if *write { b"write" } else { b"read" };
+                    ("shared-data-permit", persona, one(label), access)
+                },
                 Operation::PublishDeviceEntries {
                     persona, entries, ..
                 } if !entries.is_empty() => {
@@ -143,6 +154,19 @@ impl Core {
                     signature: signed.signature,
                     attestation: signed.attestation,
                 }),
+            Operation::SharedDataPermit {
+                persona,
+                device_label,
+                label,
+                write,
+            } => {
+                let access = if write { Access::Write } else { Access::Read };
+                self.vault
+                    .shared_data_permit(&persona, device_label.as_deref(), &label.0, access)
+                    .map(|bytes| Answer::Permit {
+                        bytes: Bytes(bytes),
+                    })
+            },
             Operation::PublishDeviceEntries {
                 persona,
                 device_label,

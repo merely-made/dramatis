@@ -222,6 +222,22 @@ async fn a_locked_custodian_refuses_every_device_key() {
     }
 }
 
+#[test]
+fn the_resident_asks_for_its_own_permission_over_the_shared_data() {
+    use notochord::permits::Access;
+    let (root, persona) = (tempfile::tempdir().unwrap(), owner_persona());
+    let (keeper, served) = custodian(root.path(), persona, true, true);
+    let (host, device) = (keeper.host(), Some("this device"));
+    let permit = |access| host.shared_data_permit(&served.wallet, persona, device, b"mesh", access);
+    let own = host.device_author_key(&served.wallet, persona, device, b"mesh").unwrap();
+    for access in [Access::Read, Access::Write] {
+        let given = permit(access).unwrap();
+        assert_eq!((given.access(), given.holder()), (access, own));
+    }
+    host.lock_vault().unwrap();
+    assert!(matches!(permit(Access::Read), Err(CustodyRefusal::Locked)));
+}
+
 fn entry(label: &str) -> DeviceEntry {
     DeviceEntry {
         label: label.into(),

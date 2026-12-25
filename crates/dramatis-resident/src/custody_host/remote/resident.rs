@@ -1,6 +1,7 @@
 use super::*;
 use castellan_client::custody::{CustodyEpoch, PairingCall, PairingMade, ResidentStatus};
 use custody_wire::contract::Status;
+use notochord::permits::{Access, Permit};
 use personae::recovery_phrase::RecoveryPhrase;
 use crate::custody_host::PersonaKeys;
 
@@ -415,6 +416,10 @@ impl ResidentCustody for RemoteHost {
         message: &[u8],
     ) -> Result<([u8; 32], Vec<u8>), CustodyRefusal> {
         self.wallet_device_sign(persona, device_label, label, message)
+    }
+
+    fn shared_data_permit(&self, _: &Path, persona: PersonaId, device_label: Option<&str>, label: &[u8], access: Access) -> Result<Permit, CustodyRefusal> {
+        self.wallet_shared_data_permit(persona, device_label, label, access)
     }
 
     fn unassociated_key(&self, owner: &str) -> Result<[u8; 32], CustodyRefusal> {

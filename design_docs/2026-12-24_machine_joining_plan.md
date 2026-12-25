@@ -208,6 +208,10 @@ Dramatis depends on no Mere crate.
   persona document D93 releases are examined for a joined machine. A machine records what it passes on, and
   another machine can give the same person a permission of its own (D13). An edit that arrives before its
   writer's documents is held, no app reads it, and it is taken once they arrive (D16).
+  On a joined machine, each also shown refused once the machine is off the list: a Gemini site sees the
+  same login (D18); a friend's file it makes is checked and filed under the persona (D19); a shared place is
+  opened, founded and written to (D20); a document version is kept, and the other machine's is read; co-op and
+  remote search invitations are taken; Djinn starts with `inference` configured (D2).
 - **J4. Connected, then open.** After login and before any approval, no app's data can be read, and
   sealed data still moves, for closed apps too. An approved app gets its own keys only. On Linux and
   Windows a second program using its name at the door is refused. An app set to ask at each login asks.
@@ -272,8 +276,8 @@ J3 needs J1; J7 needs J2 to J6; J8 needs J7; J9 needs J4.
     *2026-12-25:* this permission lets a friend fetch Gemini pages through one computer
     (`friend-reads`, action `fetch`). It gives no shared data, so a Meadowcap permission, which names
     places in shared data, can't carry it. What a joined machine needs here is to sign the same
-    certificate as itself, with the friend's browser checking that machine against the persona's list.
-    `permits` with one outsider is for sharing data, which nothing does yet. Not designed or ruled.
+    certificate as itself, with the friend's browser checking that machine. Ruled in D19.
+    `permits` with one outsider is for sharing data, which nothing does yet.
 - **2026-12-25, what still needs the main key on a joined machine.** Read in the code, not run. A joined
   machine starts Djinn, unless it is built with `inference` and a model is configured.
   - *Djinn's inference journal key* (`mere-resident/src/resident.rs:236`): its refusal stops Djinn from
@@ -442,6 +446,45 @@ no longer names their writer. Mark: **"Take them up to removal (Recommended)"**.
 
 Links: area custody · refines machine joining D4 · draws on persona document D74 · plans J3, J8 · summary Removing a machine signs where its edits stopped in each place, and machines that join later take them up to there.
 
+### machine joining D18. A site sees one login from every machine (2026-12-25)
+*Read:* Turnstone makes the certificate a Gemini site knows you by from the main key, which a joined machine
+doesn't hold, so those pages fail there. Mark: **"Same login (Recommended)"**.
+- The machine that first logs in to a site makes that site's key and passes it, sealed, to each listed
+  machine. A machine that joins later is passed the ones there are.
+- A removed machine still knows the logins it was passed. Removal lists those sites for changing by hand,
+  and passes it no new ones.
+- Not taken: a certificate of each machine's own, which a site meets as a stranger.
+
+Links: area custody · refines machine joining D2 · plans J3, J8 · summary Joined machines are passed each site's login key, sealed, and removal lists the sites that key still opens.
+
+### machine joining D19. A friend's file proves which machine of yours made it (2026-12-25)
+*Read:* the file that lets a friend read Gemini pages through one computer is signed with the main key, and
+the friend's browser never checks whose key it is. Offered each machine signing alone, or the file also
+carrying the persona's list, Mark: **"2, but not the whole list, maybe just the authing machine and/or
+associating it with your gaz contact?"** Taken as both.
+- The machine signs the permission with its own key. The file adds one certificate, in which the main key
+  vouches for that machine and for this use. It names no other machine.
+- The friend's browser checks main key, then machine, then friend, and keeps the machine under its contact
+  for you: `gaz`'s `Contact` anchored on the main key, the machine added with `attest` and that certificate
+  as its proof. A file from another of your machines lands under the same contact.
+- The main machine's own files stay as they are and old ones stay valid: with no such certificate, the
+  signer has to be the main key.
+- Not taken: the whole list, which shows a friend every machine; the machine's word alone.
+
+Links: area custody · refines machine joining D2 · plans J3 · summary A friend's reading file carries the main key's word for the one machine that made it, and the friend's browser files that machine under its contact for you.
+
+### machine joining D20. Shared places are part of this (2026-12-25)
+*Read:* on a joined machine, opening, founding and writing to a place in Turnstone all fail. The change
+reaches Turnstone, Commons, Gemot and Stickleback, and other members need the update too. Mark: **"Part of
+this (Recommended)"**.
+- A joined machine takes part as the persona and signs with its own key. Members check it against the
+  persona's list.
+- The two keys that have to match on every machine, the founding key and the one behind the members-only
+  site id, are passed sealed, the same way as D18's.
+- Not taken: joining without places, and a plan of their own for them.
+
+Links: area custody · refines machine joining D2 · draws on machine joining D18 · plans J3 · summary A joined machine takes part in shared places as the persona, under its own key, checked against the persona's list.
+
 ### Choices of mine
 Put to Mark with the design and not objected to ("Hey, I'm down. Go for it.", 2026-12-24): shared data has
 its own key; an edit that arrives after the end date waits with its writer; the old persona stays on O-PC,
@@ -449,13 +492,12 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
 
 ## 6. Open
 
-- How a joined machine lets a friend read Gemini pages through it (section 4, "Friend permissions"). The
-  friend's browser never checks whose permission it is, only that the signature matches the key it names,
-  and the computer that serves the pages checks its own copy. So a joined machine can sign its own with no
-  change on the friend's side.
-- What a joined machine shows a Gemini site that knows the person by a certificate (section 4).
-- Whether places in Turnstone are part of this work, and how a joined machine gets the two keys that have
-  to match (section 4).
+- How D18 and D20 pass a key to another machine, sealed. One way should serve both, and J4 needs the same
+  for its key per app (D10). `sporran` already wraps sync keys for each device; not yet checked whether it fits.
+- How a joined machine gets D19's certificate from the main machine, and how long it lasts. The permissions
+  travel in the personal graph and are renewed there, which would fit.
+- The friend's browser is the Graphshell extension (`turnstone/ports/graphshell/web/friend-reader`), and it
+  keeps no contacts today. Djinn does (`personal_facts.rs`). Where D19's contact lives without a Djinn is open.
 - D17's note goes in the personal graph too, beside the permissions, and is written by the removal itself
   (J8). Not built. A machine that heard of the removal late may hold edits past the note; it should leave
   them out of what apps see, as D74 does.

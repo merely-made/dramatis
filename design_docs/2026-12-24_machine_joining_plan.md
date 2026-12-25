@@ -106,7 +106,8 @@ holds the main key, and the same grant as signing with that label. The space key
 under a salt no other operation will use (`djinn-custodian/src/wallet/shared_data.rs`), counted up until
 Meadowcap takes the key as an owner. Every other permission is narrowed from this one, signed with
 `DeviceAuthorSign`.
-- Only `Ended` is worth offering again.
+- `Ended` is worth offering again once renewed. `NotBegun`, and an edit whose writer's documents aren't here
+  yet, are held and checked again (D16).
 
 ### Renewal and removal
 
@@ -185,17 +186,21 @@ Dramatis depends on no Mere crate.
 - **J3. Signing as a machine.** A machine without the root opens the app door, writes synced edits and
   passes on a narrower permission; each is refused once the machine is off the list. The secrets that
   persona document D93 releases are examined for a joined machine. A machine records what it passes on, and
-  another machine can give the same person a permission of its own (D13).
+  another machine can give the same person a permission of its own (D13). An edit that arrives before its
+  writer's documents is held, no app reads it, and it is taken once they arrive (D16).
 - **J4. Connected, then open.** After login and before any approval, no app's data can be read, and
   sealed data still moves, for closed apps too. An approved app gets its own keys only. On Linux and
   Windows a second program using its name at the door is refused. An app set to ask at each login asks.
+  Search and the timeline show an app's data only while that app is approved there (D15).
 - **J5. The joining pane.** Two machines join by the nearby list and by a ticket, with the code compared
   and both sides asked. A wrong code fails.
 - **J6. One device list.** Djinn's `paired_devices` is gone and nothing reads it.
 - **J7. T-PC.** The Linux installer installs the custodian. T-PC joins with Mark answering; an edit in an
   app in use crosses each way.
 - **J8. Removal.** T-PC is removed and access stops both ways, a back-dated edit included; then it joins
-  again. The removal lists who loses access through it, and one kept from that list still has it (D13). T-PC's former persona is listed for Mark and deleted on his yes.
+  again. The removal lists who loses access through it, and one kept from that list still has it (D13).
+  A machine that joins after a removal takes the removed one's edits up to it and none later (D17). T-PC's
+  former persona is listed for Mark and deleted on his yes.
 
 - **J9. Packaged apps.** Each app ships as a Flatpak on Linux and an MSIX package on Windows, and the custodian
   admits an app by the identity the system gives it. A program outside a package that asks the
@@ -364,24 +369,54 @@ do so."
 
 Links: area custody · refines machine joining D4 · draws on machine joining D2 · plans J3, J8 · summary Removing a machine ends the access it passed on, and any grantee can be kept by a direct permission from a machine that stays.
 
+### machine joining D14. A recovery makes a new shared-data key (2026-12-25)
+*Read:* the key is made from the main key, and a recovery with the 12 words makes a new main key, as it
+already does for the lease and SSH keys. Mark: **"Make a new one (Recommended)"**.
+- A lost or stolen main machine can give out no access after a recovery. Data already synced stays.
+- Each other machine needs a new permission from the recovered one before its next edits are taken.
+- Not taken: carrying the old key over, which needs a copy kept to recover it from.
+
+Links: area custody · draws on machine joining D3, D5 · plans J2, J3 · summary A recovery with the 12 words replaces the shared-data key, and every machine then needs a new permission.
+
+### machine joining D15. Djinn's own search and timeline follow the approved apps (2026-12-25)
+Asked whether Djinn's reading of saved data needs an approval of its own on a joined machine. Mark:
+**"Follow the apps"**, over the recommended single question for search and over none at all.
+- Search and the timeline cover the apps approved on that machine, and nothing else. They ask nothing.
+- An app that isn't approved there never shows in results, and taking its approval back removes it.
+
+Links: area custody · refines machine joining D6 · draws on machine joining D9 · plans J4 · summary On each machine Djinn's search and timeline cover only the apps approved there, with no question of their own.
+
+### machine joining D16. An edit that can't be checked yet is held (2026-12-25)
+*Read:* a synced app's edit that arrives before its writer's documents, or while this machine's clock is
+behind, is refused and not offered again in that session. Mark: **"Hold and check again (Recommended)"**.
+- It is kept aside where no app reads it, and checked again when newer documents arrive or the clock
+  catches up. What still can't be checked after 30 days is dropped.
+- An edit that is plainly not allowed is refused at once, as now.
+- Not taken: refusing it and asking for it again.
+
+Links: area identity · refines machine joining D2 · plans J3, J7 · summary An edit whose writer's documents or start date haven't arrived is held unread and checked again, for up to 30 days.
+
+### machine joining D17. A removed machine's old edits are taken up to its removal (2026-12-25)
+*Read:* a machine that joins after another has left refuses the departed machine's edits, because the list
+no longer names their writer. Mark: **"Take them up to removal (Recommended)"**.
+- The machine that removes another signs a note of the last edit it had from it in each place.
+- A machine that joins later takes edits up to that point and refuses anything after it, as the personal
+  graph already does at a drop (persona document D74).
+- Not taken: handing a new machine the present state signed by a machine that stays, which loses who
+  wrote what.
+
+Links: area custody · refines machine joining D4 · draws on persona document D74 · plans J3, J8 · summary Removing a machine signs where its edits stopped in each place, and machines that join later take them up to there.
+
 ### Choices of mine
 Put to Mark with the design and not objected to ("Hey, I'm down. Go for it.", 2026-12-24): shared data has
 its own key; an edit that arrives after the end date waits with its writer; the old persona stays on O-PC,
-unused. Not put to him, still to be judged: the `Refused` cases.
+unused. The `Refused` cases stand as built, with `NotBegun` held and not refused (D16).
 
 ## 6. Open
 
-- When the space key moves to a new machine after a recovery (J2 restores the root; custody must carry or
-  replace this key too). As built it is made from the root, so a recovery makes a new one, as it does the
-  lease and SSH keys: every machine then needs a new permission from the recovered one. Not ruled.
-- Whether Djinn's own work on synced data (search, the timeline) counts as an app that needs approval.
-
-- A machine that joins after another has left: how it takes the departed machine's old edits. The device
-  list no longer names their writer, so today it refuses them. The personal graph keeps what the drop had
-  seen (persona document D74); a domain's log has no such mark yet. It matters from the third machine on.
-- With three machines, an edit can be passed on before its writer's documents arrive. A domain's log then
-  refuses it, and sync doesn't offer an edit twice in one session. Two machines can't meet this: a lane
-  opens only to a machine whose documents are held.
+- How a joined machine lets a friend read Gemini pages through it (section 4, "Friend permissions").
+- Where the note of a removed machine's last edits is kept (D17). The persona document, the synced data,
+  or a file of its own; the same question arises for what each machine passes on (D13).
 
 ## 7. Progress
 

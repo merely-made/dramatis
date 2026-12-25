@@ -4,7 +4,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use castellan::custody::bootstrap::{self, Unlock};
 use castellan::custody::wallet::load_local_device_identity;
 use castellan::custody::{IdentityStorage as _, Profile};
-use custody_wire::contract::{Answer, DeviceEntry, EpochKeyRequest, Outcome, Source};
+use custody_wire::contract::{Answer, DeviceEntry, EpochKeyRequest, Outcome, Source, UnassociatedAction};
 use custody_wire::secret::Bytes;
 use custody_wire::{Operation, PairingStep};
 use insigne::document::Role;
@@ -38,6 +38,7 @@ fn grants() -> serde_json::Value {
     base(json!([
         {"operation": "wallet", "consent": "none"},
         {"operation": "manage", "consent": "none"},
+        {"operation": "unassociated", "consent": "none"},
         {"operation": "snapshot"},
         {"operation": "release", "profile": "any", "salts": [{"prefix": "app/"}], "consent": "none"},
         {"operation": "sign", "profile": "current", "consent": "none",
@@ -316,6 +317,14 @@ fn two_custodians_enrol_a_second_machine_that_stands_for_the_persona_without_its
         write: true,
     };
     assert_eq!(code(&second.outcome(b, shared)), "no-master");
+    let owner = || "app".to_owned();
+    let create = Operation::Unassociated { action: UnassociatedAction::Create { owner: owner() } };
+    let Answer::PublicKey { key, .. } = answer(second.outcome(b, create)) else {
+        panic!("a joined machine makes a key of an app's own")
+    };
+    let sign = UnassociatedAction::Sign { owner: owner(), public_key: Bytes(key.to_vec()), message: Bytes(b"m".to_vec()) };
+    let signed = answer(second.outcome(b, Operation::Unassociated { action: sign }));
+    assert!(matches!(signed, Answer::Signature { public_key, .. } if public_key == key));
 
     let carrier = Operation::DeviceCarrierKey {
         persona: persona.clone(),

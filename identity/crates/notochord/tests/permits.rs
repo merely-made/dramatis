@@ -328,6 +328,26 @@ fn a_machine_passes_reading_on_to_a_friend_who_cannot_pass_it_further() {
     );
 }
 
+/// Removing a machine ends what it gave out, unless another machine gives it afresh.
+#[test]
+fn a_friend_can_be_kept_when_the_machine_that_shared_is_dropped() {
+    let root = opened(space(), Access::Read, O_PC_KEY);
+    let machine = passed(&root, O_PC_KEY, &month(None, Place::everything()), T_PC_KEY);
+    let shared = month(None, place(&["turnstone", "shared"]));
+    let through_t_pc = passed(&machine, T_PC_KEY, &shared, FRIEND);
+    let through_o_pc = passed(&root, O_PC_KEY, &shared, FRIEND);
+
+    let mut directory = directory();
+    let without = signed_persona(&persona(&[(O_PC, O_PC_KEY)]), "2026-12-25T00:00:00Z");
+    directory.take_persona(&without).unwrap();
+    let ask = |permit: &Permit| {
+        let machines = listed(&directory);
+        admit_reader(public(FRIEND), permit, &machines, Rules::AND_A_FRIEND, JOINED + DAY)
+    };
+    assert_eq!(ask(&through_t_pc), Err(Refused::NotListed(1)));
+    assert_eq!(ask(&through_o_pc), Ok(shared));
+}
+
 #[test]
 fn a_permission_only_narrows() {
     let permit = app_permit();

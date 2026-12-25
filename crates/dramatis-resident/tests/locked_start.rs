@@ -107,6 +107,8 @@ fn a_locked_start_returns_pending_and_an_unlock_from_another_process_opens_it() 
     .expect("a locked start is not a failed start");
     assert!(started.elapsed() < limits::NONINTERACTIVE, "pending answers inside the non-interactive limit");
     assert!(custody.host.is_locked(), "identity is pending");
+    let keeper = dramatis_resident::keeper::Keeper::new(std::sync::Arc::clone(&custody.host));
+    assert!(matches!(keeper.opened_persona(), Err(personae::IdentityError::Locked)));
     assert!(events.contains(&"unlock-pending".to_string()), "{events:?}");
 
     unlock_from_another_process(&served.client_file);
@@ -118,6 +120,14 @@ fn a_locked_start_returns_pending_and_an_unlock_from_another_process_opens_it() 
     }
     assert_eq!(custody.host.current_profile_id().0, "owner");
     assert_eq!(custody.host.snapshot().unwrap().vault.profile_mismatch, None);
+
+    let persona = keeper.opened_persona().unwrap();
+    assert_eq!(persona, custody.host.master_public_key().to_bytes());
+    custody.host.lock_vault().unwrap();
+    assert!(custody.host.is_locked());
+    assert_eq!(keeper.opened_persona().unwrap(), persona, "a lock leaves the persona's name readable");
+    let restarted = dramatis_resident::keeper::Keeper::new(std::sync::Arc::clone(&custody.host));
+    assert!(restarted.opened_persona().is_err(), "a keeper that never saw it open stays shut");
 }
 
 #[test]
@@ -180,6 +190,8 @@ fn a_late_unlock_holding_another_profile_keeps_identity_pending_and_names_both()
     let signed = custody.host.sign(KeySource::Persona, None, b"salt", b"message");
     assert!(format!("{signed:?}").contains("identity is pending"), "{signed:?}");
     assert!(custody.host.retained_keys(&[b"salt".to_vec()]).is_err());
+    let keeper = dramatis_resident::keeper::Keeper::new(std::sync::Arc::clone(&custody.host));
+    assert!(keeper.opened_persona().is_err(), "a profile nobody asked for is not named to apps");
     let revoked = custody.host.apply_intent(dramatis::intents::DEVICE_REVOKE_INTENT, b"");
     assert!(format!("{revoked:?}").contains("identity is pending"), "{revoked:?}");
 }

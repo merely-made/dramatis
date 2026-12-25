@@ -177,7 +177,8 @@ Dramatis depends on no Mere crate.
   Djinn's shared store there is off, and was never on (checked by the install session, 2026-12-24).
 - **J3. Signing as a machine.** A machine without the root opens the app door, writes synced edits and
   passes on a narrower permission; each is refused once the machine is off the list. The secrets that
-  persona document D93 releases are examined for a joined machine.
+  persona document D93 releases are examined for a joined machine. A machine records what it passes on, and
+  another machine can give the same person a permission of its own (D13).
 - **J4. Connected, then open.** After login and before any approval, no app's data can be read, and
   sealed data still moves, for closed apps too. An approved app gets its own keys only. On Linux and
   Windows a second program using its name at the door is refused. An app set to ask at each login asks.
@@ -187,7 +188,7 @@ Dramatis depends on no Mere crate.
 - **J7. T-PC.** The Linux installer installs the custodian. T-PC joins with Mark answering; an edit in an
   app in use crosses each way.
 - **J8. Removal.** T-PC is removed and access stops both ways, a back-dated edit included; then it joins
-  again. T-PC's former persona is listed for Mark and deleted on his yes.
+  again. The removal lists who loses access through it, and one kept from that list still has it (D13). T-PC's former persona is listed for Mark and deleted on his yes.
 
 - **J9. Packaged apps.** Each app ships as a Flatpak on Linux and an MSIX package on Windows, and the custodian
   admits an app by the identity the system gives it. A program outside a package that asks the
@@ -230,6 +231,11 @@ J3 needs J1; J7 needs J2 to J6; J8 needs J7; J9 needs J4.
     keys it keeps past a lock so that a locked vault can still be reached, then have no caller.
   - *Friend permissions:* `friend_reading.rs` signs with the main key's delegation at depth 0, and
     `load` refuses a permission whose issuer isn't the main key.
+    *2026-12-25:* this permission lets a friend fetch Gemini pages through one computer
+    (`friend-reads`, action `fetch`). It gives no shared data, so a Meadowcap permission, which names
+    places in shared data, can't carry it. What a joined machine needs here is to sign the same
+    certificate as itself, with the friend's browser checking that machine against the persona's list.
+    `permits` with one outsider is for sharing data, which nothing does yet. Not designed or ruled.
 - **2026-12-24, removal needs a restart today.** Djinn presents its device list to other machines only when
   its sync host opens (`personal_sync_host.rs`, `present`). J8 has to present it when the list changes.
 - **2026-12-24, Meadowcap** has no revocation, so removal is ours (section 2).
@@ -315,10 +321,40 @@ Put to Mark as three limits I had chosen, with "I'd keep all three. Are you happ
 
 Links: area custody · draws on machine joining D3 · plans J1 · summary Permissions pass through at most five holders, a friend can't pass one on, and data is filed by app then kind.
 
+### machine joining D12. The app door uses Djinn's own key (2026-12-25)
+*Read:* an app's session at the door used two keys the main key vouches for, kept and signed with by the
+custodian (persona document D107). A joined machine has no main key, so apps there could not connect.
+Both ends of that session are inside Djinn, and which app is connecting is checked separately. Mark:
+**"Djinn's own key (Recommended)"**.
+- Djinn makes a key each time it starts and never keeps it. The custodian no longer signs for the door.
+- The persona's key is passed to apps separately, so none of them sees a different persona. That is why
+  the vault lock's ruling 46 turned down a door with its own identity.
+- The door stays shut until the vault first opens, and stays open through a lock (rulings 40, 63 and 76).
+- Not taken: the custodian keeping this machine's key through a lock and signing each session.
+
+Links: area custody · contradicts persona document D107 · refines persona document D95 · draws on machine joining D2 · plans J3 · summary The app door uses a key Djinn makes at start, replacing the two door keys the custodian kept; apps are told the persona separately.
+
+### machine joining D13. Removing a machine ends what it passed on, and a grantee can be kept (2026-12-25)
+Mark chose **"Stop it too (Recommended)"**, then: "you should be able to set up an additional connection
+that would survive the removal of the grantor to the grantee. So if you want to persist a connection
+between you and the grantee instead of between you and the grantor and the grantee, like if you want to
+cut out the grantor, then you should be able to do that and maintain the grantee if there is a reason to
+do so."
+- Every machine of Mark's that a permission passed through must still be on the list.
+- A grantee is kept by a new permission from a machine that stays, for the same data, no wider and with its
+  own end date. It can be given at any time, before a removal or after.
+- Removing a machine lists who would lose access through it and offers to keep each one.
+- For that list, each machine records what it passes on, to whom and for what, in the persona's synced
+  data, where the other machines can read it. Nothing records this today.
+- The permission comes from a machine and not straight from the shared-data key: the first holder has to be
+  a listed machine, so a copied data key can't let anyone in.
+
+Links: area custody · refines machine joining D4 · draws on machine joining D2 · plans J3, J8 · summary Removing a machine ends the access it passed on, and any grantee can be kept by a direct permission from a machine that stays.
+
 ### Choices of mine
 Put to Mark with the design and not objected to ("Hey, I'm down. Go for it.", 2026-12-24): shared data has
 its own key; an edit that arrives after the end date waits with its writer; the old persona stays on O-PC,
-unused. Not put to him, still to be judged: the fourth acceptance rule; the `Refused` cases.
+unused. Not put to him, still to be judged: the `Refused` cases.
 
 ## 6. Open
 

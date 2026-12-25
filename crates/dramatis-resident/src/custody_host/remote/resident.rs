@@ -58,6 +58,10 @@ impl ResidentCustody for RemoteHost {
         lock(&self.state).locked
     }
 
+    fn settled(&self) -> Result<(), CustodyRefusal> {
+        self.guard()
+    }
+
     fn lock_state(&self) -> tokio::sync::watch::Receiver<VaultLockView> {
         self.lock.subscribe()
     }

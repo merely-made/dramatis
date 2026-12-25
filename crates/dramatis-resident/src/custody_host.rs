@@ -104,6 +104,10 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
         Ok(status)
     }
     fn is_locked(&self) -> bool;
+    /// Refuses while the open profile is not the one this process was asked for.
+    fn settled(&self) -> Result<(), CustodyRefusal> {
+        Ok(())
+    }
     fn lock_state(&self) -> tokio::sync::watch::Receiver<VaultLockView>;
     fn lock_vault(&self) -> Result<(), String>;
     fn unlock_with_passphrase(&self, passphrase: &[u8]) -> Result<(), String>;

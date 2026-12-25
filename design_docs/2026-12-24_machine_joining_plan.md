@@ -307,11 +307,18 @@ key for each app's data.
 
 Links: area custody · draws on machine joining D6 · plans J4 · summary Djinn syncs closed apps' data without being able to read it.
 
+### machine joining D11. Three limits on permissions (2026-12-25)
+Put to Mark as three limits I had chosen, with "I'd keep all three. Are you happy with them?" Mark: **"Sure."**
+- A permission passes through at most five holders.
+- A friend can't pass a permission on.
+- Data is filed by app, then by kind, such as `turnstone/sessions`.
+
+Links: area custody · draws on machine joining D3 · plans J1 · summary Permissions pass through at most five holders, a friend can't pass one on, and data is filed by app then kind.
+
 ### Choices of mine
 Put to Mark with the design and not objected to ("Hey, I'm down. Go for it.", 2026-12-24): shared data has
 its own key; an edit that arrives after the end date waits with its writer; the old persona stays on O-PC,
-unused. Not put to him, still to be judged: the path layout; the fourth acceptance rule; the `Refused` cases;
-five holders at most; one holder off the list for a friend.
+unused. Not put to him, still to be judged: the fourth acceptance rule; the `Refused` cases.
 
 ## 6. Open
 

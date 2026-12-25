@@ -106,8 +106,28 @@ holds the main key, and the same grant as signing with that label. The space key
 under a salt no other operation will use (`djinn-custodian/src/wallet/shared_data.rs`), counted up until
 Meadowcap takes the key as an owner. Every other permission is narrowed from this one, signed with
 `DeviceAuthorSign`.
-- `Ended` is worth offering again once renewed. `NotBegun`, and an edit whose writer's documents aren't here
-  yet, are held and checked again (D16).
+
+In Djinn, as built (`mere-resident/src/sync/shared_data.rs`):
+
+- A permission travels as its own record in the personal graph (`PersonalGraphEvent::GivePermit`), in the
+  clear with nothing beside it. That record is also what D13 asks for: every machine can list what passed
+  through a given one (`GraphPermits::through`).
+- The main machine takes its own two (read, write) from custody. It gives every other listed machine two
+  over everything, dated from a day before, since clocks differ. It renews one that has less than two
+  thirds of its time left, when that machine is connected, with the reach it had.
+- `sync.permission_days` in Djinn's settings sets how long one lasts; 30 if unset.
+- An arriving edit is judged by the list, then by the writer's permission at its place: the app that owns
+  the data, then its kind. Djinn's own review and history lanes are `mere/document-review` and
+  `mere/document-history`.
+- An edit names its date in its signed header, in the clear, because a permission's dates are checked
+  before the edit can be read.
+- **Held and judged again (D16):** a writer no list names and none of whose edits are here; a listed
+  writer whose permission hasn't arrived, hasn't begun or has ended. Judged when documents or permissions
+  arrive, and each hour. At most 1,024 edits or 64 MB wait in one log.
+- **Refused at once:** a writer that was listed and isn't now, a device or place that doesn't match, a
+  date outside the permission's, no date, and the main key's word.
+- A persona whose document lists no `shared-data` key is taken as before, by its list alone.
+- A machine's own edit is never held: it is taken or refused as it is made.
 
 ### Renewal and removal
 
@@ -415,8 +435,10 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
 ## 6. Open
 
 - How a joined machine lets a friend read Gemini pages through it (section 4, "Friend permissions").
-- Where the note of a removed machine's last edits is kept (D17). The persona document, the synced data,
-  or a file of its own; the same question arises for what each machine passes on (D13).
+- D17's note goes in the personal graph too, beside the permissions, and is written by the removal itself
+  (J8). Not built. A machine that heard of the removal late may hold edits past the note; it should leave
+  them out of what apps see, as D74 does.
+- Reading permissions are given and renewed, and nothing asks for one yet. J4 does, with a key per app.
 
 ## 7. Progress
 
@@ -440,3 +462,14 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
     edited" instead of trying again (`mere-resident/src/domain_client/lines.rs`, `steady_lines`). It
     happens with the old signing too, and fails one long test now and then. Not fixed; it matters once
     two machines edit together.
+- **2026-12-25, J3, permissions and early edits.** Edits are checked against permissions, and one that
+  can't be judged yet is held (D16). Mere `8a56e28bf`, `681a9942e`; Graphshell `831141fc`, `e3880573`.
+  Windows: 398 library tests, the long two-device test and 81 integration tests passed. Tests:
+  `sync/shared_data_tests.rs` (a joined machine is refused, given a permission, writes, and is renewed),
+  `sync/machine_signing_tests.rs` and the paired-domain test (an edit ahead of its writer's documents).
+  - The main key's word is no longer taken once the persona lists shared data.
+  - The joined machine in these tests refuses the main-key request by a test switch; custody's own refusal
+    is tested in Dramatis (`pairing_tests.rs`).
+  - Not run: Linux; two computers; a real Djinn with a real custodian.
+  - *Next door, not fixed:* `pandect` with every feature on doesn't compile its `p6_interpret_reopen` test
+    since `EvalOptions` gained two fields (Mere `6a81e74b0`). With its default features it passes.

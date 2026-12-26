@@ -212,7 +212,8 @@ Dramatis depends on no Mere crate.
   same login (D18); a friend's file it makes is checked and filed under the persona (D19); a shared place is
   opened, founded and written to (D20); a login made in another program is brought in and used on both
   (D25); a document version is kept, and the other machine's is read; co-op and remote search invitations
-  are taken; Djinn starts with `inference` configured (D2).
+  are taken; Djinn starts with `inference` configured (D2). Each new invitation made there asks once, a no
+  leaves none made, and work under a valid one doesn't ask (D27).
 - **J4. Connected, then open.** After login and before any approval, no app's data can be read, and
   sealed data still moves, for closed apps too. An approved app gets its own keys only. On Linux and
   Windows a second program using its name at the door is refused. An app set to ask at each login asks.
@@ -603,6 +604,18 @@ that could just be like a triggered thing". Put as at a removal, by hand as well
 
 Links: area custody · refines machine joining D21 · draws on machine joining D22 · plans J8 · summary A persona's epoch changes when one of its machines is removed, or when Mark asks for it.
 
+### machine joining D27. A new invitation asks, and work under it doesn't (2026-12-26)
+*Read:* the main machine's custodian asks every time the main key signs an invitation. A joined machine
+signs with its own key, which unlocking through Djinn already allows, so nothing asks there. Mark: **"Ask
+each time unless you're operating on the same grant (like if you were invited, joined, and the invite is
+still valid, don't need to ask again when you answered for that same session"**.
+- A joined machine asks before each new co-op or remote search invitation. That is one question, though the
+  machine's key signs twice to make one.
+- While an invitation answered for is valid, work under it doesn't ask again.
+- What counts as the same grant for the one who invites is open (section 6).
+
+Links: area custody · refines machine joining D2 · plans J3 · summary A joined machine asks before each new co-op or remote search invitation, and not again for work under one that is still valid.
+
 ### Choices of mine
 Put to Mark with the design and not objected to ("Hey, I'm down. Go for it.", 2026-12-24): shared data has
 its own key; an edit that arrives after the end date waits with its writer; the old persona stays on O-PC,
@@ -623,9 +636,14 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   expires, after 24 hours. Remote search lasts 7 days, and hears sooner when another invitation brings a
   newer list. It could read the newest list from the guest's contacts, as D19 will; have the host send its
   list on connecting, though a removed machine could send its old one; or keep the expiry as the limit.
-- Whether a joined machine asks before each invitation. The main machine's custodian asks every time the
-  main key signs one (`per-operation`, `djinn-custodian/src/policy/djinn.rs`). A joined machine signs with
-  its own key, which is asked about once per unlock.
+- What "the same grant" covers for the one who invites (D27). Read in the code on 2026-12-26, not run.
+  - *Inviting the same person again while the first invitation is valid.* Co-op hands back the invitation
+    there is and signs nothing (`graphshell-host/src/coop/mod.rs`, `invite`). Remote search makes another,
+    good for seven days from then (`mere-resident/src/remote_search/mod.rs`, `issue`), so it would ask.
+  - *Ending someone's access.* Ending co-op signs a withdrawal, so the main machine asks (`per-operation`,
+    `djinn-custodian/src/policy/djinn.rs`). Withdrawing a remote search invitation deletes a file and signs
+    nothing. An expired co-op invitation has to be ended before the next is made, so the main machine asks
+    twice to renew one.
 - Reading permissions are given and renewed, and nothing asks for one yet. J4 does, with a key per app.
 
 ## 7. Progress
@@ -747,7 +765,10 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
     custody's answer is read, not a real prompt declined. For D2 itself, before these fixes: Knot 44,
     Graphshell's host 119 and Turnstone 1,986 passed.
   - Not run: Linux; two computers; a real Djinn with a real custodian; Djinn starting with a model configured.
-- **J3, still to build:** the main key as a person's name, in the places section 4 lists; the shared keys'
-  record in the personal graph, then D18 and D20 on them; D19 with D23 and D24; Djinn carrying custody's
+- **2026-12-26, a ruling (D27):** a joined machine asks before each new invitation. Not built. Mark was
+  told it asks once per unlock today. It doesn't ask at all: unlocking through Djinn stands as the yes for
+  everything allowed once per unlock (`consent_by_unlock`, `djinn-custodian/src/core/actions.rs`).
+- **J3, still to build:** D27's question; the main key as a person's name, in the places section 4 lists;
+  the shared keys' record in the personal graph, then D18 and D20 on them; D19 with D23 and D24; Djinn carrying custody's
   refresh (D21, with J8); review proposals under a machine's own key (D2); D13's keeping of a grantee; D17's
   note. J5 opens the pairing, and has to ask for `private-read` (D21).

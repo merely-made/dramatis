@@ -16,6 +16,17 @@ fn one(label: &Bytes) -> (Vec<&[u8]>, String) {
     (vec![label.0.as_slice()], format!("device:{digest}"))
 }
 
+/// Whether the main key would be asked about each time it signs for this audience.
+fn asks_each_time(principal: &Principal, current: &str, audience: &str) -> bool {
+    principal.grants.iter().any(|grant| {
+        matches!(grant, Grant::Sign {
+            profile,
+            purpose: PurposeRule::Delegation { audience: granted },
+            consent: Consent::PerOperation,
+        } if granted == audience && profile.covers(current, current))
+    })
+}
+
 impl Core {
     pub(super) fn authorize_device(
         &self,
@@ -95,6 +106,15 @@ impl Core {
                 _ => None,
             })
             .ok_or(Refusal("operation-or-scope"))?;
+        // A machine letting someone in asks what the main key asks (machine joining D27).
+        if let Operation::DeviceAuthorSign { message, .. } = operation
+            && let Some(audience) = crate::delegation::certificate_audience(&message.0)?
+            && asks_each_time(principal, current, &audience)
+        {
+            let namespace = format!("delegation:{audience}");
+            let summary = ("sign", current.to_string(), namespace, digest(signed));
+            return Ok((index, Consent::PerOperation, summary));
+        }
         let consent = match operation {
             Operation::DeviceAuthorKey { .. } => Consent::None,
             _ => consent,

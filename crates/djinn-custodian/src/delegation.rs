@@ -45,6 +45,22 @@ pub fn check(audience: &str, master: &[u8; 32], salt: &[u8], message: &[u8]) -> 
     Ok(())
 }
 
+/// Who a delegation certificate lets someone in to, or `None` for a message that isn't one.
+pub fn certificate_audience(message: &[u8]) -> Result<Option<String>, Refusal> {
+    let mut reader = Reader(message);
+    if !reader.bytes().is_ok_and(|domain| domain == CERTIFICATE_DOMAIN) {
+        return Ok(None);
+    }
+    let certificate = certificate(&mut reader)?;
+    if !certificate.is_well_formed() {
+        return Err(Refusal("statement-malformed"));
+    }
+    if !reader.0.is_empty() || certificate.signing_bytes() != message {
+        return Err(Refusal("statement-not-canonical"));
+    }
+    Ok(Some(certificate.scope.domain))
+}
+
 fn certificate(reader: &mut Reader<'_>) -> Result<DelegationCertificate, Refusal> {
     if reader.u16()? != 1 {
         return Err(Refusal("statement-version"));

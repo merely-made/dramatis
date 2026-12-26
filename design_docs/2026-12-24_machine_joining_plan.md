@@ -322,6 +322,43 @@ J3 needs J1; J7 needs J2 to J6; J8 needs J7; J9 needs J4.
     takes by name, Knot's vault key among them, changes when a removal turns the epoch.
   - The personal graph's own key group (`mere-resident/src/sync/graph_keys.rs`) also reaches every
     listed machine and turns at removal, but Djinn holds its keys.
+- **2026-12-26, what places need on a joined machine (D20).** Read from Turnstone `58b86b71`, Gemot
+  `58e5d91`, Eidetic `82378fd` and Dramatis `c0f2ae8`. The place path asks the main key for three kinds of
+  thing, and a joined machine is refused all three.
+  - *Sealing on this machine alone:* the place's group session and prekey
+    (`turnstone/src/place/worker/sealed_group_store.rs`, `derive_secret`) and kept-version state
+    (`version_store.rs`). A machine's own secret is there to use: `DeviceKeyProvider::agreement_key`.
+  - *Keys every machine must share (D25):* the founding key and the key behind a members-only site id.
+    Nothing asks custody to make one, so a joined machine can't found a place or a members-only site.
+  - *Signatures other members check:* membership, objects, catalogue, constitution and delegation in Gemot
+    (`gemot/src/moot/{group,records,workflow,constitution,delegation}`), the shared graph and chat in
+    Commons, `mien` and the relay binding, the group key lane and prekey identity in Stickleback, and
+    Turnstone's own delegations and kept-version offers. Each is a key made from the main key with the main
+    key's word for it (`DerivedKeyAttestation`), and each reader takes the signer's name from that word
+    (`stable_writer_subject`).
+  - *What there is to build on:* Stickleback's `Writer::elsewhere`, `listed_writer`, `presents` and listed
+    group seats, several to a persona (`writer/listed.rs`, `group_session/listed.rs`). The personal graph is
+    their one user: a machine's log opens with its persona's and its own documents, and readers name the
+    writer through them (Mere `pandect/src/personal_sync/listed.rs`). No Gemot record names a persona and no
+    Gemot crate turns that feature on. A machine can already sign a delegation certificate as itself
+    (`mere-resident/src/resident_mere_coop_identity.rs`, `sign`).
+  - *The member's name.* A place knows a member by `master_public_key`. With recovery words that is the main
+    machine's root key, which a recovery changes and a joined machine never has. So the main machine too
+    has to be read through the persona's document, and members hold that document whatever a joined
+    machine shows them. It lists each machine's key under a derived tag, without names.
+  - Turnstone's `recipient_for_root` gives nothing once a persona has two seats (`rekey_without.rs`,
+    `reticulum_graph.rs`). Neither kept-version salt is in Turnstone's declaration; not traced further.
+- **2026-12-26, a friend's file from a joined machine (D19).** The file's grant is an insigne certificate
+  and `Permission::check` wants the main key as its root and no further passing on
+  (`friend-reads/src/lib.rs`). D19 is a chain of two: main key to machine, machine to the friend's browser.
+  - The scope names the computer's own endpoint (`friend_reads::scope`), so the main machine has to learn
+    each machine's reading endpoint before it signs. A machine's document lists its carrier keys by label.
+  - The main key signs a certificate through `sign_delegation`, which the custodian asks about every time.
+    D23 has that certificate renewed with the machine's permission, by itself. Both can't hold; open.
+- **2026-12-26, a login made in another program (D25).** Custody takes in a 32-byte Ed25519 key and Turnstone
+  makes its own certificate from it, with a fixed name and dates (`gemini_identity.rs`, `mint_identity`).
+  A site that knows a person by the certificate's fingerprint meets a stranger, and a key of another kind,
+  RSA being common, can't be taken in. Open (section 6).
 - **2026-12-26, a joined machine and the main one name different main keys.** Custody on a joined machine
   answers `master_public_key` with the persona's own key. On the main machine it is the root key. The two are
   the same until the persona has recovery words, which is the persona T-PC joins (D5), and a recovery
@@ -645,6 +682,15 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
     `djinn-custodian/src/policy/djinn.rs`). Withdrawing a remote search invitation deletes a file and signs
     nothing. An expired co-op invitation has to be ended before the next is made, so the main machine asks
     twice to renew one.
+- What travels when a login made in another program is brought in (D25; section 4). Not yet
+  asked. The choices: the certificate and private key as they are, kept sealed in custody's record
+  (recommended); an Ed25519 key alone, with a new certificate; or brought logins kept in Turnstone's own
+  synced data.
+- Whether the main key's certificate for a machine's friend files (D19) is asked about at each renewal, when
+  D23 has it renewed with the machine's permission by itself (section 4). Not yet asked.
+- Choosing between two logins makes custody forget the other on every machine (`choose_shared_key`), and
+  nothing can try one first. The two keys behind one members-only site id could also be made apart; only
+  logins have a screen that asks.
 - Reading permissions are given and renewed, and nothing asks for one yet. J4 does, with a key per app.
 
 ## 7. Progress

@@ -649,7 +649,7 @@ still valid, don't need to ask again when you answered for that same session"**.
 - A joined machine asks before each new co-op or remote search invitation. That is one question, though the
   machine's key signs twice to make one.
 - While an invitation answered for is valid, work under it doesn't ask again.
-- What counts as the same grant for the one who invites is D28 and D29.
+- What counts as the same grant for the one who invites is D28 to D30.
 
 Links: area custody · refines machine joining D2 · plans J3 · summary A joined machine asks before each new co-op or remote search invitation, and not again for work under one that is still valid.
 
@@ -671,6 +671,16 @@ joined one. Mark: **"It should ask where you end it, no?"** Taken as: a joined m
 
 Links: area custody · refines machine joining D27 · plans J3 · summary Ending someone's co-op access asks once, on whichever machine it is ended from.
 
+### machine joining D30. A new co-op invitation replaces an expired one, with one question (2026-12-26)
+*Read:* co-op refuses a new invitation until the one before it is ended, expired or not, so renewing one
+would ask twice (D27, D29), and the first question protects nothing. Asked "Can a new co-op invitation
+replace an expired one with just one question?", Mark: **"single question is fine"**.
+- Inviting the same person after their invitation has expired asks once and puts the new one in its place.
+- One that is still valid is handed back as now, or has to be ended first to change what it allows.
+- Put to Mark for the same person. A different guest after an expired invitation wasn't asked about.
+
+Links: area custody · refines machine joining D27, D29 · plans J3 · summary Renewing an expired co-op invitation asks once, and the new one replaces it.
+
 ### Choices of mine
 Put to Mark with the design and not objected to ("Hey, I'm down. Go for it.", 2026-12-24): shared data has
 its own key; an edit that arrives after the end date waits with its writer; the old persona stays on O-PC,
@@ -691,9 +701,6 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   expires, after 24 hours. Remote search lasts 7 days, and hears sooner when another invitation brings a
   newer list. It could read the newest list from the guest's contacts, as D19 will; have the host send its
   list on connecting, though a removed machine could send its old one; or keep the expiry as the limit.
-- Whether a new co-op invitation may replace an expired one with one question. The expired one has to be
-  ended first (`graphshell-host/src/coop/mod.rs`, `invite`), so under D27 and D29 renewing would ask twice,
-  on either machine. Being asked of Mark on 2026-12-26.
 - What travels when a login made in another program is brought in (D25; section 4). Not yet
   asked. The choices: the certificate and private key as they are, kept sealed in custody's record
   (recommended); an Ed25519 key alone, with a new certificate; or brought logins kept in Turnstone's own
@@ -843,12 +850,14 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   - Switching persona ends what unlocking allowed. Until the next unlock, Djinn asks about each of those
     permissions as it needs them, `device-carrier-key` first.
   - It reaches a machine when its custodian is replaced. Not run: Linux; two computers; Mark answering.
-- **2026-12-26, D28 and D29 ruled, not built.** D27's entry above describes what is built until they are.
+- **2026-12-26, D28 to D30 ruled, not built.** D27's entry above describes what is built until they are.
   - D28: `mere-resident/src/remote_search/mod.rs`, `issue`, signs a new invitation every time.
   - D29: `djinn-custodian/src/core/device.rs` asks about a certificate a machine's key signs and not about a
     withdrawal (`delegation.rs`, `certificate_audience`). Two tests hold today's behaviour and have to change:
     `each_new_invitation_asks_once_and_ending_one_does_not` (`tests/device_invitation_tests.rs`) and the
     co-op test in Graphshell's `resident_mere/tests/joined_invitations/asked.rs`.
-- **J3, still to build:** D28 and D29; the main key as a person's name, in the places section 4 lists; the shared keys' record in the personal graph, then D18 and D20 on them; D19 with D23 and D24; Djinn carrying custody's
+  - D30: `graphshell-host/src/coop/mod.rs`, `invite`, refuses while an earlier invitation has no withdrawal,
+    expired or not.
+- **J3, still to build:** D28 to D30; the main key as a person's name, in the places section 4 lists; the shared keys' record in the personal graph, then D18 and D20 on them; D19 with D23 and D24; Djinn carrying custody's
   refresh (D21, with J8); review proposals under a machine's own key (D2); D13's keeping of a grantee; D17's
   note. J5 opens the pairing, and has to ask for `private-read` (D21).

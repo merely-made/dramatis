@@ -636,10 +636,11 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   expires, after 24 hours. Remote search lasts 7 days, and hears sooner when another invitation brings a
   newer list. It could read the newest list from the guest's contacts, as D19 will; have the host send its
   list on connecting, though a removed machine could send its old one; or keep the expiry as the limit.
-- What "the same grant" covers for the one who invites (D27). Read in the code on 2026-12-26, not run.
+- What "the same grant" covers for the one who invites (D27). Asked of Mark on 2026-12-26, not answered; as
+  built, both cases do what is described here.
   - *Inviting the same person again while the first invitation is valid.* Co-op hands back the invitation
     there is and signs nothing (`graphshell-host/src/coop/mod.rs`, `invite`). Remote search makes another,
-    good for seven days from then (`mere-resident/src/remote_search/mod.rs`, `issue`), so it would ask.
+    good for seven days from then (`mere-resident/src/remote_search/mod.rs`, `issue`), so it asks.
   - *Ending someone's access.* Ending co-op signs a withdrawal, so the main machine asks (`per-operation`,
     `djinn-custodian/src/policy/djinn.rs`). Withdrawing a remote search invitation deletes a file and signs
     nothing. An expired co-op invitation has to be ended before the next is made, so the main machine asks
@@ -756,19 +757,34 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   - Windows, with `inference-stages`: Djinn's 413 library tests and 75 in Dramatis passed, and 88 integration
     tests passed with one failing. That one, `inference_automatic`'s
     `ordinary_asks_discover_keyed_stages_and_recover_when_a_worker_leaves`, answers on one machine where it
-    should split the model across three. It isn't from the journal key: with the CPU at 100%, Graphshell
+    should split the model across two workers. It isn't from the journal key: with the CPU at 100%, Graphshell
     `44f054148`, from before `5f33c9cee`, failed it in 4 of 4 runs. With the test's planning limit raised
     from 10 to 60 seconds, that version and `d33f9a8fc` ended alike in each of 3 rounds, one of which passed.
     No run was made on an idle machine, and the cause isn't found. Logs on O-PC:
     `Code/testing/graphshell/inference-automatic-20261226`. With the two root-key
     fixes taken out, the three new tests on a persona with words fail. The test for a person's no covers how
-    custody's answer is read, not a real prompt declined. For D2 itself, before these fixes: Knot 44,
+    custody's answer is read; D27's cover a prompt declined. For D2 itself, before these fixes: Knot 44,
     Graphshell's host 119 and Turnstone 1,986 passed.
   - Not run: Linux; two computers; a real Djinn with a real custodian; Djinn starting with a model configured.
-- **2026-12-26, a ruling (D27):** a joined machine asks before each new invitation. Not built. Mark was
-  told it asks once per unlock today. It doesn't ask at all: unlocking through Djinn stands as the yes for
-  everything allowed once per unlock (`consent_by_unlock`, `djinn-custodian/src/core/actions.rs`).
-- **J3, still to build:** D27's question; the main key as a person's name, in the places section 4 lists;
-  the shared keys' record in the personal graph, then D18 and D20 on them; D19 with D23 and D24; Djinn carrying custody's
+- **2026-12-26, D27.** A joined machine asks before each new co-op or remote search invitation. The custodian
+  reads what the machine's key is given to sign, and a certificate that lets someone in to Djinn's own data
+  (`mere.graphshell`) is asked about each time, in the main machine's words. The machine's word about itself
+  and the ending of co-op aren't certificates, so an invitation is one question. Dramatis `45f876e`
+  (`djinn-custodian/src/core/device.rs`); Djinn needed no change.
+  - Before this it never asked, though Mark was told it asked once per unlock: unlocking through Djinn stands
+    as the yes for everything allowed once per unlock (`consent_by_unlock`, `core/actions.rs`).
+  - Tests with a custodian that asks and a machine that joined through a real pairing (Graphshell `8bca833e4`,
+    `resident_mere/tests/joined_invitations/asked.rs`): a no leaves no invitation; a yes makes one, with one
+    question; the guest's visits, the same invitation given again and its ending ask nothing.
+  - Windows: the custodian's 151 tests, the resident side's, and Djinn's 415 library and 89 integration
+    tests passed. With the change taken out, two of the custodian's three new tests fail.
+  - The inference test that failed in the entry above passed in that run, its only one here. Nothing was
+    changed for it, so it comes and goes, and the cause still isn't found.
+  - The question names no guest, on either machine: "allow djinn to sign … (namespace
+    delegation:mere.graphshell)".
+  - Switching persona ends what unlocking allowed. Until the next unlock, Djinn asks about each of those
+    permissions as it needs them, `device-carrier-key` first.
+  - It reaches a machine when its custodian is replaced. Not run: Linux; two computers; Mark answering.
+- **J3, still to build:** the main key as a person's name, in the places section 4 lists; the shared keys' record in the personal graph, then D18 and D20 on them; D19 with D23 and D24; Djinn carrying custody's
   refresh (D21, with J8); review proposals under a machine's own key (D2); D13's keeping of a grantee; D17's
   note. J5 opens the pairing, and has to ask for `private-read` (D21).

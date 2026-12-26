@@ -735,7 +735,14 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   - A joined machine of a persona with recovery words couldn't give an invitation, nor open the synced edits
     another machine sealed. Both used the main key as the person's name. Edits are now sealed under the
     persona's key; for a persona without words the two are one key, so nothing already sealed changes.
-  - Windows: Djinn's 413 library and 84 integration tests and 75 in Dramatis passed. With the two root-key
+  - Windows, with `inference-stages`: Djinn's 413 library tests and 75 in Dramatis passed, and 88 integration
+    tests passed with one failing. That one, `inference_automatic`'s
+    `ordinary_asks_discover_keyed_stages_and_recover_when_a_worker_leaves`, answers on one machine where it
+    should split the model across three. It isn't from the journal key: with the CPU at 100%, Graphshell
+    `44f054148`, from before `5f33c9cee`, failed it in 4 of 4 runs. With the test's planning limit raised
+    from 10 to 60 seconds, that version and `d33f9a8fc` ended alike in each of 3 rounds, one of which passed.
+    No run was made on an idle machine, and the cause isn't found. Logs on O-PC:
+    `Code/testing/graphshell/inference-automatic-20261226`. With the two root-key
     fixes taken out, the three new tests on a persona with words fail. The test for a person's no covers how
     custody's answer is read, not a real prompt declined. For D2 itself, before these fixes: Knot 44,
     Graphshell's host 119 and Turnstone 1,986 passed.

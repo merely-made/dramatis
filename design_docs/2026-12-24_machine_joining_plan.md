@@ -321,6 +321,17 @@ J3 needs J1; J7 needs J2 to J6; J8 needs J7; J9 needs J4.
     takes by name, Knot's vault key among them, changes when a removal turns the epoch.
   - The personal graph's own key group (`mere-resident/src/sync/graph_keys.rs`) also reaches every
     listed machine and turns at removal, but Djinn holds its keys.
+- **2026-12-26, a joined machine and the main one name different main keys.** Custody on a joined machine
+  answers `master_public_key` with the persona's own key. On the main machine it is the root key. The two are
+  the same until the persona has recovery words, which is the persona T-PC joins (D5), and a recovery
+  changes the root again. So this key can't name a person across machines, and comparing it with
+  `persona_public_key` doesn't say whether a machine holds the main key.
+  - Fixed (section 7): Djinn's journal key, co-op and remote search invitations, and the scope that synced
+    edits are sealed under.
+  - *Still to go through:* Turnstone uses it in some thirty places, among them approvals of Gemini logins
+    (`gemini_identity.rs`), installed denizens and most of `place/worker/`; in Djinn, friend reading (D19)
+    and the id of a domain's local vault (`reservoir_custody.rs`), which a recovery on the same computer
+    would change. Each needs the persona's key, or the root its newest list names.
 - **2026-12-24, removal needs a restart today.** Djinn presents its device list to other machines only when
   its sync host opens (`personal_sync_host.rs`, `present`). J8 has to present it when the list changes.
 - **2026-12-24, Meadowcap** has no revocation, so removal is ours (section 2).
@@ -607,6 +618,14 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
 - D17's note goes in the personal graph too, beside the permissions, and is written by the removal itself
   (J8). Not built. A machine that heard of the removal late may hold edits past the note; it should leave
   them out of what apps see, as D74 does.
+- How a co-op guest learns that the machine which invited them was removed. The guest has only the list in
+  the invitation file, so while the removed machine hasn't heard either, the invitation works until it
+  expires, after 24 hours. Remote search lasts 7 days, and hears sooner when another invitation brings a
+  newer list. It could read the newest list from the guest's contacts, as D19 will; have the host send its
+  list on connecting, though a removed machine could send its old one; or keep the expiry as the limit.
+- Whether a joined machine asks before each invitation. The main machine's custodian asks every time the
+  main key signs one (`per-operation`, `djinn-custodian/src/policy/djinn.rs`). A joined machine signs with
+  its own key, which is asked about once per unlock.
 - Reading permissions are given and renewed, and nothing asks for one yet. J4 does, with a key per app.
 
 ## 7. Progress
@@ -693,7 +712,35 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
     against this.
   - Not yet: Djinn carrying the copies in the personal graph, the screens that import and choose, and
     Turnstone asking for a key to be made.
-- **J3, still to build:** the shared keys' record in the personal graph, then D18 and D20 on them; D19 with
-  D23 and D24; Djinn carrying custody's refresh (D21, with J8); kept document versions in Knot and
-  Turnstone, and co-op and remote search invitations (D2); D13's keeping of a grantee; D17's note. J5 opens
-  the pairing, and has to ask for `private-read` (D21).
+- **2026-12-26, D2, kept versions and invitations.** A document version, a release and the saved facets are
+  signed with the machine's own `document-versions` key, and its signed device document travels inside the
+  signature. An arrival is checked against custody's newest list. What was taken while a machine was listed
+  stays; later arrivals from it are refused. Versions kept under the main key still open where that key is
+  held, and are signed again with the machine's key when sent on. Co-op and remote search invitations are
+  signed by the main key, or by the machine's own key under `<label>-signing`, and checked against the
+  owner's documents in the file. A removed machine gets no contact and can't invite, and its open co-op
+  closes, once its own custody hears. Knot `3270984`, Turnstone `fba20db9`, Graphshell `ab1e70056`.
+  - Knot's declaration now names the scope custody seals under, `knot-editor.retained-content/custody-v1`.
+    It named none, so the resident refused every version Knot tried to keep, on any machine.
+  - Knot and Turnstone have to be approved again on O-PC. Until then Knot can't seal, and Turnstone signs
+    with the main key where there is one.
+  - Still on the main key: review proposals (Mere `pandect/src/document/review/signed.rs`), Turnstone's
+    standalone co-op window and `mere-cli`'s query invitations. The history lane admits only `turnstone`, so
+    Knot's own window can't exchange versions between machines.
+- **2026-12-26, four faults found on checking that.** Graphshell `d33f9a8fc`, Dramatis `f76fb89`.
+  - Djinn would not have started on a joined machine with a model configured. The journal key (`5f33c9cee`)
+    took a machine whose two keys match for the main one, and a joined machine's always do.
+  - A person's no to signing an invitation with the main key led to one signed by the machine's own. Custody
+    now tells a missing main key apart from every other refusal, and only that one falls back.
+  - A joined machine of a persona with recovery words couldn't give an invitation, nor open the synced edits
+    another machine sealed. Both used the main key as the person's name. Edits are now sealed under the
+    persona's key; for a persona without words the two are one key, so nothing already sealed changes.
+  - Windows: Djinn's 413 library and 84 integration tests and 75 in Dramatis passed. With the two root-key
+    fixes taken out, the three new tests on a persona with words fail. The test for a person's no covers how
+    custody's answer is read, not a real prompt declined. For D2 itself, before these fixes: Knot 44,
+    Graphshell's host 119 and Turnstone 1,986 passed.
+  - Not run: Linux; two computers; a real Djinn with a real custodian; Djinn starting with a model configured.
+- **J3, still to build:** the main key as a person's name, in the places section 4 lists; the shared keys'
+  record in the personal graph, then D18 and D20 on them; D19 with D23 and D24; Djinn carrying custody's
+  refresh (D21, with J8); review proposals under a machine's own key (D2); D13's keeping of a grantee; D17's
+  note. J5 opens the pairing, and has to ask for `private-read` (D21).

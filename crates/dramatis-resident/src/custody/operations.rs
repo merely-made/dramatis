@@ -1,4 +1,5 @@
 use super::*;
+use personae::shared_key::is_shared_salt;
 
 #[cfg(feature = "in-process-custody")]
 pub fn epoch_keys(
@@ -47,11 +48,15 @@ pub(super) async fn release(
     {
         return Err(CustodyRefusal::NotReleasable);
     }
+    let shared = source == KeySource::Persona && salts.iter().any(|salt| is_shared_salt(salt));
     let host = Arc::clone(keeper.host());
     let (master, secrets) =
         tokio::task::spawn_blocking(move || host.release(source, profile.as_ref(), &salts))
             .await
             .map_err(failed)??;
+    if shared {
+        keeper.shared_keys_moved();
+    }
     tracing::info!(app = %app, secrets = secrets.len(), ?source, "released secrets");
     Ok(CustodyAnswer::Secrets { master, secrets })
 }
@@ -82,6 +87,7 @@ pub(super) async fn sign(
     if salt.is_empty() {
         return Err(CustodyRefusal::NotReleasable);
     }
+    let shared = source == KeySource::Persona && is_shared_salt(&salt);
     let host = Arc::clone(keeper.host());
     let (public_key, signature) = tokio::task::spawn_blocking(move || {
         if source == KeySource::Persona && crate::custodian::is_graphshell_delegation(&salt) {
@@ -96,6 +102,9 @@ pub(super) async fn sign(
     })
     .await
     .map_err(failed)??;
+    if shared {
+        keeper.shared_keys_moved();
+    }
     Ok(CustodyAnswer::Signature {
         public_key,
         signature,

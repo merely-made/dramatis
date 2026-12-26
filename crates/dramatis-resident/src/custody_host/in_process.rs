@@ -7,7 +7,7 @@ use custody_wire::contract::PayloadOperation;
 use custody_wire::secret::Bytes;
 use dramatis::authentication::PassphraseChangeFailureV1;
 use dramatis::intents::{CreateProfileIntentV1, SwitchProfileIntentV1};
-use castellan_client::custody::{CustodyRefusal, DeviceEntry, EpochKeyRequest, KeySource, PersonaDocuments, ReleasedDeviceKey, ReleasedEpochKey, ReleasedSecret, StationGrantRequest, TakenDocument};
+use castellan_client::custody::{CustodyRefusal, DeviceEntry, EpochKeyRequest, KeySource, PersonaDocuments, ReleasedDeviceKey, ReleasedEpochKey, ReleasedSecret, SharedKeyAct, SharedKeyState, StationGrantRequest, TakenDocument};
 use djinn_custodian::wallet::documents::{next_root_time, system_clock};
 use djinn_custodian::wallet::publish;
 use castellan_client::custody_payload::{PayloadBytes, PayloadOperation as AppPayload, PayloadRequest, PayloadResult};
@@ -16,7 +16,7 @@ use notochord::permits::{Access, Permit};
 use personae::recovery_phrase::RecoveryPhrase;
 use personae::{IdentityError, IdentityProvider, InMemoryProvider, PersonaId, ProfileId, RetainedKeys};
 
-use super::{LockHolder, ResidentCustody, VaultOutput, WalletPublic, refusal};
+use super::{LockHolder, ResidentCustody, SharedKeyEntry, SharedKeyOutcome, VaultOutput, WalletPublic, refusal};
 use crate::identity_ui::NativeIdentityUi;
 
 fn failed(error: impl std::fmt::Display) -> CustodyRefusal {
@@ -63,6 +63,17 @@ fn provider<'a, S: IdentityStorage + 'static>(host: &'a PersonaeHost<S>, source:
             let seed = castellan::custody::wallet::load_identity_seed(root).map_err(failed)?.ok_or(CustodyRefusal::NoWallet)?;
             Ok(Box::new(InMemoryProvider::from_seed(seed)))
         },
+    }
+}
+
+/// A persona's shared keys come from the store its machines keep in step; every other
+/// key comes from the main key alone.
+fn derived(root: Option<&Path>, provider: &dyn IdentityProvider, source: KeySource, salt: &[u8]) -> Result<personae::Ed25519Keypair, CustodyRefusal> {
+    match root {
+        Some(root) if source == KeySource::Persona && personae::shared_key::is_shared_salt(salt) => {
+            djinn_custodian::wallet::shared_keys::key(root, provider, salt).map_err(wallet_refusal)
+        },
+        _ => provider.derive_keypair(salt).map_err(identity),
     }
 }
 
@@ -189,7 +200,7 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
             .iter()
             .map(|salt| {
                 Ok(ReleasedSecret {
-                    secret: *root.derive_secret(salt).map_err(identity)?,
+                    secret: derived(self.data_root(), &*root, source, salt)?.to_seed(),
                     salt: salt.clone(),
                 })
             })
@@ -202,7 +213,8 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
     }
 
     fn sign(&self, source: KeySource, profile: Option<&ProfileId>, salt: &[u8], message: &[u8]) -> Result<([u8; 32], Vec<u8>), CustodyRefusal> {
-        let key = provider(self, source, profile, self.data_root())?.derive_keypair(salt).map_err(identity)?;
+        let provider = provider(self, source, profile, self.data_root())?;
+        let key = derived(self.data_root(), &*provider, source, salt)?;
         Ok((key.public_key().to_bytes(), key.sign(message).to_bytes().to_vec()))
     }
 
@@ -288,6 +300,28 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
         let derive = |salt: &[u8]| IdentityProvider::derive_keypair(self, salt).map_err(|_| djinn_custodian::Refusal("identity-refused"));
         let bytes = djinn_custodian::wallet::shared_data::first_permit(wallet_root, persona, device_label, label, access, derive).map_err(wallet_refusal)?;
         Permit::from_bytes(&bytes).map_err(|_| refused("identity-refused"))
+    }
+
+    fn shared_key(&self, profile: Option<&ProfileId>, salt: &[u8], act: &SharedKeyAct) -> Result<SharedKeyState, CustodyRefusal> {
+        let root = self.data_root().ok_or(CustodyRefusal::NoWallet)?;
+        let provider = provider(self, KeySource::Persona, profile, Some(root))?;
+        let act = super::remote::shared_key::wire_act(act);
+        let (public_key, rivals) = djinn_custodian::wallet::shared_keys::act(root, &*provider, salt, &act).map_err(wallet_refusal)?;
+        Ok(SharedKeyState { public_key, rivals })
+    }
+
+    fn shared_keys(&self, wallet_root: &Path, persona: PersonaId) -> Result<Vec<SharedKeyEntry>, CustodyRefusal> {
+        if self.is_locked() {
+            return Err(CustodyRefusal::Locked);
+        }
+        djinn_custodian::wallet::shared_keys::list(wallet_root, persona).map_err(wallet_refusal)
+    }
+
+    fn take_shared_key(&self, wallet_root: &Path, persona: PersonaId, copy: &[u8]) -> Result<SharedKeyOutcome, CustodyRefusal> {
+        if self.is_locked() {
+            return Err(CustodyRefusal::Locked);
+        }
+        djinn_custodian::wallet::shared_keys::take(wallet_root, persona, copy).map_err(wallet_refusal)
     }
 
     fn documents(&self, wallet_root: &Path, persona: Option<PersonaId>) -> Result<PersonaDocuments, CustodyRefusal> {

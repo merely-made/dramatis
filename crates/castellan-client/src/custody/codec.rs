@@ -77,6 +77,25 @@ pub(super) mod b64_32 {
     }
 }
 
+pub(super) mod b64_32_list {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(transparent)]
+    struct Key(#[serde(with = "super::b64_32")] [u8; 32]);
+
+    pub fn serialize<S: Serializer>(list: &[[u8; 32]], serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(list.iter().map(|key| Key(*key)))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Vec<[u8; 32]>, D::Error> {
+        let keys = Vec::<Key>::deserialize(deserializer)?;
+        Ok(keys.into_iter().map(|key| key.0).collect())
+    }
+}
+
 pub(super) mod b64_32_opt {
     use serde::{Deserialize, Deserializer, Serializer};
 

@@ -235,6 +235,20 @@ impl Core {
                 .vault
                 .epoch_keys(&persona, device_label.as_deref(), &keys)
                 .map_or_else(refuse, |keys| success(Answer::EpochKeys { keys })),
+            Operation::SharedKey { profile, salt, act } => self
+                .vault
+                .shared_key(profile.as_deref(), &salt.0, &act)
+                .map_or_else(refuse, |(public_key, rivals)| {
+                    success(Answer::SharedKey { public_key, rivals })
+                }),
+            Operation::SharedKeys { persona } => self
+                .vault
+                .shared_keys(&persona)
+                .map_or_else(refuse, |keys| success(Answer::SharedKeys { keys })),
+            Operation::TakeSharedKey { persona, copy } => self
+                .vault
+                .take_shared_key(&persona, &copy.0)
+                .map_or_else(refuse, |outcome| success(Answer::SharedKeyTaken { outcome })),
             Operation::StationGrant {
                 request,
                 issuer_public_key,

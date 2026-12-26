@@ -11,6 +11,7 @@ pub mod refresh;
 mod roster;
 pub mod root_admin;
 pub mod shared_data;
+pub mod shared_keys;
 pub use adopt::{Adopted, adopt_files, carry_files, retire_files, wallet_files};
 pub use adopt_sealed::{PASSPHRASE_FLAG, adopt_wallet};
 pub use adopt_split::adopt_split;

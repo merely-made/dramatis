@@ -404,7 +404,10 @@ impl IdentityProvider for CustodyIdentity {
     }
 
     fn derived_public_key(&self, salt: &[u8]) -> Result<Ed25519PublicKey, IdentityError> {
-        self.attest_derived_key(salt)?.derived_public_key()
+        match personae::shared_key::is_shared_salt(salt) {
+            true => self.shared_public_key(salt),
+            false => self.attest_derived_key(salt)?.derived_public_key(),
+        }
     }
 
     fn sign_derived(
@@ -515,5 +518,6 @@ pub use device::CustodyDeviceKeys;
 
 mod payload;
 mod unassociated;
+mod shared_key;
 
 mod watcher;

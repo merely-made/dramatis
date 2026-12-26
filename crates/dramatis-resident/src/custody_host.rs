@@ -6,9 +6,10 @@ use dramatis::intents::{CreateProfileIntentV1, SwitchProfileIntentV1};
 use castellan_client::custody::{
     CustodyRefusal, DeviceEntry, EpochKeyRequest, KeySource, PairingCall, PairingMade,
     PersonaDocuments, ReleasedDeviceKey,
-    RefreshInstalled, ReleasedEpochKey, ReleasedSecret, ResidentStatus, StationGrantRequest,
-    TakenDocument,
+    RefreshInstalled, ReleasedEpochKey, ReleasedSecret, ResidentStatus, SharedKeyAct,
+    SharedKeyState, StationGrantRequest, TakenDocument,
 };
+pub use custody_wire::contract::{SharedKeyEntry, SharedKeyOutcome};
 use castellan_client::custody_payload::{PayloadRequest, PayloadResult};
 use dramatis::view::{IdentitySurfaceSnapshot, VaultLockView};
 use notochord::permits::{Access, Permit};
@@ -159,6 +160,20 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
         let _ = (owner, public_key, message);
         Err(CustodyRefusal::Refused { reason: "this custody host holds no unassociated keys".into() })
     }
+    fn shared_key(&self, profile: Option<&ProfileId>, salt: &[u8], act: &SharedKeyAct) -> Result<SharedKeyState, CustodyRefusal> {
+        let _ = (profile, salt, act);
+        Err(CustodyRefusal::Refused { reason: "this custody host keeps no shared keys".into() })
+    }
+    /// Every key the persona's machines share that is held here, each with its sealed copy.
+    fn shared_keys(&self, wallet_root: &Path, persona: PersonaId) -> Result<Vec<SharedKeyEntry>, CustodyRefusal> {
+        let _ = (wallet_root, persona);
+        Err(CustodyRefusal::Refused { reason: "this custody host keeps no shared keys".into() })
+    }
+    /// Takes a sealed copy made on another of the persona's machines.
+    fn take_shared_key(&self, wallet_root: &Path, persona: PersonaId, copy: &[u8]) -> Result<SharedKeyOutcome, CustodyRefusal> {
+        let _ = (wallet_root, persona, copy);
+        Err(CustodyRefusal::Refused { reason: "this custody host keeps no shared keys".into() })
+    }
     fn roster_device_id(&self, wallet_root: &Path) -> Result<Option<uuid::Uuid>, CustodyRefusal>;
     fn documents(&self, wallet_root: &Path, persona: Option<PersonaId>) -> Result<PersonaDocuments, CustodyRefusal>;
     fn publish_device_entries(&self, wallet_root: &Path, persona: PersonaId, device_label: Option<&str>, entries: &[DeviceEntry]) -> Result<PersonaDocuments, CustodyRefusal>;
@@ -255,6 +270,12 @@ pub(crate) fn refusal(code: &str) -> CustodyRefusal {
         },
         "root-replaced" => CustodyRefusal::Refused {
             reason: "this persona was restored elsewhere, and this machine no longer signs for it".into(),
+        },
+        "shared-key-missing" => CustodyRefusal::Refused {
+            reason: "this machine has not been passed that key yet".into(),
+        },
+        "shared-key-no-epoch" => CustodyRefusal::Refused {
+            reason: "that key is sealed for machines that stayed after this one left".into(),
         },
         "no-device-identity" => CustodyRefusal::Refused {
             reason: "this machine has no device name yet: set the app's device label".into(),

@@ -18,6 +18,7 @@ pub mod reticulum;
 pub mod seal;
 pub mod sealed_record_storage;
 pub mod sennet;
+pub mod shared_key;
 #[cfg(feature = "ssh")]
 pub mod ssh_ca;
 #[cfg(feature = "ssh")]

@@ -19,6 +19,7 @@ pub struct Keeper {
     ui: Arc<dyn NativeIdentityUi>,
     payload_custody: std::sync::OnceLock<crate::custody::payload::PayloadCustody>,
     opened: std::sync::Mutex<Option<[u8; 32]>>,
+    shared_keys: tokio::sync::watch::Sender<u64>,
 }
 
 impl Keeper {
@@ -28,6 +29,7 @@ impl Keeper {
             ui: Arc::new(UnavailableNativeIdentityUi),
             payload_custody: std::sync::OnceLock::new(),
             opened: std::sync::Mutex::new(None),
+            shared_keys: tokio::sync::watch::Sender::new(0),
         }
     }
 
@@ -78,6 +80,16 @@ impl Keeper {
             true => Ok(master),
             false => Err(IdentityError::Locked),
         }
+    }
+
+    /// Changes whenever an app may have made or changed a key the persona's machines share,
+    /// so that its sealed copy can be passed on.
+    pub fn watch_shared_keys(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.shared_keys.subscribe()
+    }
+
+    pub(crate) fn shared_keys_moved(&self) {
+        self.shared_keys.send_modify(|count| *count = count.wrapping_add(1));
     }
 
     pub(crate) fn ui(&self) -> &dyn NativeIdentityUi {

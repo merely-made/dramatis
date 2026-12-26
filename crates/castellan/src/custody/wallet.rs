@@ -13,6 +13,7 @@ mod revoke;
 mod root;
 mod sealer;
 mod secrets;
+mod shared_keys;
 mod wrapping;
 
 #[cfg(test)]
@@ -21,6 +22,8 @@ mod carry_tests;
 mod refresh_message_tests;
 #[cfg(test)]
 mod revocation_tests;
+#[cfg(test)]
+mod shared_keys_tests;
 #[cfg(test)]
 mod store_test_support;
 #[cfg(test)]
@@ -68,6 +71,10 @@ pub use issue::{issue_remote_auth_device_grant, issue_remote_auth_device_grant_f
 pub use carry::{CarryStatus, carry_or_fresh, carry_staging_dir};
 pub use masters::{NoPersonaMasters, PersonaMasters, no_master};
 pub use revoke::revoke_remote_auth_device;
+pub use shared_keys::{
+    SharedKeyTaken, SharedKeyView, bring_shared_key, choose_shared_key, keep_shared_key, shared_key,
+    shared_key_view, shared_keys, take_shared_key,
+};
 pub use sealer::{epoch_sealer_for_persona, unseal_persona_payload};
 pub use secrets::{
     identity_seed_locked_at_startup, load_identity_seed, load_identity_seed_read_only,

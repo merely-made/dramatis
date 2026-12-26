@@ -4,6 +4,8 @@ use crate::secret::{Bytes, Secret, fixed, fixed_opt};
 
 mod unassociated;
 pub use unassociated::UnassociatedAction;
+mod shared_key;
+pub use shared_key::{SharedKeyAct, SharedKeyEntry, SharedKeyOutcome};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
@@ -123,6 +125,13 @@ pub enum Operation {
     Pairing { step: crate::pairing::PairingStep },
     TakePersonaDocument { document: String },
     MakeRefresh { device_id: String },
+    SharedKey {
+        profile: Option<String>,
+        salt: Bytes,
+        act: SharedKeyAct,
+    },
+    SharedKeys { persona: String },
+    TakeSharedKey { persona: String, copy: Bytes },
     InstallRefresh { message: Bytes },
     SeatPersona { profile: String, display_name: String, words: Secret },
 }
@@ -334,6 +343,12 @@ pub enum Answer {
     },
     DocumentTaken { stored: bool, listed: Option<bool> },
     Refresh { message: Bytes },
+    SharedKey {
+        public_key: Option<[u8; 32]>,
+        rivals: Vec<[u8; 32]>,
+    },
+    SharedKeys { keys: Vec<SharedKeyEntry> },
+    SharedKeyTaken { outcome: SharedKeyOutcome },
     Permit { bytes: Bytes },
     Refreshed {
         persona: String,

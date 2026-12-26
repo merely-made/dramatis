@@ -21,6 +21,7 @@ mod pairing;
 mod publish;
 mod refresh;
 mod shared_data;
+mod shared_keys;
 mod unassociated;
 
 pub use pairing::Step as PairingMade;
@@ -281,12 +282,18 @@ impl HostCustody {
             return root_sign(host, message);
         }
         let provider = self.provider(source, profile)?;
-        let key = provider.derive_keypair(salt).map_err(identity)?;
-        let attestation = provider.attest_derived_key(salt).map_err(identity)?;
+        let key = self.derived(source, &*provider, salt)?;
+        let public = key.public_key().to_bytes();
+        // The main key vouches only for keys it derived, so a shared one made elsewhere has no word from it.
+        let attestation = match provider.attest_derived_key(salt) {
+            Ok(attestation) if attestation.derived() == &public => Some(attestation),
+            Ok(_) | Err(personae::IdentityError::NoMaster) => None,
+            Err(error) => return Err(identity(error)),
+        };
         Ok(Signed {
-            public_key: key.public_key().to_bytes(),
+            public_key: public,
             signature: key.sign(message).to_bytes(),
-            attestation: Some(parts(&attestation)),
+            attestation: attestation.as_ref().map(parts),
         })
     }
 
@@ -299,7 +306,7 @@ impl HostCustody {
                 if salt.is_empty() {
                     return Err(Refusal("master-never-released"));
                 }
-                let secret = provider.derive_secret(salt).map_err(identity)?;
+                let secret = Zeroizing::new(self.derived(source, &*provider, salt)?.to_seed());
                 Ok(Released { salt: salt.clone(), secret })
             })
             .collect::<Result<_, _>>()?;

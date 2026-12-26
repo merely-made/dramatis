@@ -276,6 +276,30 @@ impl Core {
                 |g| matches!(g, Grant::Snapshot),
                 ("take-persona-document", String::new(), String::new(), String::new()),
             ),
+            Operation::SharedKey { profile, salt, act } => {
+                use custody_wire::contract::SharedKeyAct;
+                let profile = profile.clone().unwrap_or_else(|| current.clone());
+                let allowed = releasable(Source::Persona, &profile, &salt.0)
+                    .or_else(|| signable(Source::Persona, &profile, &salt.0));
+                let (index, consent) = allowed.ok_or_else(refused)?;
+                let (name, detail) = match act {
+                    SharedKeyAct::Look {} => ("shared-key-look", &[][..]),
+                    SharedKeyAct::Make {} => ("shared-key-make", &[][..]),
+                    SharedKeyAct::Bring { .. } => ("shared-key-bring", &[][..]),
+                    SharedKeyAct::Choose { public_key } => ("shared-key-choose", &public_key.0[..]),
+                };
+                Ok((index, consent, (name, profile, salts_digest(std::slice::from_ref(salt)), digest(detail))))
+            },
+            Operation::SharedKeys { persona } => self.coarse(
+                principal,
+                |g| matches!(g, Grant::Wallet { .. }),
+                ("shared-keys", persona.clone(), String::new(), String::new()),
+            ),
+            Operation::TakeSharedKey { persona, copy } => self.coarse(
+                principal,
+                |g| matches!(g, Grant::Wallet { .. }),
+                ("shared-key-take", persona.clone(), String::new(), digest(&copy.0)),
+            ),
             Operation::MakeRefresh { device_id } => self.coarse(
                 principal,
                 |g| matches!(g, Grant::Wallet { .. }),

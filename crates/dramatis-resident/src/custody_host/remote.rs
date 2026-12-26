@@ -389,8 +389,10 @@ fn verify(
 mod devices;
 mod documents;
 mod pairing;
+mod payload;
 mod persona_words;
 mod resident;
+pub(super) mod shared_key;
 mod status;
 mod unassociated;
 mod wanted;

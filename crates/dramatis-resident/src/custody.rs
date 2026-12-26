@@ -16,6 +16,7 @@ use crate::keeper::Keeper;
 mod device;
 mod pairing;
 mod refresh;
+mod shared_key;
 mod unassociated;
 pub(crate) mod payload;
 
@@ -252,6 +253,9 @@ pub(crate) async fn answer(
                     salt,
                     message,
                 } => sign(&keeper, source, Some(profile), salt, message).await,
+                CustodyCall::SharedKey { salt, act } => {
+                    shared_key::answer(&keeper, &app, Some(profile), salt, act).await
+                },
                 _ => Err(CustodyRefusal::Refused {
                     reason: "only a status, or a persona release, attestation or signature, answers as a named persona".into(),
                 }),
@@ -333,6 +337,10 @@ pub(crate) async fn answer(
             refresh::answer(&keeper, &app, call).await
         },
         CustodyCall::Pairing(step) => pairing::answer(&keeper, &app, step).await,
+        CustodyCall::SharedKey { salt, act } => {
+            unlocked(&keeper)?;
+            shared_key::answer(&keeper, &app, None, salt, act).await
+        },
         CustodyCall::WatchLock { seen } => {
             let mut lock = keeper.lock_state();
             loop {
@@ -396,6 +404,7 @@ fn call_name(call: &CustodyCall) -> &'static str {
         CustodyCall::TakePersonaDocument { .. } => "take_persona_document",
         CustodyCall::MakeRefresh { .. } => "make_refresh",
         CustodyCall::InstallRefresh { .. } => "install_refresh",
+        CustodyCall::SharedKey { .. } => "shared_key",
         CustodyCall::CreatePersonaWithWords { .. } => "create_persona_with_words",
         CustodyCall::RestorePersonaFromWords { .. } => "restore_persona_from_words",
     }

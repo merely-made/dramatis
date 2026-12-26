@@ -40,7 +40,10 @@ fn grants() -> serde_json::Value {
         {"operation": "manage", "consent": "none"},
         {"operation": "unassociated", "consent": "none"},
         {"operation": "snapshot"},
-        {"operation": "release", "profile": "any", "salts": [{"prefix": "app/"}], "consent": "none"},
+        {"operation": "release", "profile": "any", "salts": [
+            {"prefix": "app/"}, {"prefix": "personae/gemini-client-identity/v1/"}], "consent": "none"},
+        {"operation": "sign", "profile": "any", "consent": "none",
+            "purpose": {"purpose": "derived", "salts": [{"prefix": "turnstone.place.founding.v1/"}]}},
         {"operation": "sign", "profile": "current", "consent": "none",
             "purpose": {"purpose": "device", "labels": [{"exact": "mesh"}]}}
     ]))

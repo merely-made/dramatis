@@ -118,6 +118,11 @@ pub enum CustodyCall {
         #[serde(with = "b64")]
         message: Vec<u8>,
     },
+    SharedKey {
+        #[serde(with = "b64")]
+        salt: Vec<u8>,
+        act: SharedKeyAct,
+    },
     CreatePersonaWithWords {
         profile: ProfileId,
         display_name: String,
@@ -149,7 +154,7 @@ impl CustodyCall {
             Self::CreateProfile { .. } => CustodyOperation::CreateProfile,
             Self::Release { .. } => CustodyOperation::Release,
             Self::Attest { .. } => CustodyOperation::Attest,
-            Self::Sign { .. } => CustodyOperation::Sign,
+            Self::Sign { .. } | Self::SharedKey { .. } => CustodyOperation::Sign,
             Self::IssueStationGrant { .. } => CustodyOperation::IssueStationGrant,
             Self::RevokeDevice { .. } => CustodyOperation::RevokeDevice,
             Self::WatchLock { .. } => CustodyOperation::WatchLock,
@@ -177,6 +182,7 @@ impl CustodyCall {
         matches!(
             self,
             Self::Status
+                | Self::SharedKey { .. }
                 | Self::Release {
                     source: KeySource::Persona,
                     ..
@@ -283,6 +289,7 @@ pub enum CustodyAnswer {
         message: Vec<u8>,
     },
     Refreshed(RefreshInstalled),
+    SharedKey(SharedKeyState),
     PersonaSeated {
         #[serde(with = "b64_32")]
         persona_public_key: [u8; 32],
@@ -345,6 +352,9 @@ impl From<AuthorityRefusal> for CustodyRefusal {
 
 impl CustodyCall {
     pub fn admitted_by(&self, authority: &AppAuthority) -> Result<(), CustodyRefusal> {
+        if let CustodyCall::SharedKey { salt, .. } = self.unwrapped() {
+            return shared_key::admitted(authority, salt);
+        }
         authority.custody_operation(self.operation())?;
         match self.unwrapped() {
             CustodyCall::ReleaseEpochKeys { keys, .. } => {
@@ -391,6 +401,9 @@ mod documents;
 pub use documents::{
     DeviceEntry, DeviceService, PersonaDocuments, RefreshInstalled, TakenDocument,
 };
+
+mod shared_key;
+pub use shared_key::{BroughtKey, SharedKeyAct, SharedKeyState};
 
 mod pairing;
 pub use pairing::{PairingCall, PairingMade};

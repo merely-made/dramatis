@@ -22,7 +22,7 @@ fn knot_author(root: &Path, persona: PersonaId) -> [u8; 32] {
     author.public_key().to_bytes()
 }
 
-fn enrol(
+pub(super) fn enrol(
     first: &mut Harness,
     a: SessionId,
     dir: &tempfile::TempDir,

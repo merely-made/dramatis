@@ -311,6 +311,7 @@ fn answer_name(answer: &CustodyAnswer) -> &'static str {
         CustodyAnswer::Revoked(_) => "a revocation",
         CustodyAnswer::Lock(_) => "a lock state",
         CustodyAnswer::EpochKeys { .. } => "epoch keys",
+        CustodyAnswer::SharedKey(_) => "a shared key",
         CustodyAnswer::DeviceCarrierKey(_) => "a device carrier key",
         CustodyAnswer::DeviceAgreementKey(_) => "a device key-agreement key",
         CustodyAnswer::DeviceAuthorKey { .. } => "a device author key",
@@ -468,5 +469,6 @@ mod unassociated;
 mod pairing;
 mod persona_words;
 mod refresh;
+mod shared_key;
 
 pub use blocking::BlockingCustodyClient;

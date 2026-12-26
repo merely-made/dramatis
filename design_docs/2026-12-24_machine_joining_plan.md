@@ -210,8 +210,9 @@ Dramatis depends on no Mere crate.
   writer's documents is held, no app reads it, and it is taken once they arrive (D16).
   On a joined machine, each also shown refused once the machine is off the list: a Gemini site sees the
   same login (D18); a friend's file it makes is checked and filed under the persona (D19); a shared place is
-  opened, founded and written to (D20); a document version is kept, and the other machine's is read; co-op and
-  remote search invitations are taken; Djinn starts with `inference` configured (D2).
+  opened, founded and written to (D20); a login made in another program is brought in and used on both
+  (D25); a document version is kept, and the other machine's is read; co-op and remote search invitations
+  are taken; Djinn starts with `inference` configured (D2).
 - **J4. Connected, then open.** After login and before any approval, no app's data can be read, and
   sealed data still moves, for closed apps too. An approved app gets its own keys only. On Linux and
   Windows a second program using its name at the door is refused. An app set to ask at each login asks.
@@ -226,7 +227,8 @@ Dramatis depends on no Mere crate.
   again. The removal lists who loses access through it, and one kept from that list still has it (D13).
   A machine that joins after a removal takes the removed one's edits up to it and none later (D17). Each
   machine that stays gets the new epoch through Djinn, the removed one doesn't, and an app still opens
-  what it sealed before the removal (D21). T-PC's former persona is listed for Mark and deleted on his yes.
+  what it sealed before the removal (D21). A new epoch asked for by hand reaches them the same way (D26).
+  T-PC's former persona is listed for Mark and deleted on his yes.
 
 - **J9. Packaged apps.** Each app ships as a Flatpak on Linux and an MSIX package on Windows, and the custodian
   admits an app by the identity the system gives it. A program outside a package that asks the
@@ -561,6 +563,35 @@ which keeps no contacts. Djinn does (`personal_facts.rs`). Mark: **"In the exten
 
 Links: area identity · refines machine joining D19 · plans J3 · summary The friend-reader extension keeps your main key and vouched machines itself, and hands them to Djinn's contacts when there is one.
 
+### machine joining D25. Shared keys travel as sealed copies, and can be brought in (2026-12-25)
+*Read:* with D22 every machine holds every epoch, so a shared key could be worked out on each machine from
+a named epoch, with only the epoch's id recorded. Mark, shown both: "importing identities seems a
+necessity, especially given that we want the data to be portable"; a sealed copy with importing "seems like
+it's the more secure of the two". Then: **"Sealed copy, with import (Recommended)"**. D21 stands.
+- Custody makes a shared key, or takes in one made in another program, and a sealed copy goes to the
+  other machines. A key worked out from an epoch can't be one made elsewhere.
+- Two machines that make a login for one site while apart end with two keys. Mark is asked which to keep.
+- Copies move only over links between listed machines, where each end proves its own key and is checked
+  against the persona's list. Mark asked for this: "communicate what needs to be communicated in a
+  bilateral fashion between the members of the mesh", as SSH does.
+- Not taken: working keys out from a named epoch, for all of them or only for those made here.
+
+Links: area custody · refines machine joining D18, D20, D21 · plans J3 · summary Shared keys travel as sealed copies, a key made in another program can be brought in, and Mark picks when two machines made different logins for one site.
+
+### machine joining D26. A new epoch at a removal, or on request (2026-12-25)
+Mark asked "would a new epoch always have to happen every time a member is removed from a group? You know,
+that could just be like a triggered thing". Put as at a removal, by hand as well, or on a schedule too:
+**"At removal, or on request (Recommended)"**.
+- Removing one of the persona's machines makes a new epoch, as now. A button makes one at any other time,
+  for when something may have leaked.
+- Shared keys made before it keep working until each is changed.
+- Removing someone from a shared place changes that place's own group keys and not the persona's epoch.
+- In the same round Mark asked whether a joining machine should get only the epochs it was present for,
+  and kept D22: **"All of them (Recommended)"**.
+- Not taken: a schedule.
+
+Links: area custody · refines machine joining D21 · draws on machine joining D22 · plans J8 · summary A persona's epoch changes when one of its machines is removed, or when Mark asks for it.
+
 ### Choices of mine
 Put to Mark with the design and not objected to ("Hey, I'm down. Go for it.", 2026-12-24): shared data has
 its own key; an edit that arrives after the end date waits with its writer; the old persona stays on O-PC,
@@ -571,11 +602,6 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
 - An app's key by name after a removal. `EpochKeys` gives the key made from the newest epoch only, so
   what an app sealed with the earlier one no longer opens (section 4). D21's key per app needs the request
   to name an epoch, or the app to be given one key per epoch it holds data under. Not run: J8 has to.
-- D21 without a copy to pass. Not put to Mark yet, and his to rule, since it changes how D21 is met. With
-  D22 every machine holds every epoch, so a passed key could be made from the epoch that was newest when
-  the key was first wanted, with only that epoch's id recorded in the personal graph. A removed machine
-  still can't make the key for a new site, nothing sealed travels, and `EpochKeys` naming an epoch would
-  settle the point above too.
 - A custodian built from Dramatis `8266f4a` or later refuses an older Djinn's door requests. The Djinn kept
   as O-PC's way back (`archive/djinn-install-20261224`) stops working once O-PC's custodian is replaced.
 - D17's note goes in the personal graph too, beside the permissions, and is written by the removal itself
@@ -645,7 +671,29 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   epochs and opens a payload sealed before the removal; the removed machine holds only the first.
   Windows: castellan 249, the custodian 142 and `sporran` 79 tests passed.
   - Not run: the new test against the code before the change.
-- **J3, still to build:** D21's passed keys in custody and their record in the personal graph, then D18
-  and D20 on them; D19 with D23 and D24; Djinn carrying custody's refresh (D21, with J8); kept document
-  versions in Knot and Turnstone, and co-op and remote search invitations (D2); D13's keeping of a
-  grantee; D17's note. J5 opens the pairing, and has to ask for `private-read` (D21).
+- **2026-12-25, two rulings (D25, D26):** shared keys travel as sealed copies and can be brought in, which
+  settles the open point on D21; and a new epoch can also be made on request. D22 was asked again and kept.
+- **2026-12-26, shared keys in custody (D21, D25).** Custody keeps the keys a persona's machines share: a
+  Gemini site's login, a place's founding key and the key behind its members-only site id
+  (`personae::shared_key` lists them; `castellan/src/custody/wallet/shared_keys.rs` keeps them).
+  - Each is stored and passed on only as a copy sealed under the epoch. The copy names neither the site nor
+    the public key outside the seal.
+  - The main machine keeps using the key it always derived, and passes that on. A joined machine uses what
+    it is passed, and is refused ("shared-key-missing") until then unless it is asked to make one.
+  - A key carries a turn: 0 when made, one more at each import or choice. The higher turn wins on every
+    machine. Two different keys at one turn are both kept for Mark to pick from.
+  - An app that may take or sign with a key may also have it made, brought in or chosen
+    (`CustodyCall::SharedKey`). Djinn lists the copies, takes another machine's, and is told when one may
+    have changed (`Keeper::watch_shared_keys`).
+  - Tests, two custodians: a joined machine uses the login and the founding key it is passed; logins made
+    apart wait for a choice; one brought in reaches both; a removed machine opens none made after it left.
+    Windows: 509 tests passed across castellan, the custodian, their contract, the apps' client and the
+    resident side.
+  - Not run: Linux; two computers; a real Djinn with a real custodian; Graphshell, Mere or Turnstone built
+    against this.
+  - Not yet: Djinn carrying the copies in the personal graph, the screens that import and choose, and
+    Turnstone asking for a key to be made.
+- **J3, still to build:** the shared keys' record in the personal graph, then D18 and D20 on them; D19 with
+  D23 and D24; Djinn carrying custody's refresh (D21, with J8); kept document versions in Knot and
+  Turnstone, and co-op and remote search invitations (D2); D13's keeping of a grantee; D17's note. J5 opens
+  the pairing, and has to ask for `private-read` (D21).

@@ -258,6 +258,7 @@ pub(crate) fn refusal(code: &str) -> CustodyRefusal {
         "locked" => CustodyRefusal::Locked,
         "no-wallet" => CustodyRefusal::NoWallet,
         "no-persona" => CustodyRefusal::NoPersona,
+        "no-master" => CustodyRefusal::no_main_key(),
         "operation-or-scope" | "operation-denied" => CustodyRefusal::NotReleasable,
         "words-refused" => CustodyRefusal::Refused {
             reason: "these are not 12 words that belong together".into(),
@@ -283,5 +284,16 @@ pub(crate) fn refusal(code: &str) -> CustodyRefusal {
         other => CustodyRefusal::Refused {
             reason: format!("the custodian refused: {other}"),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_persons_no_is_told_apart_from_a_missing_main_key() {
+        assert!(super::refusal("no-master").is_no_main_key());
+        for other in ["consent-denied", "consent-unavailable", "locked", "operation-denied"] {
+            assert!(!super::refusal(other).is_no_main_key(), "{other}");
+        }
     }
 }

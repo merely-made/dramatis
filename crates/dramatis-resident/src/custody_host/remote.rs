@@ -371,6 +371,7 @@ impl IdentityProvider for RemoteHost {
 fn identity_refusal(refusal: CustodyRefusal) -> IdentityError {
     match refusal {
         CustodyRefusal::Locked => IdentityError::Locked,
+        refusal if refusal.is_no_main_key() => IdentityError::NoMaster,
         other => IdentityError::Backend(format!("{other:?}")),
     }
 }

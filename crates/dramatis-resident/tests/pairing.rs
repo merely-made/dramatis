@@ -5,9 +5,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use castellan::custody::wallet::load_local_device_identity;
 use castellan_client::custody::{
-    CustodyAnswer, CustodyCall, CustodyRefusal, PairingCall, PairingMade, PersonaDocuments,
-    RefreshInstalled,
+    CustodyAnswer, CustodyCall, CustodyRefusal, KeySource, PairingCall, PairingMade,
+    PersonaDocuments, RefreshInstalled,
 };
+use dramatis::intents::SwitchProfileIntentV1;
 use djinn_custodian::consent::{Mechanism, message};
 use djinn_custodian::core::Prompt;
 use djinn_custodian::fixture::{self, Spec};
@@ -18,7 +19,7 @@ use insigne::document::device::DeviceDocument;
 use insigne::document::persona::PersonaDocument;
 use ostiary::app_admission::AppId;
 use ostiary::declaration::{AppAuthority, AppDeclaration, AppGrant, CustodyOperation, CustodyUse};
-use personae::{Ed25519Keypair, PersonaId, ProfileId};
+use personae::{Ed25519Keypair, IdentityError, IdentityProvider, PersonaId, ProfileId};
 
 const PASSPHRASE: &str = "fixture-passphrase";
 const FIRST: &[CustodyOperation] = &[
@@ -207,6 +208,17 @@ async fn two_residents_carry_an_enrolment_between_their_custodians() {
             .has_profile(&ProfileId("studio".into()))
             .unwrap()
     );
+
+    let joined = second.host();
+    let studio = SwitchProfileIntentV1 { profile: "studio".into() };
+    joined.switch_profile(studio).unwrap();
+    let persona_key = joined.persona_public_key();
+    assert_eq!(PersonaId::for_master(&persona_key.to_bytes()), persona);
+    assert_eq!(joined.master_public_key(), persona_key, "so comparing the two tells nothing");
+    let salt = b"mere.djinn/inference/data/v1";
+    assert!(matches!(joined.derive_secret(salt), Err(IdentityError::NoMaster)));
+    let refused = joined.release(KeySource::Persona, None, &[salt.to_vec()]).err().unwrap();
+    assert!(refused.is_no_main_key(), "{refused:?}");
 }
 
 async fn enrol(

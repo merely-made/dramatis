@@ -28,6 +28,7 @@ fn failed(error: impl std::fmt::Display) -> CustodyRefusal {
 fn identity(error: IdentityError) -> CustodyRefusal {
     match error {
         IdentityError::Locked => CustodyRefusal::Locked,
+        IdentityError::NoMaster => CustodyRefusal::no_main_key(),
         other => failed(other),
     }
 }

@@ -341,6 +341,20 @@ pub enum CustodyRefusal {
     NotGranted { what: String },
 }
 
+const NO_MAIN_KEY: &str = "this machine holds no main key";
+
+impl CustodyRefusal {
+    /// What a joined machine's custody answers when asked for the main key's work.
+    pub fn no_main_key() -> Self {
+        Self::Refused { reason: NO_MAIN_KEY.into() }
+    }
+
+    /// Tells that answer from every other, such as a person saying no.
+    pub fn is_no_main_key(&self) -> bool {
+        matches!(self, Self::Refused { reason } if reason == NO_MAIN_KEY)
+    }
+}
+
 impl From<AuthorityRefusal> for CustodyRefusal {
     fn from(refusal: AuthorityRefusal) -> Self {
         match refusal {

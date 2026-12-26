@@ -458,6 +458,7 @@ fn identity_error(error: CustodyClientError) -> IdentityError {
     match error {
         error if error.is_pending() => IdentityError::Locked,
         CustodyClientError::Release(error) => error,
+        CustodyClientError::Refused(refusal) if refusal.is_no_main_key() => IdentityError::NoMaster,
         other => IdentityError::Backend(other.to_string()),
     }
 }

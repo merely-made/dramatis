@@ -649,9 +649,27 @@ still valid, don't need to ask again when you answered for that same session"**.
 - A joined machine asks before each new co-op or remote search invitation. That is one question, though the
   machine's key signs twice to make one.
 - While an invitation answered for is valid, work under it doesn't ask again.
-- What counts as the same grant for the one who invites is open (section 6).
+- What counts as the same grant for the one who invites is D28 and D29.
 
 Links: area custody · refines machine joining D2 · plans J3 · summary A joined machine asks before each new co-op or remote search invitation, and not again for work under one that is still valid.
+
+### machine joining D28. Inviting someone again reuses a valid invitation (2026-12-26)
+*Read:* inviting the same person to remote search again made another invitation, good for seven days from
+then, and asked, though co-op hands back the one there is. Asked "reuse it without asking?", Mark:
+**"Reuse, don't ask"**.
+- While an invitation to the same guest and record is valid and the machine that made it is still listed,
+  it is handed back. Nothing is signed and nothing asks. Its end date doesn't move.
+- After it ends or is withdrawn, a new one asks (D27).
+
+Links: area custody · refines machine joining D27 · plans J3 · summary Inviting someone to remote search again hands back their invitation while it is valid, without asking.
+
+### machine joining D29. Ending co-op access asks on the machine it is ended from (2026-12-26)
+*Read:* ending someone's co-op access signs a withdrawal, which asked on the main machine and not on a
+joined one. Mark: **"It should ask where you end it, no?"** Taken as: a joined machine asks too.
+- A no leaves the guest's access as it was, until the invitation expires.
+- Withdrawing a remote search invitation signs nothing and still doesn't ask. The question was about co-op.
+
+Links: area custody · refines machine joining D27 · plans J3 · summary Ending someone's co-op access asks once, on whichever machine it is ended from.
 
 ### Choices of mine
 Put to Mark with the design and not objected to ("Hey, I'm down. Go for it.", 2026-12-24): shared data has
@@ -673,15 +691,9 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   expires, after 24 hours. Remote search lasts 7 days, and hears sooner when another invitation brings a
   newer list. It could read the newest list from the guest's contacts, as D19 will; have the host send its
   list on connecting, though a removed machine could send its old one; or keep the expiry as the limit.
-- What "the same grant" covers for the one who invites (D27). Asked of Mark on 2026-12-26, not answered; as
-  built, both cases do what is described here.
-  - *Inviting the same person again while the first invitation is valid.* Co-op hands back the invitation
-    there is and signs nothing (`graphshell-host/src/coop/mod.rs`, `invite`). Remote search makes another,
-    good for seven days from then (`mere-resident/src/remote_search/mod.rs`, `issue`), so it asks.
-  - *Ending someone's access.* Ending co-op signs a withdrawal, so the main machine asks (`per-operation`,
-    `djinn-custodian/src/policy/djinn.rs`). Withdrawing a remote search invitation deletes a file and signs
-    nothing. An expired co-op invitation has to be ended before the next is made, so the main machine asks
-    twice to renew one.
+- Whether a new co-op invitation may replace an expired one with one question. The expired one has to be
+  ended first (`graphshell-host/src/coop/mod.rs`, `invite`), so under D27 and D29 renewing would ask twice,
+  on either machine. Being asked of Mark on 2026-12-26.
 - What travels when a login made in another program is brought in (D25; section 4). Not yet
   asked. The choices: the certificate and private key as they are, kept sealed in custody's record
   (recommended); an Ed25519 key alone, with a new certificate; or brought logins kept in Turnstone's own
@@ -831,6 +843,12 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   - Switching persona ends what unlocking allowed. Until the next unlock, Djinn asks about each of those
     permissions as it needs them, `device-carrier-key` first.
   - It reaches a machine when its custodian is replaced. Not run: Linux; two computers; Mark answering.
-- **J3, still to build:** the main key as a person's name, in the places section 4 lists; the shared keys' record in the personal graph, then D18 and D20 on them; D19 with D23 and D24; Djinn carrying custody's
+- **2026-12-26, D28 and D29 ruled, not built.** D27's entry above describes what is built until they are.
+  - D28: `mere-resident/src/remote_search/mod.rs`, `issue`, signs a new invitation every time.
+  - D29: `djinn-custodian/src/core/device.rs` asks about a certificate a machine's key signs and not about a
+    withdrawal (`delegation.rs`, `certificate_audience`). Two tests hold today's behaviour and have to change:
+    `each_new_invitation_asks_once_and_ending_one_does_not` (`tests/device_invitation_tests.rs`) and the
+    co-op test in Graphshell's `resident_mere/tests/joined_invitations/asked.rs`.
+- **J3, still to build:** D28 and D29; the main key as a person's name, in the places section 4 lists; the shared keys' record in the personal graph, then D18 and D20 on them; D19 with D23 and D24; Djinn carrying custody's
   refresh (D21, with J8); review proposals under a machine's own key (D2); D13's keeping of a grantee; D17's
   note. J5 opens the pairing, and has to ask for `private-read` (D21).

@@ -6,6 +6,11 @@ use super::*;
 pub(in crate::custody_host) fn wire_act(act: &SharedKeyAct) -> contract::SharedKeyAct {
     match act {
         SharedKeyAct::Look => contract::SharedKeyAct::Look {},
+        SharedKeyAct::OpenLogin => contract::SharedKeyAct::OpenLogin {},
+        SharedKeyAct::BringLogin { login } => contract::SharedKeyAct::BringLogin {
+            certificate: Secret::copy_from(&login.certificate),
+            pkcs8: Secret::copy_from(&login.pkcs8),
+        },
         SharedKeyAct::Make => contract::SharedKeyAct::Make {},
         SharedKeyAct::Bring { key } => contract::SharedKeyAct::Bring {
             secret: Secret::copy_from(key.expose()),
@@ -14,6 +19,18 @@ pub(in crate::custody_host) fn wire_act(act: &SharedKeyAct) -> contract::SharedK
             public_key: Bytes(public_key.to_vec()),
         },
     }
+}
+
+pub(in crate::custody_host) fn answer(
+    public_key: Option<[u8; 32]>,
+    rivals: Vec<[u8; 32]>,
+    login: Option<(Secret, Secret)>,
+) -> SharedKeyState {
+    let login = login.map(|(certificate, pkcs8)| castellan_client::custody::GeminiLogin {
+        certificate: certificate.expose().to_vec(),
+        pkcs8: pkcs8.expose().to_vec(),
+    });
+    SharedKeyState { public_key, rivals, login }
 }
 
 impl RemoteHost {
@@ -29,7 +46,7 @@ impl RemoteHost {
             act: wire_act(act),
         };
         match self.call(operation, PROMPTED)? {
-            Answer::SharedKey { public_key, rivals } => Ok(SharedKeyState { public_key, rivals }),
+            Answer::SharedKey { public_key, rivals, login } => Ok(answer(public_key, rivals, login)),
             _ => Err(unexpected()),
         }
     }

@@ -7,6 +7,9 @@ use crate::secret::{Bytes, Secret};
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum SharedKeyAct {
     Look {},
+    /// Only a release grant can return the private half, and only for a Gemini salt.
+    OpenLogin {},
+    BringLogin { certificate: Secret, pkcs8: Secret },
     /// Makes the key if this machine holds none.
     Make {},
     /// Uses a key made in another program, on every machine from now on.

@@ -72,6 +72,7 @@ pub use carry::{CarryStatus, carry_or_fresh, carry_staging_dir};
 pub use masters::{NoPersonaMasters, PersonaMasters, no_master};
 pub use revoke::revoke_remote_auth_device;
 pub use shared_keys::{
+    GeminiLogin, bring_gemini_login, gemini_login,
     SharedKeyTaken, SharedKeyView, bring_shared_key, choose_shared_key, keep_shared_key, shared_key,
     shared_key_view, shared_keys, take_shared_key,
 };

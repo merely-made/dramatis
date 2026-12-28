@@ -106,9 +106,9 @@ impl Core {
                 _ => None,
             })
             .ok_or(Refusal("operation-or-scope"))?;
-        // A machine letting someone in asks what the main key asks (machine joining D27).
+        // Inviting and ending co-op access ask here too (machine joining D27, D29).
         if let Operation::DeviceAuthorSign { message, .. } = operation
-            && let Some(audience) = crate::delegation::certificate_audience(&message.0)?
+            && let Some(audience) = crate::delegation::invitation_audience(&message.0)?
             && asks_each_time(principal, current, &audience)
         {
             let namespace = format!("delegation:{audience}");

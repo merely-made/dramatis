@@ -31,11 +31,34 @@ impl Drop for BroughtKey {
     }
 }
 
+/// A capsule's original certificate and matching PKCS#8 key, for an approved login.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GeminiLogin {
+    #[serde(with = "super::codec::b64")]
+    pub certificate: Vec<u8>,
+    #[serde(with = "super::codec::b64")]
+    pub pkcs8: Vec<u8>,
+}
+
+impl std::fmt::Debug for GeminiLogin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("GeminiLogin([redacted])")
+    }
+}
+
+impl Drop for GeminiLogin {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.pkcs8);
+    }
+}
+
 /// What an app does with a key all the persona's machines use, such as a site's login.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "act", rename_all = "snake_case")]
 pub enum SharedKeyAct {
     Look,
+    OpenLogin,
+    BringLogin { login: GeminiLogin },
     /// Makes the key if this machine holds none.
     Make,
     /// Uses a key made in another program, on every machine from now on.
@@ -54,14 +77,20 @@ pub struct SharedKeyState {
     pub public_key: Option<[u8; 32]>,
     #[serde(with = "b64_32_list")]
     pub rivals: Vec<[u8; 32]>,
+    /// Only returned by OpenLogin. A list or a lookup never releases private bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login: Option<GeminiLogin>,
 }
 
 /// An app that may take or sign with the key under a salt may also have it made and chosen.
-pub(super) fn admitted(authority: &AppAuthority, salt: &[u8]) -> Result<(), CustodyRefusal> {
+pub(super) fn admitted(authority: &AppAuthority, salt: &[u8], act: &SharedKeyAct) -> Result<(), CustodyRefusal> {
     let may = |operation, secret| {
         authority.custody_operation(operation)?;
         authority.salt(SaltSource::Persona, salt, secret)
     };
+    if matches!(act, SharedKeyAct::OpenLogin | SharedKeyAct::BringLogin { .. }) {
+        return may(CustodyOperation::Release, true).map_err(Into::into);
+    }
     may(CustodyOperation::Release, true)
         .or_else(|_| may(CustodyOperation::Sign, false))
         .map_err(Into::into)

@@ -45,20 +45,37 @@ pub fn check(audience: &str, master: &[u8; 32], salt: &[u8], message: &[u8]) -> 
     Ok(())
 }
 
-/// Who a delegation certificate lets someone in to, or `None` for a message that isn't one.
-pub fn certificate_audience(message: &[u8]) -> Result<Option<String>, Refusal> {
+/// Device signatures that need the same question as the main key (D27, D29).
+/// A co-op withdrawal is a separate decision. Other withdrawals keep their own policy.
+pub fn invitation_audience(message: &[u8]) -> Result<Option<String>, Refusal> {
     let mut reader = Reader(message);
-    if !reader.bytes().is_ok_and(|domain| domain == CERTIFICATE_DOMAIN) {
+    let Ok(domain) = reader.bytes() else {
         return Ok(None);
-    }
-    let certificate = certificate(&mut reader)?;
-    if !certificate.is_well_formed() {
-        return Err(Refusal("statement-malformed"));
-    }
-    if !reader.0.is_empty() || certificate.signing_bytes() != message {
+    };
+    let (scope, canonical) = if domain == CERTIFICATE_DOMAIN {
+        let value = certificate(&mut reader)?;
+        if !value.is_well_formed() {
+            return Err(Refusal("statement-malformed"));
+        }
+        (value.scope.clone(), value.signing_bytes())
+    } else if domain == REVOCATION_DOMAIN {
+        let value = revocation(&mut reader)?;
+        if !value.is_well_formed() {
+            return Err(Refusal("statement-malformed"));
+        }
+        if value.scope.domain != "mere.graphshell"
+            || !value.scope.path_prefix.starts_with("/services/projection/coop/")
+        {
+            return Ok(None);
+        }
+        (value.scope.clone(), value.signing_bytes())
+    } else {
+        return Ok(None);
+    };
+    if !reader.0.is_empty() || canonical != message {
         return Err(Refusal("statement-not-canonical"));
     }
-    Ok(Some(certificate.scope.domain))
+    Ok(Some(scope.domain))
 }
 
 fn certificate(reader: &mut Reader<'_>) -> Result<DelegationCertificate, Refusal> {

@@ -12,6 +12,7 @@ pub fn djinn_grants(consent: &str, sign_consent: &str) -> Value {
         {"prefix": "graphshell.personal-graph.group-session/v1/"},
         {"exact": "woodshed.practice-session.seal.v1"},
         {"prefix": "turnstone.place.secrets.v1/"},
+        {"prefix": "turnstone.place.kept-version.store/v1"},
         {"prefix": "personae/gemini-client-identity/v1/"}
       ]},
       {"operation": "release", "profile": "any", "consent": consent, "salts": [
@@ -31,6 +32,7 @@ pub fn djinn_grants(consent: &str, sign_consent: &str) -> Value {
          {"exact": "isocosm/table/records/v1"},
          {"prefix": "mere.djinn/personal-inference/writer/v1/"},
          {"prefix": "graphshell.personal-graph.writer.v1/"},
+         {"prefix": "turnstone.kept-version.artifact/v1"},
          {"exact": "mere.graphshell/webrtc-host-signing/v1"}
        ]}},
       {"operation": "sign", "profile": "any", "consent": consent,

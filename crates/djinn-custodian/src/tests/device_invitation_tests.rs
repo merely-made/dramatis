@@ -5,7 +5,7 @@ use custody_wire::contract::{Answer, Outcome};
 use custody_wire::secret::Bytes;
 use insigne::DerivedKeyAttestation;
 use insigne::delegation::{
-    DelegationCertificate, DelegationRevocation, SignedDelegationCertificate,
+    DelegationRevocation, SignedDelegationCertificate, SignedDelegationRevocation,
     delegation_signing_salt,
 };
 use personae::{Ed25519Keypair, PersonaId};
@@ -66,8 +66,8 @@ impl Machine {
         signature(outcome_for(&effects, self.session, id).unwrap())
     }
 
-    fn asked(&mut self, statement: &DelegationCertificate, yes: bool) -> Outcome {
-        let (id, effects) = self.h.request(self.session, Self::sign(statement.signing_bytes()));
+    fn asked(&mut self, message: Vec<u8>, yes: bool) -> Outcome {
+        let (id, effects) = self.h.request(self.session, Self::sign(message));
         assert!(outcome_for(&effects, self.session, id).is_none(), "waits for an answer");
         let petition = prompt_in(&effects).expect("a question");
         assert_eq!((&*petition.operation, &*petition.profile), ("sign", "work"));
@@ -88,21 +88,31 @@ fn signature(outcome: Outcome) -> [u8; 64] {
 }
 
 #[test]
-fn each_new_invitation_asks_once_and_ending_one_does_not() {
+fn each_new_invitation_and_each_coop_withdrawal_asks_once() {
     let mut machine = Machine::new();
     let own = machine.key();
     for _ in 0..2 {
-        let statement = certificate(own, AUDIENCE);
+        let mut statement = certificate(own, AUDIENCE);
+        statement.scope.path_prefix = "/services/projection/coop/a-graph".into();
         let salt = delegation_signing_salt(&statement.scope);
         let itself = machine.signed(DerivedKeyAttestation::message(&own, &own, &salt).to_vec());
-        let signed = signature(machine.asked(&statement, true));
+        let signed = signature(machine.asked(statement.signing_bytes(), true));
         let signer = DerivedKeyAttestation::from_parts(own, own, itself.to_vec());
         SignedDelegationCertificate::from_parts(statement.clone(), signer, signed.to_vec())
             .check()
             .expect("an invitation others accept");
 
         let ended = DelegationRevocation::new(statement.id(), own, statement.scope, 1_500, [4; 32]);
-        machine.signed(ended.signing_bytes());
+        assert_eq!(code(&machine.asked(ended.signing_bytes(), false)), "consent-denied");
+        let mut longer = ended.signing_bytes();
+        longer.push(0);
+        let refused = machine.h.outcome(machine.session, Machine::sign(longer));
+        assert_eq!(code(&refused), "statement-not-canonical");
+        let signed = signature(machine.asked(ended.signing_bytes(), true));
+        let signer = DerivedKeyAttestation::from_parts(own, own, itself.to_vec());
+        SignedDelegationRevocation::from_parts(ended, signer, signed.to_vec())
+            .check()
+            .expect("a withdrawal others accept");
     }
 }
 
@@ -111,8 +121,8 @@ fn a_no_signs_nothing_and_the_next_one_asks_again() {
     let mut machine = Machine::new();
     let own = machine.key();
     let statement = certificate(own, AUDIENCE);
-    assert_eq!(code(&machine.asked(&statement, false)), "consent-denied");
-    assert_eq!(code(&machine.asked(&statement, false)), "consent-denied");
+    assert_eq!(code(&machine.asked(statement.signing_bytes(), false)), "consent-denied");
+    assert_eq!(code(&machine.asked(statement.signing_bytes(), false)), "consent-denied");
 }
 
 #[test]
@@ -124,4 +134,7 @@ fn an_altered_certificate_is_refused_and_other_audiences_are_left_alone() {
     let refused = machine.h.outcome(machine.session, Machine::sign(longer));
     assert_eq!(code(&refused), "statement-not-canonical");
     machine.signed(certificate(own, "mere.denizen").signing_bytes());
+    let other = certificate(own, AUDIENCE);
+    let ended = DelegationRevocation::new(other.id(), own, other.scope, 1_500, [4; 32]);
+    machine.signed(ended.signing_bytes());
 }

@@ -307,8 +307,8 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
         let root = self.data_root().ok_or(CustodyRefusal::NoWallet)?;
         let provider = provider(self, KeySource::Persona, profile, Some(root))?;
         let act = super::remote::shared_key::wire_act(act);
-        let (public_key, rivals) = djinn_custodian::wallet::shared_keys::act(root, &*provider, salt, &act).map_err(wallet_refusal)?;
-        Ok(SharedKeyState { public_key, rivals })
+        let (public_key, rivals, login) = djinn_custodian::wallet::shared_keys::act(root, &*provider, salt, &act).map_err(wallet_refusal)?;
+        Ok(super::remote::shared_key::answer(public_key, rivals, login))
     }
 
     fn shared_keys(&self, wallet_root: &Path, persona: PersonaId) -> Result<Vec<SharedKeyEntry>, CustodyRefusal> {

@@ -154,6 +154,7 @@ impl CustodyCall {
             Self::CreateProfile { .. } => CustodyOperation::CreateProfile,
             Self::Release { .. } => CustodyOperation::Release,
             Self::Attest { .. } => CustodyOperation::Attest,
+            Self::SharedKey { act: SharedKeyAct::OpenLogin | SharedKeyAct::BringLogin { .. }, .. } => CustodyOperation::Release,
             Self::Sign { .. } | Self::SharedKey { .. } => CustodyOperation::Sign,
             Self::IssueStationGrant { .. } => CustodyOperation::IssueStationGrant,
             Self::RevokeDevice { .. } => CustodyOperation::RevokeDevice,
@@ -366,8 +367,8 @@ impl From<AuthorityRefusal> for CustodyRefusal {
 
 impl CustodyCall {
     pub fn admitted_by(&self, authority: &AppAuthority) -> Result<(), CustodyRefusal> {
-        if let CustodyCall::SharedKey { salt, .. } = self.unwrapped() {
-            return shared_key::admitted(authority, salt);
+        if let CustodyCall::SharedKey { salt, act } = self.unwrapped() {
+            return shared_key::admitted(authority, salt, act);
         }
         authority.custody_operation(self.operation())?;
         match self.unwrapped() {
@@ -417,7 +418,7 @@ pub use documents::{
 };
 
 mod shared_key;
-pub use shared_key::{BroughtKey, SharedKeyAct, SharedKeyState};
+pub use shared_key::{BroughtKey, GeminiLogin, SharedKeyAct, SharedKeyState};
 
 mod pairing;
 pub use pairing::{PairingCall, PairingMade};

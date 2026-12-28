@@ -70,6 +70,7 @@ zbus = { version = "6.6.0", default-features = false, features = ["default-rt"] 
 zbus_polkit = { version = "7.1.0", default-features = false }
 
 [dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
 castellan = { workspace = true, features = ["keeper", "test-support"] }
 tempfile = "3"
 

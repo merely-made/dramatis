@@ -5,7 +5,7 @@ use std::path::Path;
 
 use castellan::custody::wallet::{self, SharedKeyTaken};
 use custody_wire::contract::{SharedKeyAct, SharedKeyEntry, SharedKeyOutcome};
-use custody_wire::secret::Bytes;
+use custody_wire::secret::{Bytes, Secret};
 use personae::shared_key::is_shared_salt;
 use personae::{Ed25519Keypair, IdentityError, IdentityProvider, PersonaId};
 use zeroize::Zeroizing;
@@ -50,21 +50,40 @@ pub fn key(root: &Path, provider: &dyn IdentityProvider, salt: &[u8]) -> Result<
     }
 }
 
+pub type SharedReply = (Option<[u8; 32]>, Vec<[u8; 32]>, Option<(Secret, Secret)>);
+
 /// The public key in use after `act`, and any made apart from it.
 pub fn act(
     root: &Path,
     provider: &dyn IdentityProvider,
     salt: &[u8],
     act: &SharedKeyAct,
-) -> Result<(Option<[u8; 32]>, Vec<[u8; 32]>), Refusal> {
+) -> Result<SharedReply, Refusal> {
     if !is_shared_salt(salt) {
         return Err(Refusal("operation-or-scope"));
     }
     let persona = persona_of(provider);
+    let mut login = None;
     match act {
+        SharedKeyAct::OpenLogin {} => {
+            if !salt.starts_with(b"personae/gemini-client-identity/v1/gemini://") {
+                return Err(Refusal("operation-or-scope"));
+            }
+            login = wallet::gemini_login(root, persona, salt).map_err(refused)?
+                .map(|pair| (Secret::copy_from(&pair.certificate), Secret::copy_from(&pair.pkcs8)));
+        },
+        SharedKeyAct::BringLogin { certificate, pkcs8 } => {
+            let imported = wallet::GeminiLogin {
+                certificate: certificate.expose().to_vec(),
+                pkcs8: pkcs8.expose().to_vec(),
+            };
+            wallet::bring_gemini_login(root, persona, salt, imported).map_err(refused)?;
+        },
+        SharedKeyAct::Look {} | SharedKeyAct::Make {}
+            if wallet::shared_key_view(root, persona, salt).map_err(refused)?.is_some() => {},
         SharedKeyAct::Look {} => match key(root, provider, salt) {
             Ok(_) => {},
-            Err(Refusal("shared-key-missing")) => return Ok((None, Vec::new())),
+            Err(Refusal("shared-key-missing")) => return Ok((None, Vec::new(), None)),
             Err(other) => return Err(other),
         },
         SharedKeyAct::Make {} => match key(root, provider, salt) {
@@ -84,8 +103,9 @@ pub fn act(
     }
     let held = wallet::shared_key_view(root, persona, salt).map_err(refused)?;
     match held {
-        Some(view) => Ok((Some(view.public_key), view.rivals)),
-        None => Ok((Some(key(root, provider, salt)?.public_key().to_bytes()), Vec::new())),
+        Some(view) => Ok((Some(view.public_key), view.rivals, login)),
+        None if matches!(act, SharedKeyAct::OpenLogin {}) => Ok((None, Vec::new(), None)),
+        None => Ok((Some(key(root, provider, salt)?.public_key().to_bytes()), Vec::new(), None)),
     }
 }
 

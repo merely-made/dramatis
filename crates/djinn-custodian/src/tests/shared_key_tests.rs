@@ -36,7 +36,7 @@ impl Machine {
 
     fn act(&mut self, salt: &[u8], act: SharedKeyAct) -> (Option<[u8; 32]>, Vec<[u8; 32]>) {
         match self.ask(shared(salt, act)) {
-            Answer::SharedKey { public_key, rivals } => (public_key, rivals),
+            Answer::SharedKey { public_key, rivals, login: None } => (public_key, rivals),
             other => panic!("not a shared key: {other:?}"),
         }
     }
@@ -170,4 +170,43 @@ fn a_shared_key_needs_a_grant_for_its_salt_and_an_open_vault() {
     only.ask(Operation::Lock {});
     assert_eq!(only.refused(shared(SITE, SharedKeyAct::Look {})), "locked");
     assert_eq!(only.refused(Operation::SharedKeys { persona: persona() }), "locked");
+}
+
+#[test]
+fn imported_login_keeps_the_original_certificate_and_key_and_needs_release() {
+    let dirs = (vault(), second_machine());
+    let (mut first, mut second, device) = joined(&dirs);
+    let imported = rcgen::generate_simple_self_signed(vec!["elsewhere.test".into()]).unwrap();
+    let cert = imported.cert.der().to_vec();
+    let key = zeroize::Zeroizing::new(imported.signing_key.serialize_der());
+    let bring = |bytes: &[u8]| SharedKeyAct::BringLogin {
+        certificate: Secret::copy_from(&cert), pkcs8: Secret::copy_from(bytes),
+    };
+    let wrong = rcgen::generate_simple_self_signed(vec!["other.test".into()]).unwrap();
+    let wrong = zeroize::Zeroizing::new(wrong.signing_key.serialize_der());
+    assert_eq!(second.refused(shared(SITE, bring(&wrong))), "shared-key-invalid");
+    assert!(second.held().is_empty());
+    second.act(SITE, bring(&key));
+    let held = second.held().remove(0);
+    let bytes = &held.copy.0;
+    assert!(!bytes.windows(cert.len()).any(|window| window == cert));
+    assert!(!bytes.windows(key.len()).any(|window| window == key.as_slice()));
+    assert_eq!(first.take(held.copy), SharedKeyOutcome::Used);
+    let open = || SharedKeyAct::OpenLogin {};
+    for machine in [&mut first, &mut second] {
+        assert_eq!(machine.act(SITE, SharedKeyAct::Make {}).0, Some(held.public_key));
+        assert_eq!(machine.act(SITE, SharedKeyAct::Look {}).0, Some(held.public_key));
+        let Answer::SharedKey { login: Some((certificate, pkcs8)), .. } = machine.ask(shared(SITE, open())) else {
+            panic!("no imported login");
+        };
+        assert!(certificate.expose() == cert && pkcs8.expose() == key.as_slice());
+        assert_eq!(machine.refused(shared(PLACE, open())), "operation-or-scope");
+        assert_eq!(machine.refused(shared(PLACE, bring(&key))), "operation-or-scope");
+    }
+    first.ask(Operation::RevokeDevice { device_id: device });
+    first.act(SITE, bring(&key));
+    let copy = first.held().remove(0).copy;
+    assert_eq!(second.refused(Operation::TakeSharedKey { persona: persona(), copy }), "shared-key-no-epoch");
+    second.ask(Operation::Lock {});
+    assert_eq!(second.refused(shared(SITE, open())), "locked");
 }

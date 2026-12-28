@@ -20,6 +20,8 @@ ssh-ca = [
 ]
 os-presence = ["dep:windows"]
 wallet = [
+  "dep:rustls",
+  "dep:serde_bytes",
   "dep:sporran",
   "dep:eidetic",
   "insigne/document",
@@ -34,6 +36,8 @@ keeper = [
 test-support = []
 
 [dependencies]
+rustls = { version = "0.23", default-features = false, features = ["std", "ring"], optional = true }
+serde_bytes = { version = "0.11", optional = true }
 insigne = { workspace = true, features = ["verify"] }
 base64.workspace = true
 dramatis.workspace = true

@@ -238,8 +238,8 @@ impl Core {
             Operation::SharedKey { profile, salt, act } => self
                 .vault
                 .shared_key(profile.as_deref(), &salt.0, &act)
-                .map_or_else(refuse, |(public_key, rivals)| {
-                    success(Answer::SharedKey { public_key, rivals })
+                .map_or_else(refuse, |(public_key, rivals, login)| {
+                    success(Answer::SharedKey { public_key, rivals, login })
                 }),
             Operation::SharedKeys { persona } => self
                 .vault

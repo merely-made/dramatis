@@ -279,11 +279,16 @@ impl Core {
             Operation::SharedKey { profile, salt, act } => {
                 use custody_wire::contract::SharedKeyAct;
                 let profile = profile.clone().unwrap_or_else(|| current.clone());
-                let allowed = releasable(Source::Persona, &profile, &salt.0)
-                    .or_else(|| signable(Source::Persona, &profile, &salt.0));
+                let release = releasable(Source::Persona, &profile, &salt.0);
+                let allowed = match act {
+                    SharedKeyAct::OpenLogin {} | SharedKeyAct::BringLogin { .. } => release,
+                    _ => release.or_else(|| signable(Source::Persona, &profile, &salt.0)),
+                };
                 let (index, consent) = allowed.ok_or_else(refused)?;
                 let (name, detail) = match act {
                     SharedKeyAct::Look {} => ("shared-key-look", &[][..]),
+                    SharedKeyAct::OpenLogin {} => ("open-gemini-login", &[][..]),
+                    SharedKeyAct::BringLogin { certificate, .. } => ("bring-gemini-login", certificate.expose()),
                     SharedKeyAct::Make {} => ("shared-key-make", &[][..]),
                     SharedKeyAct::Bring { .. } => ("shared-key-bring", &[][..]),
                     SharedKeyAct::Choose { public_key } => ("shared-key-choose", &public_key.0[..]),

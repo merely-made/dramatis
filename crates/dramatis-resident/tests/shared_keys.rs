@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use castellan_client::custody::{
-    BroughtKey, CustodyAnswer, CustodyCall, CustodyRefusal, KeySource, SharedKeyAct,
+    BroughtKey, GeminiLogin, CustodyAnswer, CustodyCall, CustodyRefusal, KeySource, SharedKeyAct,
     SharedKeyState,
 };
 use djinn_custodian::fixture::{self, Spec};
@@ -91,7 +91,7 @@ async fn an_app_brings_in_a_login_and_djinn_hears_there_is_a_copy_to_pass_on() {
     let Ok(CustodyAnswer::SharedKey(state)) = ask(&keeper, &login, act(bring)).await else {
         panic!("the login is taken in")
     };
-    assert_eq!(state, SharedKeyState { public_key: Some(brought), rivals: Vec::new() });
+    assert_eq!(state, SharedKeyState { public_key: Some(brought), rivals: Vec::new(), login: None });
     assert!(moved.has_changed().unwrap());
     moved.mark_unchanged();
     let release = CustodyCall::Release { source: KeySource::Persona, salts: vec![salt.clone()] };
@@ -105,4 +105,56 @@ async fn an_app_brings_in_a_login_and_djinn_hears_there_is_a_copy_to_pass_on() {
     assert_eq!((copies.len(), copies[0].public_key), (1, brought));
     let again = keeper.host().take_shared_key(&served.wallet, persona, &copies[0].copy.0).unwrap();
     assert_eq!(again, dramatis_resident::custody_host::SharedKeyOutcome::Nothing);
+}
+
+#[tokio::test]
+async fn the_original_login_crosses_the_custodian_pipe_only_for_release() {
+    let root = tempfile::tempdir().unwrap();
+    let (keeper, _served) = custodian(root.path(), owner_persona());
+    let prefix = "personae/gemini-client-identity/v1/";
+    let salt = format!("{prefix}gemini://elsewhere.test").into_bytes();
+    let act = |act| CustodyCall::SharedKey { salt: salt.clone(), act };
+    let release = login_authority(prefix);
+    let custody = CustodyUse {
+        operations: [CustodyOperation::Sign].into(),
+        acts: vec![SaltUse::persona(SaltPattern::Prefix(prefix.into()))],
+        ..Default::default()
+    };
+    let mut grant = AppGrant::new(AppId::new("distillery"));
+    grant.custody.operations = custody.operations.clone();
+    grant.custody.acts = custody.acts.clone();
+    let sign = AppAuthority::new(AppDeclaration { custody, ..Default::default() }, grant);
+    let made = rcgen::generate_simple_self_signed(vec!["elsewhere.test".into()]).unwrap();
+    let login = GeminiLogin {
+        certificate: made.cert.der().to_vec(),
+        pkcs8: made.signing_key.serialize_der(),
+    };
+    let bring = || act(SharedKeyAct::BringLogin { login: login.clone() });
+    assert!(ask(&keeper, &sign, bring()).await.is_err());
+    let Ok(CustodyAnswer::SharedKey(state)) = ask(&keeper, &release, bring()).await else {
+        panic!("import failed")
+    };
+    assert!(state.login.is_none());
+    assert!(state.public_key.is_some());
+    let looked = ask(&keeper, &sign, act(SharedKeyAct::Look)).await.unwrap();
+    assert!(matches!(looked, CustodyAnswer::SharedKey(held) if held == state));
+    assert!(ask(&keeper, &sign, act(SharedKeyAct::OpenLogin)).await.is_err());
+    let opened = ask(&keeper, &release, act(SharedKeyAct::OpenLogin)).await.unwrap();
+    assert!(matches!(opened, CustodyAnswer::SharedKey(held) if held.login.as_ref() == Some(&login)));
+}
+
+#[tokio::test]
+async fn looking_up_an_old_login_notifies_the_carrier() {
+    let root = tempfile::tempdir().unwrap();
+    let (keeper, _served) = custodian(root.path(), owner_persona());
+    let mut moved = keeper.watch_shared_keys();
+    moved.mark_unchanged();
+    let grant = login_authority("personae/gemini-client-identity/v1/");
+    let call = CustodyCall::SharedKey {
+        salt: b"personae/gemini-client-identity/v1/gemini://legacy.test".to_vec(),
+        act: SharedKeyAct::Look,
+    };
+    assert!(matches!(ask(&keeper, &grant, call).await,
+        Ok(CustodyAnswer::SharedKey(held)) if held.public_key.is_some()));
+    assert!(moved.has_changed().unwrap());
 }

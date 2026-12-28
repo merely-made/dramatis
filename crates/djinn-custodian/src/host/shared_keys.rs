@@ -25,7 +25,7 @@ impl HostCustody {
         profile: Option<&str>,
         salt: &[u8],
         act: &SharedKeyAct,
-    ) -> Result<(Option<[u8; 32]>, Vec<[u8; 32]>), Refusal> {
+    ) -> Result<shared_keys::SharedReply, Refusal> {
         let provider = self.provider(Source::Persona, profile)?;
         shared_keys::act(self.wallet()?, &*provider, salt, act)
     }

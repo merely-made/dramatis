@@ -346,6 +346,8 @@ pub enum Answer {
     SharedKey {
         public_key: Option<[u8; 32]>,
         rivals: Vec<[u8; 32]>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        login: Option<(Secret, Secret)>,
     },
     SharedKeys { keys: Vec<SharedKeyEntry> },
     SharedKeyTaken { outcome: SharedKeyOutcome },

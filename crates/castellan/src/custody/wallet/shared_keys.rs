@@ -38,7 +38,10 @@ struct Copy {
 #[serde(deny_unknown_fields)]
 struct Body {
     salt: Vec<u8>,
-    seed: [u8; 32],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    seed: Option<[u8; 32]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    login: Option<GeminiLogin>,
     turn: u64,
 }
 
@@ -48,13 +51,59 @@ impl Drop for Body {
     }
 }
 
+/// An imported certificate is the identity, not a template to mint another one (D31).
+/// Private bytes are released only to the app holding the Gemini release grant.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GeminiLogin {
+    #[serde(with = "serde_bytes")]
+    pub certificate: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub pkcs8: Vec<u8>,
+}
+
+impl Drop for GeminiLogin {
+    fn drop(&mut self) {
+        self.pkcs8.zeroize();
+    }
+}
+
+impl GeminiLogin {
+    fn check(&self, salt: &[u8]) -> io::Result<()> {
+        use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
+        use rustls::sign::CertifiedKey;
+        if !salt.starts_with(b"personae/gemini-client-identity/v1/gemini://")
+            || self.certificate.len().saturating_add(self.pkcs8.len()) > 24 * 1024
+        {
+            return Err(invalid("invalid Gemini login scope or size"));
+        }
+        let provider = rustls::crypto::ring::default_provider();
+        let certified = CertifiedKey::from_der(
+            vec![CertificateDer::from(self.certificate.clone())],
+            PrivatePkcs8KeyDer::from(self.pkcs8.clone()).into(),
+            &provider,
+        ).map_err(|_| invalid("invalid Gemini certificate or private key"))?;
+        certified.keys_match().map_err(|_| invalid("Gemini certificate and key do not match"))
+    }
+}
+
 impl Body {
-    fn key(&self) -> Ed25519Keypair {
-        Ed25519Keypair::from_seed(self.seed)
+    fn local(salt: &[u8], seed: [u8; 32]) -> Self {
+        Self { salt: salt.to_vec(), seed: Some(seed), login: None, turn: 0 }
+    }
+
+    fn key(&self) -> io::Result<Ed25519Keypair> {
+        self.seed.map(Ed25519Keypair::from_seed)
+            .ok_or_else(|| invalid("an imported login needs its original certificate"))
     }
 
     fn public(&self) -> [u8; 32] {
-        self.key().public_key().to_bytes()
+        // Imported certificates use their fingerprint as the choice id. Even certificates
+        // with the same signing key may represent different logins at the capsule.
+        match &self.login {
+            Some(login) => *blake3::hash(&login.certificate).as_bytes(),
+            None => self.key().expect("a checked seed").public_key().to_bytes(),
+        }
     }
 }
 
@@ -122,7 +171,11 @@ fn seal(root: &Path, persona: PersonaId, body: &Body) -> io::Result<Copy> {
     let clear = encode_cbor(body).map_err(|_| invalid("a shared key does not encode"))?;
     let clear = Zeroizing::new(clear);
     let (sealed, marker) = sealer.seal(&Hash::of(SCOPE), &clear).map_err(io::Error::other)?;
-    Ok(Copy { version: VERSION, marker, sealed })
+    let copy = Copy { version: VERSION, marker, sealed };
+    if encode_cbor(&copy).map_err(|_| invalid("invalid shared copy"))?.len() > 64 * 1024 {
+        return Err(invalid("shared key copy exceeds the personal graph limit"));
+    }
+    Ok(copy)
 }
 
 fn open(root: &Path, persona: PersonaId, copy: &Copy) -> io::Result<Body> {
@@ -132,7 +185,11 @@ fn open(root: &Path, persona: PersonaId, copy: &Copy) -> io::Result<Body> {
     let clear = unseal_persona_payload(root, persona, &Hash::of(SCOPE), SCOPE, &copy.marker, &copy.sealed)?
         .ok_or_else(|| io::Error::new(io::ErrorKind::PermissionDenied, "this machine lacks the epoch"))?;
     let clear = Zeroizing::new(clear);
-    decode_cbor(&clear).map_err(|_| invalid("a shared key copy does not read"))
+    let body: Body = decode_cbor(&clear).map_err(|_| invalid("a shared key copy does not read"))?;
+    if body.seed.is_some() == body.login.is_some() {
+        return Err(invalid("expected exactly one shared credential"));
+    }
+    Ok(body)
 }
 
 fn view(root: &Path, persona: PersonaId, held: &Held) -> io::Result<Option<SharedKeyView>> {
@@ -160,7 +217,7 @@ pub fn shared_key(root: &Path, persona: PersonaId, salt: &[u8]) -> io::Result<Op
     };
     let body = open(root, persona, using)?;
     match body.salt == salt {
-        true => Ok(Some(body.key())),
+        true => body.key().map(Some),
         false => Err(invalid("a shared key file holds another key")),
     }
 }
@@ -199,10 +256,10 @@ pub fn keep_shared_key(
     if let Some(held) = shared_key(root, persona, salt)? {
         return Ok(held);
     }
-    let body = Body { salt: salt.to_vec(), seed: key.to_seed(), turn: 0 };
+    let body = Body::local(salt, key.to_seed());
     let copy = seal(root, persona, &body)?;
     write(&path(root, persona, salt), &Held { copies: vec![copy] })?;
-    Ok(body.key())
+    body.key()
 }
 
 /// A person's word that `key` is the one to use, over whatever any machine has now.
@@ -213,7 +270,7 @@ pub fn bring_shared_key(
     key: &Ed25519Keypair,
 ) -> io::Result<()> {
     let _changing = changing();
-    settle(root, persona, salt, key.to_seed())
+    settle(root, persona, Body::local(salt, key.to_seed()))
 }
 
 /// Picks one of the keys held under `salt` by its public key.
@@ -227,15 +284,33 @@ pub fn choose_shared_key(
     let held = read(&path(root, persona, salt))?;
     for copy in &held.copies {
         let body = open(root, persona, copy)?;
-        if body.public() == public_key {
-            return settle(root, persona, salt, body.seed);
+        if body.salt == salt && body.public() == public_key {
+            return settle(root, persona, body);
         }
     }
     Err(io::Error::new(io::ErrorKind::NotFound, "no such shared key is held"))
 }
 
-fn settle(root: &Path, persona: PersonaId, salt: &[u8], seed: [u8; 32]) -> io::Result<()> {
-    let path = path(root, persona, salt);
+pub fn bring_gemini_login(
+    root: &Path, persona: PersonaId, salt: &[u8], login: GeminiLogin,
+) -> io::Result<()> {
+    login.check(salt)?;
+    let _changing = changing();
+    settle(root, persona, Body { salt: salt.to_vec(), seed: None, login: Some(login), turn: 0 })
+}
+
+pub fn gemini_login(root: &Path, persona: PersonaId, salt: &[u8]) -> io::Result<Option<GeminiLogin>> {
+    let held = read(&path(root, persona, salt))?;
+    let Some(using) = held.copies.first() else { return Ok(None) };
+    let mut body = open(root, persona, using)?;
+    if body.salt != salt {
+        return Err(invalid("a login file names another capsule"));
+    }
+    Ok(body.login.take())
+}
+
+fn settle(root: &Path, persona: PersonaId, mut body: Body) -> io::Result<()> {
+    let path = path(root, persona, &body.salt);
     let mut last = None;
     for copy in &read(&path)?.copies {
         last = last.max(Some(open(root, persona, copy)?.turn));
@@ -244,7 +319,7 @@ fn settle(root: &Path, persona: PersonaId, salt: &[u8], seed: [u8; 32]) -> io::R
         Some(turn) => turn.checked_add(1).ok_or_else(|| invalid("a shared key ran out of turns"))?,
         None => 1,
     };
-    let body = Body { salt: salt.to_vec(), seed, turn };
+    body.turn = turn;
     let copy = seal(root, persona, &body)?;
     write(&path, &Held { copies: vec![copy] })
 }
@@ -252,8 +327,14 @@ fn settle(root: &Path, persona: PersonaId, salt: &[u8], seed: [u8; 32]) -> io::R
 /// Takes a sealed copy made on another of the persona's machines.
 pub fn take_shared_key(root: &Path, persona: PersonaId, bytes: &[u8]) -> io::Result<SharedKeyTaken> {
     let _changing = changing();
+    if bytes.len() > 64 * 1024 {
+        return Err(invalid("shared key copy too large"));
+    }
     let copy: Copy = decode_cbor(bytes).map_err(|_| invalid("a shared key copy does not read"))?;
     let body = open(root, persona, &copy)?;
+    if let Some(login) = &body.login {
+        login.check(&body.salt)?;
+    }
     if !personae::shared_key::is_shared_salt(&body.salt) {
         return Err(invalid("this key is not one machines share"));
     }

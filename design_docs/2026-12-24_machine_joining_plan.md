@@ -1,7 +1,7 @@
 # Joining machines: one persona, several computers, permissions that can be passed on
 
-**Status:** 2026-12-24: ruled (section 5) and cleared to build: "Hey, I'm down. Go for it." J1 is
-built and J3 is under way (section 7). No machine has changed.
+**Status:** 2026-12-28: ruled (section 5) and cleared to build: "Hey, I'm down. Go for it." J1 is
+built and J3 is under way (section 7). This work has not changed a live installation or joined a machine.
 
 **For:** Mark's computers reaching each other's data. "the point is remote, mutual access". Another
 machine joins his persona, then each reads and changes what the other holds. T-PC is the first. This
@@ -239,6 +239,14 @@ J3 needs J1; J7 needs J2 to J6; J8 needs J7; J9 needs J4.
 
 ## 4. Findings
 
+- **2026-12-28, imported logins.** The site can identify a certificate rather than its public key.
+  Custody now checks the original pair and distinguishes certificates even when the signing key is
+  the same. Only an app allowed to receive that site's secret may bring in or open a pair (D31).
+  Looking up a legacy derived key can now wake the carrier to pass its first copy.
+- **2026-12-28, co-op.** Graphshell's move to several guests already separates them and replaces
+  an expired grant for the same guest in `coop/access.rs`. D30 needs the one-question and refusal
+  checks on that path. A signed co-op withdrawal now asks on a machine without the main key (D29).
+
 - **2026-12-24, the library** (`willow25` 0.8.0, `willow_rs` `3281b8c`; vectors `0c6d078`).
   - All 450 good files accepted and re-encoded identically; all 1,486 bad ones refused. 478,727 damaged
     inputs: no crash, no forged permission; 15 were a chain cut back to an earlier valid link.
@@ -354,11 +362,11 @@ J3 needs J1; J7 needs J2 to J6; J8 needs J7; J9 needs J4.
   - The scope names the computer's own endpoint (`friend_reads::scope`), so the main machine has to learn
     each machine's reading endpoint before it signs. A machine's document lists its carrier keys by label.
   - The main key signs a certificate through `sign_delegation`, which the custodian asks about every time.
-    D23 has that certificate renewed with the machine's permission, by itself. Both can't hold; open.
+    D23 has that certificate renewed with the machine's permission, by itself. D32 limits unattended renewal to a previously approved grant.
 - **2026-12-26, a login made in another program (D25).** Custody takes in a 32-byte Ed25519 key and Turnstone
   makes its own certificate from it, with a fixed name and dates (`gemini_identity.rs`, `mint_identity`).
   A site that knows a person by the certificate's fingerprint meets a stranger, and a key of another kind,
-  RSA being common, can't be taken in. Open (section 6).
+  RSA being common, can't be taken in. D31 keeps the original pair.
 - **2026-12-26, a joined machine and the main one name different main keys.** Custody on a joined machine
   answers `master_public_key` with the persona's own key. On the main machine it is the root key. The two are
   the same until the persona has recovery words, which is the persona T-PC joins (D5), and a recovery
@@ -681,6 +689,50 @@ replace an expired one with just one question?", Mark: **"single question is fin
 
 Links: area custody · refines machine joining D27, D29 · plans J3 · summary Renewing an expired co-op invitation asks once, and the new one replaces it.
 
+### machine joining D31. Imported Gemini logins retain their certificate (2026-12-28)
+*Read:* a 32-byte Ed25519 seed and a freshly minted certificate cannot preserve the certificate
+fingerprint the site knows. Mark: **"Keep the original certificate and private key together, sealed by
+custody (Recommended)"**.
+- Preserve the pair when passing it to the other listed machines. A new certificate from the same key
+  is not the same login for this purpose.
+
+Links: area custody · refines machine joining D25 · draws on machine joining D18 · plans J3 · summary Custody seals and passes the original certificate and private key together for imported Gemini logins.
+
+### machine joining D32. Ask for a machine's first friend-reading grant (2026-12-28)
+*Read:* the main key asks at each signature. A 30-day permission can be renewed after about 10 days,
+when the machine is connected and less than two thirds remain. Mark: **"Ask for the first grant, then
+automatically renew only the same listed machine, endpoint and scope (Recommended)"**.
+- This concerns the main machine vouching for a machine's friend-reading endpoint, not the individual
+  invitations that machine signs. A refusal gives it nothing. A different machine, endpoint or scope
+  needs fresh consent; removal bars renewal.
+
+Links: area custody · refines machine joining D23 · draws on machine joining D19 · plans J3 · summary Ask first and renew automatically only for the same listed machine, endpoint and friend-reading scope.
+
+### machine joining D33. One directory of machines per shared place (2026-12-28)
+*Read:* Gemot's membership record carries no persona. Stickleback already checks a writer against a
+directory of signed documents. Mark: **"One signed directory per place, shared across its records and chat
+(Recommended)"**.
+- All of a place's lanes use the same newest signed lists. Members can see keys and a machine count,
+  not the machines' names. An unknown writer waits under D16; one known to have been removed is refused.
+
+Links: area identity · refines machine joining D20 · draws on machine joining D16 · plans J3 · summary A place shares one signed machine directory across its lanes.
+
+### machine joining D34. Use the latest list known to an invitation's guest (2026-12-28)
+*Read:* without newer information, a removed inviter and a guest can keep using a co-op invitation for
+up to 24 hours, remote search up to seven days. Mark: **"Check the newest signed list held in contacts and
+invitations, with expiry as the fallback (Recommended)"**.
+- An older invitation cannot roll back a newer list. The guest need not trust the inviting machine
+  to report its own removal.
+
+Links: area custody · refines machine joining D2 · draws on machine joining D4, D28 · plans J3 · summary Guests check contacts and invitations for a newer signed list, falling back to expiry.
+
+### machine joining D35. Keep Knot's existing scope for versions (2026-12-28)
+*Read:* changing the sealing scope in Knot's declaration would close versions kept under it.
+Mark: **"Keep the current Knot-specific scope (Recommended)"**.
+- It stays `knot-editor.retained-content/custody-v1`. This does not grant or renew a live app approval.
+
+Links: area custody · applies machine joining D2 · draws on machine joining D6 · plans J3 · summary Knot retains its existing declared sealing scope for document versions.
+
 ### Choices of mine
 Put to Mark with the design and not objected to ("Hey, I'm down. Go for it.", 2026-12-24): shared data has
 its own key; an edit that arrives after the end date waits with its writer; the old persona stays on O-PC,
@@ -696,17 +748,6 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
 - D17's note goes in the personal graph too, beside the permissions, and is written by the removal itself
   (J8). Not built. A machine that heard of the removal late may hold edits past the note; it should leave
   them out of what apps see, as D74 does.
-- How a co-op guest learns that the machine which invited them was removed. The guest has only the list in
-  the invitation file, so while the removed machine hasn't heard either, the invitation works until it
-  expires, after 24 hours. Remote search lasts 7 days, and hears sooner when another invitation brings a
-  newer list. It could read the newest list from the guest's contacts, as D19 will; have the host send its
-  list on connecting, though a removed machine could send its old one; or keep the expiry as the limit.
-- What travels when a login made in another program is brought in (D25; section 4). Not yet
-  asked. The choices: the certificate and private key as they are, kept sealed in custody's record
-  (recommended); an Ed25519 key alone, with a new certificate; or brought logins kept in Turnstone's own
-  synced data.
-- Whether the main key's certificate for a machine's friend files (D19) is asked about at each renewal, when
-  D23 has it renewed with the machine's permission by itself (section 4). Not yet asked.
 - Choosing between two logins makes custody forget the other on every machine (`choose_shared_key`), and
   nothing can try one first. The two keys behind one members-only site id could also be made apart; only
   logins have a screen that asks.
@@ -858,6 +899,11 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
     co-op test in Graphshell's `resident_mere/tests/joined_invitations/asked.rs`.
   - D30: `graphshell-host/src/coop/mod.rs`, `invite`, refuses while an earlier invitation has no withdrawal,
     expired or not.
-- **J3, still to build:** D28 to D30; the main key as a person's name, in the places section 4 lists; the shared keys' record in the personal graph, then D18 and D20 on them; D19 with D23 and D24; Djinn carrying custody's
-  refresh (D21, with J8); review proposals under a machine's own key (D2); D13's keeping of a grantee; D17's
-  note. J5 opens the pairing, and has to ask for `private-read` (D21).
+- **2026-12-28, J3.** Mere carries sealed shared keys in the personal graph. Dramatis checks and
+  transfers imported Gemini logins, requires release authority to open one and asks about co-op
+  withdrawals on joined machines. [Local checks and limits](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).
+  The installed programs are unchanged.
+- **J3, outstanding:** Djinn carrying the copies, Turnstone logins and places, the end-to-end D28 to
+  D30 and D34 checks, D19 with D23, D24 and D32, the remaining uses of the main key as a name,
+  kept versions and review proposals, keeping a grantee (D13), removal notes (D17), epoch refresh
+  with J8 and the removal checks for each path. J5 must request private read (D21).

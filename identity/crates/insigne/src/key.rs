@@ -10,6 +10,7 @@ const DID_KEY: &str = "did:key:";
 const ED25519_CODEC: [u8; 2] = [0xed, 0x01];
 const SECP256K1_CODEC: [u8; 2] = [0xe7, 0x01];
 const P256_CODEC: [u8; 2] = [0x80, 0x24];
+const P384_CODEC: [u8; 2] = [0x81, 0x24];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TypedKey {
@@ -17,6 +18,7 @@ pub enum TypedKey {
     Secp256k1([u8; 33]),
     P256([u8; 33]),
     Reticulum([u8; 64]),
+    P384([u8; 49]),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -25,6 +27,7 @@ pub enum KeyAlgorithm {
     Secp256k1,
     P256,
     Reticulum,
+    P384,
 }
 
 impl KeyAlgorithm {
@@ -34,6 +37,7 @@ impl KeyAlgorithm {
             Self::Secp256k1 => 2,
             Self::P256 => 3,
             Self::Reticulum => 4,
+            Self::P384 => 5,
         }
     }
 }
@@ -53,6 +57,11 @@ impl TypedKey {
         Ok(Self::P256(bytes))
     }
 
+    pub fn p384(bytes: [u8; 49]) -> Result<Self, KeyParseError> {
+        compressed(&bytes)?;
+        Ok(Self::P384(bytes))
+    }
+
     pub const fn reticulum(bytes: [u8; 64]) -> Self {
         Self::Reticulum(bytes)
     }
@@ -70,6 +79,7 @@ impl TypedKey {
             Self::Secp256k1(_) => KeyAlgorithm::Secp256k1,
             Self::P256(_) => KeyAlgorithm::P256,
             Self::Reticulum(_) => KeyAlgorithm::Reticulum,
+            Self::P384(_) => KeyAlgorithm::P384,
         }
     }
 
@@ -78,6 +88,7 @@ impl TypedKey {
             Self::Ed25519(bytes) => bytes,
             Self::Secp256k1(bytes) | Self::P256(bytes) => bytes,
             Self::Reticulum(bytes) => bytes,
+            Self::P384(bytes) => bytes,
         }
     }
 
@@ -87,6 +98,7 @@ impl TypedKey {
             Self::Secp256k1(bytes) => did_key(SECP256K1_CODEC, bytes),
             Self::P256(bytes) => did_key(P256_CODEC, bytes),
             Self::Reticulum(bytes) => hex_encode(bytes),
+            Self::P384(bytes) => did_key(P384_CODEC, bytes),
         }
     }
 
@@ -106,6 +118,7 @@ impl TypedKey {
             2 => Self::secp256k1(exact(key)?),
             3 => Self::p256(exact(key)?),
             4 => exact(key).map(Self::Reticulum),
+            5 => Self::p384(exact(key)?),
             _ => Err(KeyParseError::Codec),
         }
     }
@@ -137,6 +150,7 @@ fn from_did_key(multibase: &str) -> Result<TypedKey, KeyParseError> {
         [0xed, 0x01] => exact(key).map(TypedKey::Ed25519),
         [0xe7, 0x01] => TypedKey::secp256k1(exact(key)?),
         [0x80, 0x24] => TypedKey::p256(exact(key)?),
+        [0x81, 0x24] => TypedKey::p384(exact(key)?),
         _ => Err(KeyParseError::Codec),
     }
 }
@@ -148,7 +162,7 @@ fn exact<const N: usize>(bytes: &[u8]) -> Result<[u8; N], KeyParseError> {
     })
 }
 
-fn compressed(bytes: &[u8; 33]) -> Result<(), KeyParseError> {
+fn compressed(bytes: &[u8]) -> Result<(), KeyParseError> {
     match bytes[0] {
         0x02 | 0x03 => Ok(()),
         _ => Err(KeyParseError::NotCompressed),
@@ -245,10 +259,7 @@ pub enum KeyParseError {
     Multibase,
     Base58,
     Codec,
-    Length {
-        expected: usize,
-        found: usize,
-    },
+    Length { expected: usize, found: usize },
     NotCompressed,
     Hex,
 }
@@ -264,7 +275,7 @@ impl fmt::Display for KeyParseError {
                 write!(f, "this key family takes {expected} bytes, found {found}")
             },
             Self::NotCompressed => {
-                f.write_str("a secp256k1 or P-256 key must be a compressed point")
+                f.write_str("a secp256k1, P-256 or P-384 key must be a compressed point")
             },
             Self::Hex => f.write_str("a Reticulum identity holds hex digits only"),
         }
@@ -283,6 +294,28 @@ mod tests {
     const BSKY_SECP256K1: &str = "did:key:zQ3shQo6TF2moaqMTrUZEM1jeuYRQXeHEx4evX9751y2qPqRA";
     const BSKY_SECP256K1_HEX: &str =
         "023249d921a1da482dc7117e9451bf2ae48ef641dc87bd9c9ea3648f3e81cce249";
+    const W3C_P384: &str =
+        "did:key:z82LkuBieyGShVBhvtE2zoiD6Kma4tJGFtkAhxR5pfkp5QPw4LutoYWhvQCnGjdVn14kujQ";
+
+    #[test]
+    fn the_p384_multikey_is_compressed_and_has_its_own_binary_tag() {
+        let k: TypedKey = W3C_P384.parse().unwrap();
+        assert_eq!(k.algorithm(), KeyAlgorithm::P384);
+        assert_eq!(k.to_string(), W3C_P384);
+        assert_eq!(k.to_tagged()[0], 5);
+        assert_eq!(KeyAlgorithm::Reticulum.tag(), 4);
+        let mut bad = k.as_bytes().to_vec();
+        bad[0] = 4;
+        assert_eq!(
+            did_key(P384_CODEC, &bad).parse::<TypedKey>(),
+            Err(KeyParseError::NotCompressed)
+        );
+        assert!(matches!(
+            did_key(P384_CODEC, &bad[1..]).parse::<TypedKey>(),
+            Err(KeyParseError::Length { .. })
+        ));
+    }
+
     const PLC_P256: &str = "did:key:zDnaeyxJYdUvhr4FR6YwqWXutZp6YzQP4wisXUFaftZpyB4wY";
     const PLC_P256_HEX: &str = "03f217243a9bb95f6c851b406f50c5a167b9fe81de8d470abbee15801120449cb7";
     const RNS_IDENTITY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f";
@@ -351,7 +384,13 @@ mod tests {
                 assert_eq!(text.parse::<TypedKey>(), Ok(key));
             }
         }
-        for text in [SPEC_ED25519, BSKY_SECP256K1, PLC_P256, RNS_IDENTITY] {
+        for text in [
+            SPEC_ED25519,
+            BSKY_SECP256K1,
+            PLC_P256,
+            W3C_P384,
+            RNS_IDENTITY,
+        ] {
             assert_eq!(text.parse::<TypedKey>().unwrap().to_text(), text);
         }
     }
@@ -450,7 +489,13 @@ mod tests {
 
     #[test]
     fn json_carries_the_text_form() {
-        for text in [SPEC_ED25519, BSKY_SECP256K1, PLC_P256, RNS_IDENTITY] {
+        for text in [
+            SPEC_ED25519,
+            BSKY_SECP256K1,
+            PLC_P256,
+            W3C_P384,
+            RNS_IDENTITY,
+        ] {
             let key: TypedKey = text.parse().unwrap();
             let json = serde_json::to_string(&key).unwrap();
             assert_eq!(json, format!("\"{text}\""));
@@ -460,7 +505,13 @@ mod tests {
 
     #[test]
     fn binary_carries_the_tag_and_raw_bytes() {
-        for text in [SPEC_ED25519, BSKY_SECP256K1, PLC_P256, RNS_IDENTITY] {
+        for text in [
+            SPEC_ED25519,
+            BSKY_SECP256K1,
+            PLC_P256,
+            W3C_P384,
+            RNS_IDENTITY,
+        ] {
             let key: TypedKey = text.parse().unwrap();
             let bytes = postcard::to_allocvec(&key).unwrap();
             assert_eq!(bytes.len(), 2 + key.as_bytes().len(), "{text}");

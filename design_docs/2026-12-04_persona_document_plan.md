@@ -3058,6 +3058,11 @@ Not rulings. Each is what the P2 lane was briefed to build.
 
 ## Progress
 
+- 2026-12-29: Reading P-384, applying Mere standards-scale D5. Done when insigne
+  round-trips a W3C compressed P-384 public key as did:key and as binary tag 5,
+  rejects malformed encodings and preserves tags 1 to 4. Mere validates the point
+  and verifies the proof. The keys we issue and the signing path stay as they are.
+
 - 2026-12-04. Plan written from custody D17 to D19.
 - 2026-12-04. The four forks ruled as persona document D1 to D4.
 - 2026-12-04. Both lanes stopped at forks before writing code. D5 to D8 ruled; the proof brief

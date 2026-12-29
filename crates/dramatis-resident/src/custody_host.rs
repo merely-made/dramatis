@@ -9,7 +9,8 @@ use castellan_client::custody::{
     RefreshInstalled, ReleasedEpochKey, ReleasedSecret, ResidentStatus, SharedKeyAct,
     SharedKeyState, StationGrantRequest, TakenDocument,
 };
-pub use custody_wire::contract::{SharedKeyEntry, SharedKeyOutcome};
+pub use custody_wire::contract::{ReadingProof, SharedKeyEntry, SharedKeyOutcome};
+pub use custody_wire::Bytes as ProofBytes;
 use castellan_client::custody_payload::{PayloadRequest, PayloadResult};
 use dramatis::view::{IdentitySurfaceSnapshot, VaultLockView};
 use notochord::permits::{Access, Permit};
@@ -132,6 +133,13 @@ pub trait ResidentCustody: IdentityProvider + Send + Sync + 'static {
     fn attest(&self, source: KeySource, profile: Option<&ProfileId>, salt: &[u8]) -> Result<insigne::DerivedKeyAttestation, CustodyRefusal>;
     fn sign(&self, source: KeySource, profile: Option<&ProfileId>, salt: &[u8], message: &[u8]) -> Result<([u8; 32], Vec<u8>), CustodyRefusal>;
     fn sign_delegation(&self, audience: &str, salt: &[u8], message: &[u8]) -> Result<([u8; 32], Vec<u8>), CustodyRefusal>;
+    fn sign_reading_grant(
+        &self,
+        _proof: ReadingProof,
+        _grant: insigne::delegation::DelegationCertificate,
+    ) -> Result<insigne::delegation::SignedDelegationCertificate, CustodyRefusal> {
+        Err(CustodyRefusal::NotServed)
+    }
     fn sign_named_delegation(&self, _profile: &ProfileId, _audience: &str, _salt: &[u8], _message: &[u8])
         -> Result<([u8; 32], Vec<u8>), CustodyRefusal> { Err(CustodyRefusal::NotReleasable) }
     fn root_public_key(&self, source: KeySource, profile: Option<&ProfileId>) -> Result<[u8; 32], CustodyRefusal>;

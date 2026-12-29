@@ -5,6 +5,8 @@ use insigne::delegation::{
 
 use crate::Refusal;
 
+pub(crate) mod reading;
+
 const CERTIFICATE_DOMAIN: &[u8] = b"personae/delegation-certificate/v1";
 const REVOCATION_DOMAIN: &[u8] = b"personae/delegation-revocation/v1";
 const MAX_STATEMENT_BYTES: usize = 64 * 1024;

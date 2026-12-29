@@ -733,6 +733,39 @@ Mark: **"Keep the current Knot-specific scope (Recommended)"**.
 
 Links: area custody · applies machine joining D2 · draws on machine joining D6 · plans J3 · summary Knot retains its existing declared sealing scope for document versions.
 
+### machine joining D36. A friend keeps one contact after recovery (2026-12-28)
+*Read:* with recovery words the current signing root can change. Mark: **"Include the persona’s signed
+statement naming its current signing key, without the machine list. Keep one contact and accept old
+files as before. (Recommended)"**
+- Check the signed root before using the stable persona to group files. A bare name is not proof.
+  Existing files keep their direct signature check.
+
+Links: area identity · refines machine joining D19 · draws on machine joining D5, D24 · plans J3 · summary A friend's contact follows the signed root across recovery, without a machine list.
+
+### machine joining D37. Show the actual end of a friend’s permission (2026-12-28)
+*Read:* a machine can have fewer days left than the requested permission. Mark: **"Issue for the
+shorter time and show the actual end date. (Recommended)"**
+- The friend's permission must end at or before the machine's certificate. An ended certificate
+  authorizes nothing, even if the usual setting would be longer.
+
+Links: area custody · refines machine joining D23 · plans J3 · summary Limit the file to what the machine can give and show its actual end date.
+
+### machine joining D38. A declined friend-reading request stays declined (2026-12-28)
+*Read:* permission checks repeat while connected. Asked when to ask again, Mark: **"Only after a new
+explicit request from that machine. (Recommended)"**
+- Reconnecting, restarting and replaying the same request do not repeat the question.
+
+Links: area custody · refines machine joining D32 · plans J3 · summary A refusal lasts until that machine explicitly asks again.
+
+### machine joining D39. A separate device document for each place (2026-12-28)
+*Read:* the ordinary device document also lists other services and place identifiers. Mark: **"Sign
+a separate device document containing only this place’s keys. Keep the persona’s signed machine list.
+(Recommended)"**
+- The device signs just the place's writer and carrier. Presenting it does not publish that place's
+  keys in another place or in the ordinary contacts document.
+
+Links: area identity · refines machine joining D33 · plans J3 · summary A place sees just its own device keys and the signed list of machines.
+
 ### Choices of mine
 Put to Mark with the design and not objected to ("Hey, I'm down. Go for it.", 2026-12-24): shared data has
 its own key; an edit that arrives after the end date waits with its writer; the old persona stays on O-PC,
@@ -903,6 +936,12 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   transfers imported Gemini logins, requires release authority to open one and asks about co-op
   withdrawals on joined machines. [Local checks and limits](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).
   The installed programs are unchanged.
+- **2026-12-28, J3, D19, D23, D32, D33, D38, D39.** The personal graph now carries a
+  machine's request, the main machine's receipt and a signed grant. Custody checks the listed
+  machine, endpoint, service and direct reading permission before granting or renewing. Its
+  place-specific document excludes other service labels. Gemot checks membership changes against
+  the place directory and holds unknown writers outside the readable log. The other place lanes
+  and D17's removal note still need work. [Checks and failures](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).
 - **J3, outstanding:** Djinn carrying the copies, Turnstone logins and places, the end-to-end D28 to
   D30 and D34 checks, D19 with D23, D24 and D32, the remaining uses of the main key as a name,
   kept versions and review proposals, keeping a grantee (D13), removal notes (D17), epoch refresh

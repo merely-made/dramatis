@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::secret::{Bytes, Secret, fixed, fixed_opt};
 
+mod reading;
+pub use reading::ReadingProof;
 mod unassociated;
 pub use unassociated::UnassociatedAction;
 mod shared_key;
@@ -180,6 +182,7 @@ pub enum PayloadOperation {
 #[serde(tag = "purpose", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Purpose {
     Delegation { audience: String },
+    Reading { proof: Box<ReadingProof> },
     Root {},
 }
 

@@ -258,6 +258,31 @@ impl ResidentCustody for RemoteHost {
         self.sign_named_delegation(&self.current_profile_id(), audience, salt, message)
     }
 
+    fn sign_reading_grant(
+        &self,
+        proof: crate::custody_host::ReadingProof,
+        grant: insigne::delegation::DelegationCertificate,
+    ) -> Result<insigne::delegation::SignedDelegationCertificate, CustodyRefusal> {
+        use insigne::delegation::{SignedDelegationCertificate, delegation_signing_salt};
+        let operation = Operation::Sign {
+            profile: self.current_profile_id().0.clone(),
+            purpose: Purpose::Reading { proof: Box::new(proof) },
+            salt: Bytes(delegation_signing_salt(&grant.scope).to_vec()),
+            message: Bytes(grant.signing_bytes()),
+        };
+        let Answer::Signature { public_key, signature, attestation: Some(attestation) }
+            = self.call(operation, PROMPTED)? else { return Err(unexpected()) };
+        if public_key != attestation.derived {
+            return Err(unexpected());
+        }
+        let signer = insigne::DerivedKeyAttestation::from_parts(
+            attestation.master, attestation.derived, attestation.signature.0,
+        );
+        let signed = SignedDelegationCertificate::from_parts(grant, signer, signature.to_vec());
+        signed.check().map_err(|_| unexpected())?;
+        Ok(signed)
+    }
+
     fn sign_named_delegation(
         &self,
         profile: &ProfileId,

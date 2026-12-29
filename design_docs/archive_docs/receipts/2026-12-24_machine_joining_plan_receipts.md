@@ -18,3 +18,20 @@ Checks for the [machine joining plan](../../2026-12-24_machine_joining_plan.md).
 - T-PC read-only SSH preflight: Linux, 72 GiB free on the home filesystem, with active Djinn
   and custodian processes. No builds there. O-PC was local; its SSH host key matched the local
   public key but self-login was refused. Neither host's trust settings were changed.
+
+## 2026-12-28, J3, directory and reading grants on O-PC
+
+- Mere `57c597951`: the personal-sync filter above now passes 45, including encrypted requests
+  and receipts attributed to their operation writer. The unrelated settings-store change stays local.
+- Gemot `9c69def`, from `47bfc69`: `cargo test -j 2 -p gemot --lib`, 121 passed. Includes
+  delayed membership, a removed machine, and refusal of an overbroad place document.
+- Dramatis, on `d286acc`: the five library suites above now pass 153, 252, 33, 15 and 18,
+  plus all three shared-key integration tests. The new renewal test checks signed list, direct
+  permit, scope, end date, signer and endpoint. The place test checks the ordinary document
+  before and after publication. These are local checks of the custody rules.
+- Graphshell, on `359da0cd7`: 417 library tests passed, six ignored and two failed before
+  the second opening of a disposable wallet stopped replacing its test key store. Both shared-key
+  tests then passed, as did the five friend-reads tests. The resident integration run with
+  `inference-stages` passed 85, ignored four and filtered five native confirmation tests.
+  The automatic two-worker test failed at `inference_automatic.rs:571` with "stage plan
+  unavailable; local layer streaming". These checks predate the resident grant path.

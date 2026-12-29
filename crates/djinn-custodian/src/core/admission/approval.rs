@@ -96,6 +96,15 @@ impl Core {
                         (
                             Grant::Sign {
                                 profile: scope,
+                                purpose: PurposeRule::Delegation { audience },
+                                ..
+                            },
+                            Purpose::Reading { .. },
+                        ) if audience == "mere.graphshell" && profile == &current
+                            && scope.covers(profile, &current) => Some((index, Consent::PerOperation)),
+                        (
+                            Grant::Sign {
+                                profile: scope,
                                 purpose: PurposeRule::Delegation { audience: granted },
                                 consent,
                             },
@@ -116,6 +125,12 @@ impl Core {
                     .ok_or_else(refused)?;
                 let master = self.vault.master_public_key().unwrap_or_default();
                 match purpose {
+                    Purpose::Reading { proof } => {
+                        let (ask, name) = crate::delegation::reading::check(
+                            self.vault.documents(None)?, &master, proof, &salt.0, &message.0,
+                        )?;
+                        return Ok((index, ask, ("sign", profile.clone(), name, digest(&message.0))));
+                    },
                     Purpose::Delegation { audience } => {
                         crate::delegation::check(audience, &master, &salt.0, &message.0)?
                     },
@@ -125,6 +140,7 @@ impl Core {
                 let namespace = match purpose {
                     Purpose::Delegation { audience } => format!("delegation:{audience}"),
                     Purpose::Root {} => "root".into(),
+                    Purpose::Reading { .. } => unreachable!("checked above"),
                 };
                 Ok((
                     index,

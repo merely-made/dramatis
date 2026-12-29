@@ -189,7 +189,32 @@ pub fn entries(
     }
     let (listed, face, _) = publish_open(root, signer, device_label, None, clock)?;
     let (tag, key) = face.ok_or(Refusal("no-device-identity"))?;
+    // A place never receives the full local device document (D39). Don't add
+    // the place id to the ordinary document either, or the next contact leaks it.
+    if entries.iter().any(|entry| is_place(&entry.label)) {
+        let [entry] = entries else { return Err(Refusal("operation-or-scope")) };
+        if !entry.author || !entry.carrier || entry.agree || !entry.services.is_empty() {
+            return Err(Refusal("operation-or-scope"));
+        }
+        let empty = insigne::document::device::DeviceDocument::new(&listed, &tag)
+            .map_err(|_| Refusal("device-not-listed"))?;
+        let only = with_entries(root, &listed, &empty, entries)?;
+        let created = clock(None).ok_or(Refusal("clock-behind"))?;
+        let signed = only.sign(&created, |hash| Ok::<_, Refusal>(key.sign(hash).to_bytes()))
+            .map_err(|_| Refusal("document-signing"))?;
+        return Ok(Documents {
+            persona: held(root, persona)?.0,
+            devices: vec![serde_json::Value::Object(signed).to_string()],
+            tag: Some(tag),
+        });
+    }
     let change = |base: &_| with_entries(root, &listed, base, entries);
     publish_device(root, &listed, &tag, &key, change, clock)?;
     read(root, persona, true)
+}
+
+fn is_place(label: &str) -> bool {
+    label.strip_prefix("place-").is_some_and(|id| {
+        id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit())
+    })
 }

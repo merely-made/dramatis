@@ -444,3 +444,28 @@ fn the_system_clock_is_utc_whole_seconds_and_never_ties_or_runs_back() {
         "made within the same second, it waits that second out"
     );
 }
+
+#[test]
+fn a_place_only_sees_its_own_keys_and_the_normal_document_does_not_gain_its_id() {
+    let dir = vault();
+    let mut rights = grants(true);
+    let place = format!("place-{}", "ab".repeat(32));
+    rights[3]["purpose"]["labels"] = json!([{"exact": "mesh"}, {"exact": place}]);
+    let mut h = Harness::new(config(&dir, "deny", rights));
+    let session = h.open(djinn());
+    h.unlock(session);
+    let normal = entry("mesh", true, true, &[]);
+    published(&mut h, session, vec![normal.clone()]);
+    let before = documents(&mut h, session, None);
+    let here = entry(&place, true, true, &[]);
+    let only = published(&mut h, session, vec![here.clone()]);
+    for role in [Role::Author, Role::Carrier] {
+        assert_eq!(only.keys(role).len(), 1);
+        assert!(only.keys(role).contains_key(&place));
+    }
+    assert!(only.keys(Role::Agree).is_empty() && only.services().is_empty());
+    assert_eq!(documents(&mut h, session, None), before);
+    let combined = publish_for(persona(), vec![here, normal]);
+    assert_eq!(code(&h.outcome(session, combined)), "operation-or-scope");
+    assert_eq!(documents(&mut h, session, None), before);
+}

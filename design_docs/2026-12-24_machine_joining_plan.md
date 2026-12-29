@@ -879,12 +879,14 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
 
 ## 6. Open
 
-- D44/D47: verify the Turnstone visit end to end. The document invitation names a
-  member. The encrypted group has a separate seat and welcome for each machine.
-  Inviting an existing member again currently issues a fresh permission.
-- D43/D46/D48: verify unmarked Knot items over the actual app and custodian doors,
-  including large items. The custodian has a 1 MiB frame limit. Check both types
-  of rotation (J8).
+- D44/D47: the two disposable machines used one document permission and separate
+  seats. This does not verify the installed apps on O-PC and T-PC.
+- D43/D46/D48: a large unmarked edit passed both doors across removal in a
+  fixture. Exercise the installed app, older vault records and a manual
+  rotation too (J8).
+- D8/D9/D40/D49: connect the approval record and launch check to the running
+  Djinn. The browser still needs a separate verified, write-only path. The
+  extension keeps its queued contacts until the receiver accepts them.
 - A custodian built from Dramatis `8266f4a` or later refuses an older Djinn's door requests. The Djinn kept
   as O-PC's way back (`archive/djinn-install-20261224`) stops working once O-PC's custodian is replaced.
 - D17/D41/D45: Turnstone supplies the history. The note goes in the personal graph too, beside the permissions, and is written by the removal itself
@@ -1134,3 +1136,12 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   separate answer for each login when requested. The live Djinn broker still
   needs to use these approvals and the launch check.
   [Checks](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).
+- **2026-12-29, D44 and D47.** Turnstone `eb0c3379`: a member welcomed
+  its second listed machine in a separate place store. It received the
+  original document permission and contact privately and visited the
+  holder. Removing either endpoint stopped the visit. The full peer-enabled
+  library suite passed.
+- **2026-12-29, D46 and D48.** Graphshell `3c1ddfb89` with Dramatis
+  `840441c`: the owner obtained the key for a large pre-removal edit through
+  both local doors. The removed machine could not obtain the new generation.
+  [Checks and limits](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).

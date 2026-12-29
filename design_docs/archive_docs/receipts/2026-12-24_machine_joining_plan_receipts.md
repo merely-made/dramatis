@@ -254,3 +254,33 @@ O-PC, local logs under `testing/dramatis/machine-joining`:
   name-only grants and prevented reimport after removal. Changes during
   a prompt, new logins and a different machine or profile did not inherit
   the old answer. This is the local record, not the installed service.
+
+### 2026-12-29. A visit from another machine and an old edit across both doors
+
+O-PC, disposable fixtures only. Logs under `testing/dramatis/machine-joining`.
+
+- Turnstone `eb0c3379` used Gemot `de5111d`, Graphshell `a6c3234a2` and
+  Dramatis `f119102`. In `ts-link-2.log` a cached read did not contact the
+  removed holder, and the signing-refusal fixture targeted the previous
+  signing key. `ts-link-3.log` passed after requiring a fresh snapshot,
+  checking revocation and exercising refusal by the scoped writer.
+- `ts-link-4.log` incorrectly expected a key change at addition. Stickleback
+  adds the recipient to the current group key and rotates on removal.
+  `ts-link-5.log` passed all three checks. The direct recipient matched the
+  new offer. It and the control differed from the first welcome, while
+  the group key, membership heads, original permission bytes and end date
+  stayed the same. An altered end failed. A visit used the delivered
+  contact from the second store. A removed writer's save left the file
+  unchanged; the other direction lost access to cached editable text.
+- The full peer-enabled library binary ran serially in two disjoint sets
+  to leave room for the nested guest builds. `ts-link-full-5.log`:
+  2,213 passed, 32 ignored. `ts-link-shared-5.log`: the seven excluded
+  shared-session tests, five passed and two ignored. In total 2,218
+  passed, 34 ignored, zero failed.
+- Graphshell `3c1ddfb89` with Dramatis `840441c` and Armillary `e8cd13a`,
+  `gr-items-1.log`: two paired app tests passed. A joined machine sealed
+  an edit over 2 MiB, then left the list. The owner requested its key on
+  the app connection through the resident and an actual fixture custodian.
+  A wrong binding failed. The right binding returned only the matching
+  earlier generation. The removed machine could not obtain the new one.
+  This did not use either installed service or exercise a manual rotation.

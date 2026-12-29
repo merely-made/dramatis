@@ -249,10 +249,10 @@ impl BlockingCustodyClient {
         device_label: Option<String>,
         keys: Vec<EpochKeyRequest>,
     ) -> Result<Vec<ReleasedEpochKey>, CustodyClientError> {
-        expect_epoch_keys(self.call(CustodyCall::ReleaseEpochKeys {
+        expect_epoch_keys(&keys, self.call(CustodyCall::ReleaseEpochKeys {
             persona,
             device_label,
-            keys,
+            keys: keys.clone(),
         })?)
     }
 

@@ -789,6 +789,27 @@ signed copy in that place, with only that place’s last accepted edit hashes. (
 
 Links: area custody · refines machine joining D17 · draws on machine joining D33, D39 · plans J3, J8 · summary Each place sees its own signed cutoff for a removed writer.
 
+### machine joining D42. Resolve duplicate members-only listings without losing history (2026-12-29)
+*Read:* two machines publishing the same address while apart can create two keys. Each
+key names a distinct listing. Choosing a key in custody alone does not withdraw the other
+advertisement. Mark: **"Ask which listing to keep, then withdraw the other and retain its
+history. (Recommended)"**
+- Offer the choice for that place and address. A dismissal keeps both until a decision.
+  The withdrawal belongs to the losing listing, not the site or the winning listing.
+
+Links: area identity · refines machine joining D20, D25 · plans J3 · summary Ask which duplicate members-only listing to keep and withdraw the other without erasing its history.
+
+### machine joining D43. Request an earlier app key by generation (2026-12-29)
+*Read:* custody keeps earlier private epochs but releases named keys from the newest one
+only. Knot requests a single vault key at startup. Mark: **"Ask for an older key by
+generation when needed. Mark new data with its generation and keep older keys out of
+unused apps. (Recommended)"**
+- Seal new data under the current generation. An earlier key request is subject to the
+  same app, persona and scope checks. Joining still transfers all kept epochs to custody
+  (D22), not to every app.
+
+Links: area custody · refines machine joining D21 · draws on machine joining D6, D22, D26 · plans J4, J8 · summary Mark sealed data with the generation and release an earlier app key on demand only.
+
 ### Choices of mine
 Put to Mark with the design and not objected to ("Hey, I'm down. Go for it.", 2026-12-24): shared data has
 its own key; an edit that arrives after the end date waits with its writer; the old persona stays on O-PC,
@@ -796,17 +817,12 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
 
 ## 6. Open
 
-- An app's key by name after a removal. `EpochKeys` gives the key made from the newest epoch only, so
-  what an app sealed with the earlier one no longer opens (section 4). D21's key per app needs the request
-  to name an epoch, or the app to be given one key per epoch it holds data under. Not run: J8 has to.
+- D43: finish Knot's reads, including pre-generation records, and check both types of rotation (J8).
 - A custodian built from Dramatis `8266f4a` or later refuses an older Djinn's door requests. The Djinn kept
   as O-PC's way back (`archive/djinn-install-20261224`) stops working once O-PC's custodian is replaced.
 - D17's note goes in the personal graph too, beside the permissions, and is written by the removal itself
   (J8). Not built. A machine that heard of the removal late may hold edits past the note; it should leave
   them out of what apps see, as D74 does.
-- Choosing between two logins makes custody forget the other on every machine (`choose_shared_key`), and
-  nothing can try one first. The two keys behind one members-only site id could also be made apart; only
-  logins have a screen that asks.
 - Reading permissions are given and renewed, and nothing asks for one yet. J4 does, with a key per app.
 
 ## 7. Progress
@@ -976,7 +992,26 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   person after expiry (D28 to D30). The contact writer checks the public proof again and
   remains closed until J4 supplies a separate, approved launch. [Windows checks and limits](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).
 - **J3, outstanding:** Turnstone logins and shared places, the guest's newest-list checks
-  (D34), D19/D24 browser qualification, the remaining uses of the main key as a name,
+  (D34), the remaining uses of the main key as a name,
   inference startup on a joined machine, kept versions and review proposals, keeping a
   grantee (D13), removal notes (D17/D41), epoch refresh with J8 and refusal after removal
   on each path. J5 must request private read (D21).
+- **2026-12-29, D42 and D43 ruled.** The two choices above govern Turnstone's listing conflicts
+  and older app reads. They are not live acceptance results.
+- **2026-12-29, J3, place writers and logins.** Gemot checks records, workflow attribution,
+  catalogue signatures and new group seats against the place directory. Its checks include a
+  late presentation, forged attribution, a backdated append and replay of a removed machine's
+  seat. Accepting earlier history on a new peer still needs D17/D41. Turnstone's login tests
+  and synthetic native window passed. That is not yet an imported login used from both machines.
+  [Tests and visible checks](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).
+- **2026-12-29, J3.** The extension passed in Chromium and Firefox through a temporary
+  joined host. D40's handoff into contacts still waits for a launch approval. Stickleback
+  group keys and Commons graph and chat use a shared check. Turnstone now asks which
+  listing stays, defaults to deciding later and signs a withdrawal of the other listing.
+  A restart after choosing but before saving the withdrawal can finish the choice. One
+  reconnect test still expected ten lanes, before the machine directory was added.
+- **2026-12-29, J4 and J8, D43.** The custodian now answers a request for one named
+  key at a kept generation. Current releases name their generation too. The check on the
+  declared key and the selected persona applies to both. Personae can bind that key
+  generation to the sealed record without changing the meaning of the record revision.
+  [Browser, place and generation checks](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).

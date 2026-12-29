@@ -12,25 +12,10 @@ pub fn epoch_keys(
     if requests.is_empty() || requests.iter().any(|request| !policy.allows_epoch(request)) {
         return Err(CustodyRefusal::NotReleasable);
     }
-    let wire: Vec<_> = requests
-        .iter()
-        .map(|r| custody_wire::EpochKeyRequest {
-            context: r.context.clone(),
-            device_bound: r.device_bound,
-            public_only: r.public_only,
-        })
-        .collect();
+    let wire = crate::custody::generations::wire(requests);
     let keys = djinn_custodian::wallet::epoch_keys(data_root, persona, device_label, &wire)
         .map_err(|r| crate::custody_host::refusal(r.0))?;
-    keys.into_iter()
-        .zip(requests)
-        .map(|(key, request)| {
-            Ok(ReleasedEpochKey {
-                request: request.clone(),
-                key: <[u8; 32]>::try_from(key.key.expose()).map_err(failed)?,
-            })
-        })
-        .collect()
+    crate::custody::generations::checked(requests, keys)
 }
 
 pub(super) async fn release(

@@ -183,6 +183,7 @@ fn a_machine_that_joins_after_a_removal_opens_what_was_sealed_before_it() {
     };
 
     let before = epochs(&wallet(&first_dir), persona_id);
+    let old = epoch_key(&mut first, a, &persona);
     answer(first.outcome(a, Operation::RevokeDevice { device_id: gone }));
     let kept = epochs(&wallet(&first_dir), persona_id);
     assert_eq!((before.len(), kept.len()), (1, 2), "the removal turned the epoch");
@@ -190,6 +191,25 @@ fn a_machine_that_joins_after_a_removal_opens_what_was_sealed_before_it() {
     let (mut late, c, _) = enrol(&mut first, a, &late_dir);
     assert_eq!(epochs(&wallet(&late_dir), persona_id), kept, "every epoch the main machine keeps");
     assert_eq!(epoch_key(&mut late, c, &persona), epoch_key(&mut first, a, &persona));
+    assert_ne!(epoch_key(&mut late, c, &persona), old);
+    let request = |id| Operation::EpochKeys {
+        persona: persona.clone(),
+        device_label: None,
+        keys: vec![custody_wire::EpochKeyRequest {
+            context: "mere.test.epoch.v1".into(),
+            device_bound: false,
+            public_only: false,
+            generation: Some(id),
+        }],
+    };
+    let earlier = before[0].0.into_bytes();
+    let Answer::EpochKeys { keys } = answer(late.outcome(c, request(earlier))) else {
+        panic!("missing earlier generation")
+    };
+    assert_eq!(keys.len(), 1);
+    assert_eq!(keys[0].generation, earlier);
+    assert_eq!(keys[0].key.expose(), old);
+    assert_eq!(code(&late.outcome(c, request([0; 16]))), "operation-or-scope");
     assert_eq!(opens(&late_dir).unwrap(), clear);
     assert_eq!(epochs(&wallet(&gone_dir), persona_id), before, "the removed machine has nothing new");
 }

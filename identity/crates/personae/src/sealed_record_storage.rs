@@ -18,11 +18,15 @@ use freshness::{FileFreshnessLedger, RecordRevision, revision, roots_are_separat
 
 const LEGACY_SEALED_RECORD_FORMAT_VERSION: u8 = 1;
 const SEALED_RECORD_FORMAT_VERSION: u8 = 2;
+const EPOCH_RECORD_FORMAT_VERSION: u8 = 3;
 const NONCE_LEN: usize = 12;
 
 #[derive(Debug, Serialize, Deserialize)]
 struct SealedRecordEnvelope {
     version: u8,
+    /// The custody key generation. Independent of this record's revision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    epoch: Option<uuid::Uuid>,
     #[serde(default)]
     generation: u64,
     #[serde(default)]
@@ -56,15 +60,39 @@ pub enum SealedRecordChange<T> {
 #[derive(Clone)]
 pub struct SealedRecordStorage {
     root: PathBuf,
+    epoch: Option<uuid::Uuid>,
     key: Arc<RwLock<Option<Zeroizing<[u8; 32]>>>>,
     update_lock: Arc<Mutex<()>>,
     authority: Option<Arc<AuthoritativeStore>>,
 }
 
 impl SealedRecordStorage {
+    /// Open a non-authoritative store for one specific release. A new release
+    /// can replace a record from an earlier epoch without resealing its peers.
+    pub fn open_with_epoch(root: impl Into<PathBuf>, epoch: uuid::Uuid, key: [u8; 32]) -> Self {
+        let mut store = Self::open_with_key(root, key);
+        store.epoch = Some(epoch);
+        store
+    }
+
+    /// An untrusted hint for selecting a key, never proof. The actual read
+    /// verifies both the selected epoch and authenticated record header.
+    pub fn record_epoch(root: &Path, relative: impl AsRef<Path>) -> Result<Option<uuid::Uuid>, IdentityError> {
+        let (path, _) = resolve_record_path(root, relative.as_ref())?;
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(IdentityError::Backend(format!("read sealed record {path:?}: {e}"))),
+        };
+        let header: SealedRecordEnvelope = serde_json::from_slice(&bytes)
+            .map_err(|e| IdentityError::Backend(format!("parse sealed record {path:?}: {e}")))?;
+        header.valid_epoch()
+    }
+
     pub fn open_with_key(root: impl Into<PathBuf>, key: [u8; 32]) -> Self {
         Self {
             root: root.into(),
+            epoch: None,
             key: Arc::new(RwLock::new(Some(Zeroizing::new(key)))),
             update_lock: Arc::new(Mutex::new(())),
             authority: None,
@@ -74,6 +102,7 @@ impl SealedRecordStorage {
     pub fn open_locked(root: impl Into<PathBuf>) -> Self {
         Self {
             root: root.into(),
+            epoch: None,
             key: Arc::new(RwLock::new(None)),
             update_lock: Arc::new(Mutex::new(())),
             authority: None,
@@ -187,6 +216,7 @@ impl SealedRecordStorage {
         }
         Ok(Self {
             root,
+            epoch: None,
             key: Arc::new(RwLock::new(Some(Zeroizing::new(key)))),
             update_lock: Arc::new(Mutex::new(())),
             authority: Some(Arc::new(AuthoritativeStore {
@@ -226,14 +256,8 @@ impl SealedRecordStorage {
         let envelope: SealedRecordEnvelope = serde_json::from_slice(&bytes).map_err(|err| {
             IdentityError::Backend(format!("parse sealed record {:?}: {err}", path))
         })?;
-        if !matches!(
-            envelope.version,
-            LEGACY_SEALED_RECORD_FORMAT_VERSION | SEALED_RECORD_FORMAT_VERSION
-        ) {
-            return Err(IdentityError::Backend(format!(
-                "unsupported sealed-record version {} at {:?}",
-                envelope.version, path
-            )));
+        if envelope.valid_epoch()?.is_some_and(|id| Some(id) != self.epoch) {
+            return Err(IdentityError::Backend("wrong sealed-record key generation".into()));
         }
         if envelope.nonce.len() != NONCE_LEN {
             return Err(IdentityError::Backend(format!(
@@ -247,7 +271,7 @@ impl SealedRecordStorage {
         let generation = if legacy { 0 } else { envelope.generation };
         let observed = revision(Some(&bytes), generation, envelope.deleted);
         let nonce = &Nonce::try_from(&envelope.nonce[..]).expect("fixed-length key material");
-        let encryption_aad = envelope_aad(&aad, envelope.version, generation, envelope.deleted);
+        let encryption_aad = envelope_aad(&aad, envelope.version, generation, envelope.deleted, envelope.epoch);
         let plaintext = Zeroizing::new(
             self.with_cipher(|cipher| {
                 cipher.decrypt(
@@ -299,7 +323,8 @@ impl SealedRecordStorage {
             IdentityError::Backend(format!("encode sealed record {:?}: {err}", path))
         })?;
         let nonce = random_bytes(NONCE_LEN);
-        let encryption_aad = envelope_aad(&aad, SEALED_RECORD_FORMAT_VERSION, generation, false);
+        let version = if self.epoch.is_some() { EPOCH_RECORD_FORMAT_VERSION } else { SEALED_RECORD_FORMAT_VERSION };
+        let encryption_aad = envelope_aad(&aad, version, generation, false, self.epoch);
         let ciphertext = self
             .with_cipher(|cipher| {
                 cipher.encrypt(
@@ -314,7 +339,8 @@ impl SealedRecordStorage {
                 IdentityError::Backend(format!("encrypt sealed record {:?}: {err}", path))
             })?;
         let envelope = SealedRecordEnvelope {
-            version: SEALED_RECORD_FORMAT_VERSION,
+            version,
+            epoch: self.epoch,
             generation,
             deleted: false,
             nonce,
@@ -350,7 +376,7 @@ impl SealedRecordStorage {
                 IdentityError::Backend(format!("sealed record {aad:?} exhausted its generation"))
             })?;
             let nonce = random_bytes(NONCE_LEN);
-            let encryption_aad = envelope_aad(&aad, SEALED_RECORD_FORMAT_VERSION, generation, true);
+            let encryption_aad = envelope_aad(&aad, SEALED_RECORD_FORMAT_VERSION, generation, true, None);
             let ciphertext = self
                 .with_cipher(|cipher| {
                     cipher.encrypt(
@@ -366,6 +392,7 @@ impl SealedRecordStorage {
                 })?;
             let envelope = SealedRecordEnvelope {
                 version: SEALED_RECORD_FORMAT_VERSION,
+                epoch: None,
                 generation,
                 deleted: true,
                 nonce,
@@ -415,11 +442,8 @@ impl SealedRecordStorage {
             },
         };
         let legacy = envelope.version == LEGACY_SEALED_RECORD_FORMAT_VERSION;
-        if !legacy && envelope.version != SEALED_RECORD_FORMAT_VERSION {
-            return Err(IdentityError::Backend(format!(
-                "unsupported sealed-record version {} at {path:?}",
-                envelope.version
-            )));
+        if envelope.valid_epoch()?.is_some() && self.epoch.is_none() {
+            return Err(IdentityError::Backend("missing sealed-record key generation".into()));
         }
         let generation = if legacy { 0 } else { envelope.generation };
         self.reconcile_freshness(
@@ -466,9 +490,21 @@ impl SealedRecordStorage {
     }
 }
 
-fn envelope_aad(path_aad: &str, version: u8, generation: u64, deleted: bool) -> String {
+impl SealedRecordEnvelope {
+    fn valid_epoch(&self) -> Result<Option<uuid::Uuid>, IdentityError> {
+        match (self.version, self.epoch) {
+            (LEGACY_SEALED_RECORD_FORMAT_VERSION | SEALED_RECORD_FORMAT_VERSION, None) => Ok(None),
+            (EPOCH_RECORD_FORMAT_VERSION, Some(id)) => Ok(Some(id)),
+            _ => Err(IdentityError::Backend(format!("unsupported sealed-record version {} or key generation", self.version))),
+        }
+    }
+}
+
+fn envelope_aad(path_aad: &str, version: u8, generation: u64, deleted: bool, epoch: Option<uuid::Uuid>) -> String {
     if version == LEGACY_SEALED_RECORD_FORMAT_VERSION {
         path_aad.to_string()
+    } else if let Some(epoch) = epoch {
+        format!("personae/sealed-record/v{version}/{epoch}/{generation}/{deleted}/{path_aad}")
     } else {
         format!("personae/sealed-record/v{version}/{generation}/{deleted}/{path_aad}")
     }

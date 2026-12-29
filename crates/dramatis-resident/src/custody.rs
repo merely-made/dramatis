@@ -302,9 +302,14 @@ pub(crate) async fn answer(
                 .unwrap_or_default();
             let host = Arc::clone(keeper.host());
             let released = tokio::task::spawn_blocking(move || {
+                let named = host.application_status(Some(&root))?.persona_public_key;
+                let persona = personae::PersonaId::from_uuid(persona);
+                if named.as_ref().map(personae::PersonaId::for_master) != Some(persona) {
+                    return Err(CustodyRefusal::NotReleasable);
+                }
                 host.epoch_keys(
                     &root,
-                    personae::PersonaId::from_uuid(persona),
+                    persona,
                     device_label.as_deref(),
                     &keys,
                 )
@@ -471,6 +476,7 @@ mod tests {
 }
 
 mod operations;
+pub(crate) mod generations;
 
 use operations::*;
 

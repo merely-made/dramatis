@@ -43,22 +43,31 @@ pub fn epoch_keys(root: &Path, persona: PersonaId, device_label: Option<&str>, r
     if requests.is_empty() || requests.iter().any(|r| r.context.is_empty()) {
         return Err(Refusal("operation-or-scope"));
     }
-    if sporran::wallet_store::load_persona_wallet(root, persona).map_err(storage)?.is_none() {
-        return Err(Refusal("no-persona"));
-    }
-    let epoch = castellan::custody::wallet::load_current_private_epoch(root, persona)
+    let wallet = sporran::wallet_store::load_persona_wallet(root, persona)
+        .map_err(storage)?
+        .ok_or(Refusal("no-persona"))?;
+    let bridge = castellan::custody::wallet::load_persona_epoch_bridge(root, persona)
         .map_err(storage)?
         .ok_or(Refusal("locked"))?;
-    let epoch = Zeroizing::new(epoch.epoch_secret);
+    let epochs: Vec<_> = bridge.epochs.into_iter()
+        .map(|e| (e.epoch_id.0.into_bytes(), Zeroizing::new(e.epoch_secret)))
+        .collect();
+    let head = wallet.private_epoch_head.0.into_bytes();
+    if bridge.persona_id != persona || !epochs.iter().any(|(id, _)| *id == head) {
+        return Err(Refusal("locked"));
+    }
     let device_root = match requests.iter().any(|r| r.device_bound) {
         true => Some(device_root(root, device_label)?),
         false => None,
     };
-    Ok(requests
+    requests
         .iter()
         .map(|request| {
+            let generation = request.generation.unwrap_or(head);
+            let (_, epoch) = epochs.iter().find(|(id, _)| *id == generation)
+                .ok_or(Refusal("operation-or-scope"))?;
             let mut material = Zeroizing::new(Vec::with_capacity(64));
-            material.extend_from_slice(&*epoch);
+            material.extend_from_slice(epoch);
             if let (true, Some(device_root)) = (request.device_bound, device_root.as_ref()) {
                 material.extend_from_slice(device_root);
             }
@@ -67,12 +76,13 @@ pub fn epoch_keys(root: &Path, persona: PersonaId, device_label: Option<&str>, r
                 true => Ed25519Keypair::from_seed(*derived).public_key().to_bytes(),
                 false => *derived,
             };
-            ReleasedEpochKey {
+            Ok(ReleasedEpochKey {
                 request: request.clone(),
+                generation,
                 key: Secret::copy_from(&key),
-            }
+            })
         })
-        .collect())
+        .collect()
 }
 
 fn device_root(root: &Path, label: Option<&str>) -> Result<[u8; 32], Refusal> {

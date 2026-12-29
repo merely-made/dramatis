@@ -220,10 +220,11 @@ impl CustodyClient {
         keys: Vec<EpochKeyRequest>,
     ) -> Result<Vec<ReleasedEpochKey>, CustodyClientError> {
         expect_epoch_keys(
+            &keys,
             self.call(CustodyCall::ReleaseEpochKeys {
                 persona,
                 device_label,
-                keys,
+                keys: keys.clone(),
             })
             .await?,
         )
@@ -421,9 +422,15 @@ fn expect_revoked(
     }
 }
 
-fn expect_epoch_keys(answer: CustodyAnswer) -> Result<Vec<ReleasedEpochKey>, CustodyClientError> {
+fn expect_epoch_keys(
+    requested: &[EpochKeyRequest],
+    answer: CustodyAnswer,
+) -> Result<Vec<ReleasedEpochKey>, CustodyClientError> {
     match answer {
-        CustodyAnswer::EpochKeys { keys } => Ok(keys),
+        CustodyAnswer::EpochKeys { keys }
+            if keys.len() == requested.len() && keys.iter().zip(requested).all(|(key, req)| {
+                key.request == *req && req.generation.is_none_or(|id| id == key.generation)
+            }) => Ok(keys),
         other => Err(mismatch("release epoch keys", &other)),
     }
 }

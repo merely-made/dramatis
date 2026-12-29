@@ -209,6 +209,7 @@ pub(super) fn epoch_key(h: &mut Harness, session: SessionId, persona: &str) -> V
         context: "mere.test.epoch.v1".into(),
         device_bound: false,
         public_only: false,
+        generation: None,
     }];
     let epochs = Operation::EpochKeys {
         persona: persona.into(),

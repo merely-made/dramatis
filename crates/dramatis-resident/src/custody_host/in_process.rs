@@ -383,24 +383,9 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
         if PersonaeHost::is_locked(self) {
             return Err(CustodyRefusal::Locked);
         }
-        let wire: Vec<_> = requests
-            .iter()
-            .map(|r| custody_wire::EpochKeyRequest {
-                context: r.context.clone(),
-                device_bound: r.device_bound,
-                public_only: r.public_only,
-            })
-            .collect();
+        let wire = crate::custody::generations::wire(requests);
         let keys = djinn_custodian::wallet::epoch_keys(wallet_root, persona, device_label, &wire).map_err(wallet_refusal)?;
-        keys.into_iter()
-            .zip(requests)
-            .map(|(key, request)| {
-                Ok(ReleasedEpochKey {
-                    request: request.clone(),
-                    key: <[u8; 32]>::try_from(key.key.expose()).map_err(failed)?,
-                })
-            })
-            .collect()
+        crate::custody::generations::checked(requests, keys)
     }
 
     fn station_grant(&self, wallet_root: &Path, request: &StationGrantRequest, issuer: [u8; 32]) -> Result<personae::carry::DeviceGrantSet, CustodyRefusal> {

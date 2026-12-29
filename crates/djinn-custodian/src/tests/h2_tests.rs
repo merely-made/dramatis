@@ -160,7 +160,7 @@ fn wallet_epochs_are_the_derivation_djinn_made_and_need_a_wallet_grant() {
     let epochs = |persona: PersonaId, device_bound| Operation::EpochKeys {
         persona: persona.as_uuid().to_string(),
         device_label: Some("this device".into()),
-        keys: vec![EpochKeyRequest { context: "mere.test.epoch.v1".into(), device_bound, public_only: false }],
+        keys: vec![EpochKeyRequest { context: "mere.test.epoch.v1".into(), device_bound, public_only: false, generation: None }],
     };
     let mut bare = Harness::new(config(&dir, "deny", base(json!([]))));
     let session = bare.open(djinn());

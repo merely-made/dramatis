@@ -11,30 +11,12 @@ impl RemoteHost {
         let operation = Operation::EpochKeys {
             persona: persona.as_uuid().to_string(),
             device_label: device_label.map(str::to_string),
-            keys: requests
-                .iter()
-                .map(|r| custody_wire::EpochKeyRequest {
-                    context: r.context.clone(),
-                    device_bound: r.device_bound,
-                    public_only: r.public_only,
-                })
-                .collect(),
+            keys: crate::custody::generations::wire(requests),
         };
         let Answer::EpochKeys { keys } = self.call(operation, PROMPTED)? else {
             return Err(unexpected());
         };
-        if keys.len() != requests.len() {
-            return Err(unexpected());
-        }
-        keys.into_iter()
-            .zip(requests)
-            .map(|(key, request)| {
-                Ok(ReleasedEpochKey {
-                    request: request.clone(),
-                    key: <[u8; 32]>::try_from(key.key.expose()).map_err(|_| unexpected())?,
-                })
-            })
-            .collect()
+        crate::custody::generations::checked(requests, keys)
     }
 
     pub(super) fn wallet_device_carrier(

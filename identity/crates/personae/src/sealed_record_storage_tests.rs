@@ -13,6 +13,36 @@ struct CounterRecord {
 }
 
 #[test]
+fn the_custody_generation_is_authenticated_separately_from_the_record_revision() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let (a, b) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+    let path = "knot/index.json";
+    let legacy = SealedRecordStorage::open_with_key(root, [1; 32]);
+    legacy.save_record(path, &1u32).unwrap();
+    assert_eq!(SealedRecordStorage::record_epoch(root, path).unwrap(), None);
+    let first = SealedRecordStorage::open_with_epoch(root, a, [1; 32]);
+    assert_eq!(first.load_record::<u32>(path).unwrap(), Some(1));
+    first.save_record(path, &2u32).unwrap();
+    assert_eq!(SealedRecordStorage::record_epoch(root, path).unwrap(), Some(a));
+    assert!(legacy.save_record(path, &3u32).is_err());
+    let second = SealedRecordStorage::open_with_epoch(root, b, [2; 32]);
+    assert!(second.load_record::<u32>(path).is_err());
+    second.save_record(path, &3u32).unwrap();
+    assert_eq!(second.load_record::<u32>(path).unwrap(), Some(3));
+    assert!(first.load_record::<u32>(path).is_err());
+    let mut record: SealedRecordEnvelope =
+        serde_json::from_slice(&std::fs::read(root.join(path)).unwrap()).unwrap();
+    assert_eq!(record.generation, 3);
+    assert_eq!(record.epoch, Some(b));
+    record.epoch = Some(a);
+    save_json_atomic(&root.join(path), &record).unwrap();
+    // Even a caller with the original key bytes cannot relabel the generation.
+    let relabelled = SealedRecordStorage::open_with_epoch(root, a, [2; 32]);
+    assert!(relabelled.load_record::<u32>(path).is_err());
+}
+
+#[test]
 fn round_trips_a_typed_record() {
     let dir = tempdir().unwrap();
     let store = SealedRecordStorage::open_with_key(dir.path(), [0x11; 32]);
@@ -236,6 +266,7 @@ fn unauthenticated_legacy_record_does_not_establish_a_freshness_baseline() {
         &path,
         &SealedRecordEnvelope {
             version: LEGACY_SEALED_RECORD_FORMAT_VERSION,
+            epoch: None,
             generation: 0,
             deleted: false,
             nonce: vec![0; NONCE_LEN],

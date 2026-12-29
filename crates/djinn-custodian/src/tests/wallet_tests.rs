@@ -24,7 +24,7 @@ const SECRETS: [&str; 2] = ["identity/master.seed", "identity/local-device.json"
 
 fn golden(root: &Path, persona: PersonaId) -> Golden {
     let seed = castellan::custody::wallet::load_identity_seed_read_only(root).unwrap().unwrap();
-    let requests: Vec<EpochKeyRequest> = CONTEXTS.iter().map(|(context, device_bound, public_only)| EpochKeyRequest { context: (*context).into(), device_bound: *device_bound, public_only: *public_only }).collect();
+    let requests: Vec<EpochKeyRequest> = CONTEXTS.iter().map(|(context, device_bound, public_only)| EpochKeyRequest { context: (*context).into(), device_bound: *device_bound, public_only: *public_only, generation: None }).collect();
     let (personas, roster) = public_records(root).unwrap();
     let bridge = format!("personas/{}/private-epoch-bridge.json", persona.as_uuid());
     Golden {

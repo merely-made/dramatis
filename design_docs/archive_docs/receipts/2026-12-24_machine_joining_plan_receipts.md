@@ -76,3 +76,41 @@ a removal, old copies outside custody and actual site access are separate checks
   job, rustc, Djinn and custodians were present. O-PC had 474 GiB available. Strict SSH to
   O-PC from itself still refused the account after host checking. All work ran directly
   on that Windows computer. Neither enrollment nor removal was attempted on real identities.
+
+## 2026-12-29, J3, O-PC place writers and login UI
+
+- Turnstone `cargo test --lib gemini_`: 11 passed. The native-window case was then run
+  explicitly with an empty profile, isolated pipes and offline mode. Its two app-only images
+  are in `Code/testing/dramatis/machine-joining/gemini-window-1/`. The second line of the
+  choice prompt clipped before the Escape hint. It was shortened for a repeat. The PEM
+  check used a generated pair; nobody opened a personal certificate or key.
+- Early native builds found incompatible Inker and Pelt resolutions, then a guest check
+  depending on the optional authoring module. Refreshed the related families together
+  and shared the card reader. The first wasm build also found a split reader dependency.
+  These were ordinary lock updates, not changes to the toolchain or manifest pins.
+- Gemot `cargo test -p gemot --lib --tests`: 124 library, one storage and 13 workflow
+  tests passed. The seat test binds one person's two recipients and refuses replay under
+  a newer list. The directory tests also reject a changed author, a modified advertisement
+  sequence and a backdated append. They don't establish the later joiner's historical cutoff.
+  Gemot `04a32fe` passed hooks and reached main.
+- Graphshell `cargo test -p mere-resident --features inference-stages --lib
+  a_decline_sticks_then_one_explicit_request_renews_without_asking`: one passed using
+  paired disposable custodians. This was not a launch approval or a browser read.
+- The three Turnstone web modules built for wasm32-unknown-unknown in release after
+  aligning the family sources. With those bindings, `qualify-friend-read.mjs` passed
+  all 12 checks in each of Chromium and Firefox (headed). See `friend-chromium-1` and
+  `friend-firefox-1` in the same local directory. The temporary joined host, request
+  and permission files, page and withdrawal were fixtures. D40 is not a passed gate.
+- Eidetic `16b3041`: 135 Stickleback tests. Gemot `4df9884`: 69 Commons, 124 Gemot,
+  one storage and 13 workflow tests passed. The new tests keep unknown writers aside,
+  recheck after receiving documents and refuse further writes under the removed key.
+- Turnstone `ts-peers-2.log`: 90 place tests passed, one failed (the reconnect assertion
+  expected ten lanes, observed eleven including the directory), one physical run ignored.
+  `ts-site-2.log`: seven tests passed, including dismissal, a changed set of keys, retry
+  after an interrupted choice, a signed withdrawal and retained history. In
+  `gemini-window-2` the Escape hint fits and the listing review starts on deciding later.
+- Dramatis `dr-personae-1.log`: 97 Personae tests passed, including a relabelled
+  generation rejected even with the right key. `dr-releases-1.log`: 33 client, 15 wire,
+  154 custodian and 18 resident tests passed. A late machine opened the earlier
+  generation by ID after removal and custody refused an unknown ID. This did not test a
+  manual rotation or a live app approval.

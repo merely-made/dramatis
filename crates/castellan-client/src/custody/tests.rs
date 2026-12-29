@@ -52,7 +52,8 @@ fn an_epoch_release_round_trips_and_never_prints_its_key() {
     assert_eq!(serde_json::from_str::<CustodyCall>(&text).unwrap(), call);
     let answer = CustodyAnswer::EpochKeys {
         keys: vec![ReleasedEpochKey {
-            request: EpochKeyRequest::public("ctx", false),
+            request: EpochKeyRequest::public("ctx", false).at_generation(uuid::Uuid::nil()),
+            generation: uuid::Uuid::nil(),
             key: [0x5a; 32],
         }],
     };

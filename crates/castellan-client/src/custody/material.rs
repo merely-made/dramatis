@@ -8,14 +8,23 @@ pub struct EpochKeyRequest {
     pub context: String,
     pub device_bound: bool,
     pub public_only: bool,
+    /// None requests today's key. A specific generation is for opening kept data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generation: Option<Uuid>,
 }
 
 impl EpochKeyRequest {
+    pub fn at_generation(mut self, generation: Uuid) -> Self {
+        self.generation = Some(generation);
+        self
+    }
+
     pub fn secret(context: impl Into<String>, device_bound: bool) -> Self {
         Self {
             context: context.into(),
             device_bound,
             public_only: false,
+            generation: None,
         }
     }
 
@@ -24,6 +33,7 @@ impl EpochKeyRequest {
             context: context.into(),
             device_bound,
             public_only: true,
+            generation: None,
         }
     }
 }
@@ -31,6 +41,7 @@ impl EpochKeyRequest {
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReleasedEpochKey {
     pub request: EpochKeyRequest,
+    pub generation: Uuid,
     #[serde(with = "b64_32")]
     pub key: [u8; 32],
 }

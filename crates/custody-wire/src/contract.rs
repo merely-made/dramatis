@@ -169,6 +169,8 @@ pub struct EpochKeyRequest {
     pub context: String,
     pub device_bound: bool,
     pub public_only: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generation: Option<[u8; 16]>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -367,6 +369,7 @@ pub enum Answer {
 #[serde(deny_unknown_fields)]
 pub struct ReleasedEpochKey {
     pub request: EpochKeyRequest,
+    pub generation: [u8; 16],
     pub key: Secret,
 }
 

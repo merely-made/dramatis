@@ -42,3 +42,37 @@ On Dramatis \`b9ec846\` with the listing guard, \`cargo test -j 2 -p djinn-custo
 The three \`shared_keys\` integration tests above passed again. The new check refuses a missing
 list and a signed list omitting this machine. This is a local custody result. Peer delivery of
 a removal, old copies outside custody and actual site access are separate checks.
+
+## 2026-12-29, J3, O-PC paired resident and invitations
+
+- Mere `b25063beb`, after the disjoint JSON-LD update `f7c2f40b4`: `cargo test -j 2 -p mere-facts --lib`
+  passed 27, including replay of one contact and refusal of a different persona's scope.
+  Dramatis listing guard `c000844`. The installed custodian and Djinn were not replaced.
+- Graphshell `dadab36c5`, after the disjoint loader changes in `ebaa4eeb0`. At `host/`, the new
+  loader needed the Errand family (`ca624d17`) in the ordinary local lock. Dramatis and Mere
+  resolved to the two commits above. First commit attempt stopped in the all-target hook:
+  `incipit` view test needed `FOLD_BEFORE_STAND_INS`, not exported at Scenograph `e6515d19`.
+  Refreshed that family to `019a5cef` (Seiche `210e4874`). Without the view feature the fold
+  filter selected zero tests; with it the named test passed. No test or dependency declaration
+  was changed to get around the failure.
+- On Windows, two build jobs, `--test-threads=2` on the resident and host:
+  `cargo test -p friend-reads --lib` passed 6; `cargo test -p mere-resident --features inference-stages --lib`
+  passed 422, ignored 6. The same with `--test all -- --test-threads=2 --skip native_confirmation_windows`
+  passed 86, ignored 4 and filtered 5. This includes the previous inference failure. The native
+  confirmation prompts belong to Mark. `cargo test -p graphshell-host --features native,coop,mere-host,webrtc-session --lib`
+  passed 209. These counts are per run; the earlier targeted checks overlap.
+- D18/D25/D31: two disposable wallets, competing keys, a choice sent to both and a certificate
+  plus private key sealed together. After the signed list arrived the removed wallet refused
+  to open, create, list and take keys. Not a login on a live site. D19/D23/D32/D37/D38: paired
+  temporary custodians over pipes, scripted owner refusal, explicit request, grant capped to
+  eight days, automatic renewal, removal and refusal. D28 to D30: valid reuse, refused and
+  accepted withdrawal, and expired replacement for the same guest. D40: proof and approval
+  checks, not a live approved launch. Turnstone's `extension/smoke-device-read.mjs` passed with
+  a simulated native connection; not a wasm qualification.
+- `cargo build -p mere-panel`, synthetic status through stdin to that process alone.
+  Local capture `Code/testing/dramatis/machine-joining/friend-read-issued.png` shows the actual
+  date format at the default panel size. This checks presentation, not a running Djinn.
+- T-PC, read-only BatchMode SSH, 01:59: Linux x86_64, 431 GiB available on /home. A Cargo
+  job, rustc, Djinn and custodians were present. O-PC had 474 GiB available. Strict SSH to
+  O-PC from itself still refused the account after host checking. All work ran directly
+  on that Windows computer. Neither enrollment nor removal was attempted on real identities.

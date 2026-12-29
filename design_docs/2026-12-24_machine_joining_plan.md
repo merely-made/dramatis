@@ -1,6 +1,6 @@
 # Joining machines: one persona, several computers, permissions that can be passed on
 
-**Status:** 2026-12-28: ruled (section 5) and cleared to build: "Hey, I'm down. Go for it." J1 is
+**Status:** 2026-12-29: ruled (section 5) and cleared to build: "Hey, I'm down. Go for it." J1 is
 built and J3 is under way (section 7). This work has not changed a live installation or joined a machine.
 
 **For:** Mark's computers reaching each other's data. "the point is remote, mutual access". Another
@@ -239,6 +239,13 @@ J3 needs J1; J7 needs J2 to J6; J8 needs J7; J9 needs J4.
 
 ## 4. Findings
 
+- **2026-12-29, machine signatures and a stable vault name.** The resident now uses the
+  persona for the vault binding and the current signing root for a friend's permission.
+  The friend's file carries the grant, the one machine certificate and the signed root
+  statement when present. An expired co-op invitation for the same guest can already be replaced
+  in `coop/access.rs`. The paired check exercises that path including a refusal. The
+  browser's existing native connection by itself does not authorize a contact write (D40).
+
 - **2026-12-28, imported logins.** The site can identify a certificate rather than its public key.
   Custody now checks the original pair and distinguishes certificates even when the signing key is
   the same. Only an app allowed to receive that site's secret may bring in or open a pair (D31).
@@ -375,9 +382,8 @@ J3 needs J1; J7 needs J2 to J6; J8 needs J7; J9 needs J4.
   - Fixed (section 7): Djinn's journal key, co-op and remote search invitations, and the scope that synced
     edits are sealed under.
   - *Still to go through:* Turnstone uses it in some thirty places, among them approvals of Gemini logins
-    (`gemini_identity.rs`), installed denizens and most of `place/worker/`; in Djinn, friend reading (D19)
-    and the id of a domain's local vault (`reservoir_custody.rs`), which a recovery on the same computer
-    would change. Each needs the persona's key, or the root its newest list names.
+    (`gemini_identity.rs`), installed denizens and most of `place/worker/`. Each needs the persona's key,
+    or the root its newest list names. The two resident cases are addressed above (2026-12-29).
 - **2026-12-24, removal needs a restart today.** Djinn presents its device list to other machines only when
   its sync host opens (`personal_sync_host.rs`, `present`). J8 has to present it when the list changes.
 - **2026-12-24, Meadowcap** has no revocation, so removal is ours (section 2).
@@ -964,7 +970,13 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   a login already seen (D18). The browser's own write-only approval and the place-specific
   removal note are D40 and D41. The live approval and signed cutoff remain outstanding.
   [Custody checks](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).
-- **J3, outstanding:** Djinn carrying the copies, Turnstone logins and places, the end-to-end D28 to
-  D30 and D34 checks, D19 with D23, D24 and D32, the remaining uses of the main key as a name,
-  kept versions and review proposals, keeping a grantee (D13), removal notes (D17), epoch refresh
-  with J8 and the removal checks for each path. J5 must request private read (D21).
+- **2026-12-29, J3, paired residents.** Djinn carries sealed copies and machine grants for
+  friends. The service limits a file to the machine's end date, shows the date and checks the
+  issuer when serving. The invitation checks cover reuse, withdrawal and renewal for the same
+  person after expiry (D28 to D30). The contact writer checks the public proof again and
+  remains closed until J4 supplies a separate, approved launch. [Windows checks and limits](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).
+- **J3, outstanding:** Turnstone logins and shared places, the guest's newest-list checks
+  (D34), D19/D24 browser qualification, the remaining uses of the main key as a name,
+  inference startup on a joined machine, kept versions and review proposals, keeping a
+  grantee (D13), removal notes (D17/D41), epoch refresh with J8 and refusal after removal
+  on each path. J5 must request private read (D21).

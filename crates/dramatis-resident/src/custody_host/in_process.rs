@@ -67,11 +67,27 @@ fn provider<'a, S: IdentityStorage + 'static>(host: &'a PersonaeHost<S>, source:
     }
 }
 
+fn listed_for_keys<S: IdentityStorage + 'static>(
+    host: &PersonaeHost<S>, root: &Path, persona: PersonaId,
+) -> Result<(), CustodyRefusal> {
+    let named = host.persona_public_key().to_bytes();
+    if PersonaId::for_master(&named) != persona {
+        return Err(wallet_refusal(djinn_custodian::Refusal("persona-not-open")));
+    }
+    djinn_custodian::wallet::shared_keys::require_listed(
+        root, &named, host.holds_master().map_err(identity)?,
+    ).map_err(wallet_refusal)
+}
+
 /// A persona's shared keys come from the store its machines keep in step; every other
 /// key comes from the main key alone.
-fn derived(root: Option<&Path>, provider: &dyn IdentityProvider, source: KeySource, salt: &[u8]) -> Result<personae::Ed25519Keypair, CustodyRefusal> {
-    match root {
+fn derived<S: IdentityStorage + 'static>(host: &PersonaeHost<S>, provider: &dyn IdentityProvider, source: KeySource, salt: &[u8]) -> Result<personae::Ed25519Keypair, CustodyRefusal> {
+    match host.data_root() {
         Some(root) if source == KeySource::Persona && personae::shared_key::is_shared_salt(salt) => {
+            let named = provider.persona_public_key();
+            if host.persona_public_key() == named {
+                listed_for_keys(host, root, PersonaId::for_master(&named.to_bytes()))?;
+            }
             djinn_custodian::wallet::shared_keys::key(root, provider, salt).map_err(wallet_refusal)
         },
         _ => provider.derive_keypair(salt).map_err(identity),
@@ -201,7 +217,7 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
             .iter()
             .map(|salt| {
                 Ok(ReleasedSecret {
-                    secret: derived(self.data_root(), &*root, source, salt)?.to_seed(),
+                    secret: derived(self, &*root, source, salt)?.to_seed(),
                     salt: salt.clone(),
                 })
             })
@@ -215,7 +231,7 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
 
     fn sign(&self, source: KeySource, profile: Option<&ProfileId>, salt: &[u8], message: &[u8]) -> Result<([u8; 32], Vec<u8>), CustodyRefusal> {
         let provider = provider(self, source, profile, self.data_root())?;
-        let key = derived(self.data_root(), &*provider, source, salt)?;
+        let key = derived(self, &*provider, source, salt)?;
         Ok((key.public_key().to_bytes(), key.sign(message).to_bytes().to_vec()))
     }
 
@@ -306,6 +322,10 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
     fn shared_key(&self, profile: Option<&ProfileId>, salt: &[u8], act: &SharedKeyAct) -> Result<SharedKeyState, CustodyRefusal> {
         let root = self.data_root().ok_or(CustodyRefusal::NoWallet)?;
         let provider = provider(self, KeySource::Persona, profile, Some(root))?;
+        let named = provider.persona_public_key();
+        if self.persona_public_key() == named {
+            listed_for_keys(self, root, PersonaId::for_master(&named.to_bytes()))?;
+        }
         let act = super::remote::shared_key::wire_act(act);
         let (public_key, rivals, login) = djinn_custodian::wallet::shared_keys::act(root, &*provider, salt, &act).map_err(wallet_refusal)?;
         Ok(super::remote::shared_key::answer(public_key, rivals, login))
@@ -315,6 +335,7 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
         if self.is_locked() {
             return Err(CustodyRefusal::Locked);
         }
+        listed_for_keys(self, wallet_root, persona)?;
         djinn_custodian::wallet::shared_keys::list(wallet_root, persona).map_err(wallet_refusal)
     }
 
@@ -322,6 +343,7 @@ impl<S: IdentityStorage + 'static> ResidentCustody for PersonaeHost<S> {
         if self.is_locked() {
             return Err(CustodyRefusal::Locked);
         }
+        listed_for_keys(self, wallet_root, persona)?;
         djinn_custodian::wallet::shared_keys::take(wallet_root, persona, copy).map_err(wallet_refusal)
     }
 

@@ -469,3 +469,23 @@ fn a_place_only_sees_its_own_keys_and_the_normal_document_does_not_gain_its_id()
     assert_eq!(code(&h.outcome(session, combined)), "operation-or-scope");
     assert_eq!(documents(&mut h, session, None), before);
 }
+
+#[test]
+fn a_joined_wallet_cannot_open_or_transfer_shared_keys_without_a_current_listing() {
+    use crate::wallet::{documents::take_persona, shared_keys::require_listed};
+    let dir = vault();
+    let (mut h, session) = custodian(&dir);
+    let root = wallet(&dir);
+    assert!(require_listed(&root, &master(), false).is_err());
+    assert!(require_listed(&root, &master(), true).is_ok());
+    published(&mut h, session, vec![entry("mesh", true, true, &[])]);
+    assert!(require_listed(&root, &master(), false).is_ok());
+    let without = PersonaDocument::new(master())
+        .sign("2099-01-01T00:00:00Z", |hash| {
+            Ok::<_, ()>(Ed25519Keypair::from_seed(WORK).sign(hash).to_bytes())
+        })
+        .unwrap();
+    let text = serde_json::Value::Object(without).to_string();
+    assert!(take_persona(&root, &text).unwrap().1);
+    assert_eq!(require_listed(&root, &master(), false), Err(Refusal("device-not-listed")));
+}

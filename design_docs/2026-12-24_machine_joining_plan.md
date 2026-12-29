@@ -766,6 +766,23 @@ a separate device document containing only this place’s keys. Keep the persona
 
 Links: area identity · refines machine joining D33 · plans J3 · summary A place sees just its own device keys and the signed list of machines.
 
+### machine joining D40. A separate, write-only browser approval for friends (2026-12-28)
+*Read:* Mere owns contacts. The browser's native connection can keep clips but has no contact
+permission. Mark: **"Give the browser a separate, write-only approval for verified friends. Queue
+locally until approved. (Recommended)"**
+- The extension keeps the verified contact while Djinn is absent or the approval is missing.
+  The handoff gives the browser no access to read contacts. Recheck the proofs on receipt.
+
+Links: area identity · refines machine joining D24 · draws on machine joining D6, D9 · plans J3, J4 · summary The browser queues verified friends until approved to write them, independently of Mere.
+
+### machine joining D41. Put the signed removal cutoff in the place too (2026-12-28)
+*Read:* other members cannot see a removal note in the personal graph. Mark: **"Also publish a
+signed copy in that place, with only that place’s last accepted edit hashes. (Recommended)"**
+- Keep the personal graph note. A member joining later can check the removed writer’s history in
+  that place without learning about other places.
+
+Links: area custody · refines machine joining D17 · draws on machine joining D33, D39 · plans J3, J8 · summary Each place sees its own signed cutoff for a removed writer.
+
 ### Choices of mine
 Put to Mark with the design and not objected to ("Hey, I'm down. Go for it.", 2026-12-24): shared data has
 its own key; an edit that arrives after the end date waits with its writer; the old persona stays on O-PC,
@@ -942,6 +959,11 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   place-specific document excludes other service labels. Gemot checks membership changes against
   the place directory and holds unknown writers outside the readable log. The other place lanes
   and D17's removal note still need work. [Checks and failures](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).
+- **2026-12-28, J3, removal and browser contacts.** Once a joined wallet knows it is no
+  longer listed, custody refuses to use, list, send or accept shared keys. This does not recall
+  a login already seen (D18). The browser's own write-only approval and the place-specific
+  removal note are D40 and D41. The live approval and signed cutoff remain outstanding.
+  [Custody checks](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).
 - **J3, outstanding:** Djinn carrying the copies, Turnstone logins and places, the end-to-end D28 to
   D30 and D34 checks, D19 with D23, D24 and D32, the remaining uses of the main key as a name,
   kept versions and review proposals, keeping a grantee (D13), removal notes (D17), epoch refresh

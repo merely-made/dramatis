@@ -21,6 +21,21 @@ fn refused(error: Error) -> Refusal {
     }
 }
 
+/// Local use and transfer are distinct from already having seen a secret (D18).
+/// An enrolled profile with no main key must still be listed. Missing, damaged
+/// and stale documents never turn it into a main machine.
+pub fn require_listed(
+    wallet: &Path,
+    named: &[u8; 32],
+    holds_master: bool,
+) -> Result<(), Refusal> {
+    if holds_master || super::documents::lists_this_machine(wallet, named)? == Some(true) {
+        Ok(())
+    } else {
+        Err(Refusal("device-not-listed"))
+    }
+}
+
 fn persona_of(provider: &dyn IdentityProvider) -> PersonaId {
     PersonaId::for_master(&provider.persona_public_key().to_bytes())
 }

@@ -35,3 +35,10 @@ Checks for the [machine joining plan](../../2026-12-24_machine_joining_plan.md).
   `inference-stages` passed 85, ignored four and filtered five native confirmation tests.
   The automatic two-worker test failed at `inference_automatic.rs:571` with "stage plan
   unavailable; local layer streaming". These checks predate the resident grant path.
+
+## 2026-12-28, J3, shared-key removal on O-PC
+
+On Dramatis \`b9ec846\` with the listing guard, \`cargo test -j 2 -p djinn-custodian -p dramatis-resident --features dramatis-resident/in-process-custody --lib -- --test-threads=2\` passed 154 and 18.
+The three \`shared_keys\` integration tests above passed again. The new check refuses a missing
+list and a signed list omitting this machine. This is a local custody result. Peer delivery of
+a removal, old copies outside custody and actual site access are separate checks.

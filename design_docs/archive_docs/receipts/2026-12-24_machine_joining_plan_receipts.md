@@ -114,3 +114,49 @@ a removal, old copies outside custody and actual site access are separate checks
   154 custodian and 18 resident tests passed. A late machine opened the earlier
   generation by ID after removal and custody refused an unknown ID. This did not test a
   manual rotation or a live app approval.
+
+## 2026-12-29, J3 and J4, O-PC place delegation and Knot
+
+- Gemot `423af06`, `gm-grant-2.log`: 69 Commons, 125 Gemot, one storage and 13
+  workflow tests passed. They include rechecking a grant against the latest machine
+  list. This does not establish a removal cutoff for a machine that joins later.
+- Graphshell `1d85c70e0`, `gr-pair-1.log`: the pair refused without a fixture
+  consent mechanism. With an owner confined to the two test services, `gr-pair-2.log`
+  passed: the joined service cannot sign as the main key, both app doors report the
+  same persona and the removal list reaches the joined service. Both grants were
+  installed for this fixture, not obtained by launching an approved program.
+- Knot `79982b8`, `knot-lib-2.log`, with peers: 131 library tests passed, one ignored, and
+  resident ownership and shared history each passed. Vault tests changed generations
+  during a session, requested only the earlier generation needed by a late reader
+  and checked authentication. The tests supplied the key releases, not a real app
+  approval or a rotation on either installed machine.
+- Turnstone `ts-full-1.log`, peer tests enabled: 2,207 passed, four failed, 34
+  ignored. Place restart, kept-version exchange and both shared-session processes
+  passed. Both catalogue runs timed out on request 3. The paused Map changed
+  positions slightly on fold and Settings rendered 39 rows against an expected 38.
+  Both latter failures also occurred with the earlier default-feature executable
+  (`ts-baseline-gemini.log`). That is not a clean upstream baseline.
+- Turnstone with Graphshell `1d85c70e0`, `ts-paired-2.log`: both paired tests
+  passed. The Gemini server required the original client certificate and returned a
+  page read by each fetcher. Place writers differed, the member and founding key
+  matched, and the joined writer lost graph, chat and reopen access on receiving
+  the removal. The test delivered sealed records and the signed list explicitly.
+  After waiting for each resync reply before polling again, `ts-catalogue-3.log`
+  passed all 12 serial checks, including both live catalogue cases. These were
+  local test services, not the installed computers.
+- `ts-paired-3.log`, native with peers and the published Knot revision: 14 passed,
+  one native window run separately. The test made a second login after removal;
+  even explicit delivery of the sealed copies failed to give it to the removed
+  machine. The original login still needs changing at the site under D18.
+- `ts-wasm-3.log`: all three release modules built for wasm32-unknown-unknown.
+  Bindings were generated for the web, physics worker and friend reader; the
+  reader was optimized before preparing the two extensions. `device-smoke-2.log`
+  passed. Chromium and Firefox each passed 12 headed checks on test profiles
+  (`friend-chromium-2/receipt.json`, `friend-firefox-2/receipt.json`), including
+  reading a page and refusing the withdrawn permission. These did not test
+  approving the browser to write contacts to Djinn (D40).
+- `ts-full-2.log`: the same native test executable as `ts-paired-3.log`, run
+  without filters using two test threads. 2,211 passed, two failed, 34 ignored.
+  All 92 enabled place tests passed including both live catalogue cases. The
+  separate physical LAN version test was ignored. Both disposable shared-session
+  tests passed. The paused Map and Settings assertions above still failed.

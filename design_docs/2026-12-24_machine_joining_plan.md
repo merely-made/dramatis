@@ -810,6 +810,18 @@ unused apps. (Recommended)"**
 
 Links: area custody · refines machine joining D21 · draws on machine joining D6, D22, D26 · plans J4, J8 · summary Mark sealed data with the generation and release an earlier app key on demand only.
 
+### machine joining D44. A live document invitation follows the member (2026-12-29)
+*Read:* the place admits a person, but the separate two-signature permission for
+opening a live Knot document ends at one computer. Asked if an invited writer can
+open the document on their other listed machines, Mark: **"Yes, use the same
+permission after each machine proves it belongs to that member. Recheck both sides
+against the place directory. (Recommended)"**
+- Keep the document, scope and end date of the invitation. Check the machines at
+  both ends against this place's current signed directory, including as edits arrive.
+  Another member cannot use that proof. A listed machine alone has no invitation.
+
+Links: area identity · refines machine joining D20, D33 · draws on machine joining D2, D13, D39 · plans J3 · summary A live document invitation covers the same member's listed machines, with the place directory checked at both ends.
+
 ### Choices of mine
 Put to Mark with the design and not objected to ("Hey, I'm down. Go for it.", 2026-12-24): shared data has
 its own key; an edit that arrives after the end date waits with its writer; the old persona stays on O-PC,
@@ -817,7 +829,14 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
 
 ## 6. Open
 
-- D43: finish Knot's reads, including pre-generation records, and check both types of rotation (J8).
+- D44: a second listed machine still cannot present a live document invitation.
+  Turnstone's `place/lanes/holder_dial.rs` signs the leaf with the member key.
+  Both `notochord::validate_chain` and Insigne's `DelegationCertificate::attenuates`
+  check that the child issuer equals the parent subject. The proof must bind the
+  machine and carrier to that member in this place, without weakening other chains.
+  The host must check both ends on use, not just when opening the connection.
+- D43: decide how to find the key for older unmarked Knot records and synced edits
+  after rotation. Their revision does not name a key. Check both types of rotation (J8).
 - A custodian built from Dramatis `8266f4a` or later refuses an older Djinn's door requests. The Djinn kept
   as O-PC's way back (`archive/djinn-install-20261224`) stops working once O-PC's custodian is replaced.
 - D17's note goes in the personal graph too, beside the permissions, and is written by the removal itself
@@ -1015,3 +1034,22 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   declared key and the selected persona applies to both. Personae can bind that key
   generation to the sealed record without changing the meaning of the record revision.
   [Browser, place and generation checks](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).
+- **2026-12-29, J3 and J4.** Gemot now checks the listed signer of a place delegation,
+  not just the member named by it. The grant stops being effective if its issuer is
+  removed. A new pair of disposable app doors exercises the joined persona without a
+  second main key. It passes sealed copies explicitly, not over the live sync link.
+  Knot tags new vault records and edits, asks for the tagged key on demand and asks
+  for the current generation before writing. Untagged data still needs the key it
+  was written under. [Checks](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).
+- **2026-12-29, J3, Turnstone with two test custodians.** A local Gemini server
+  required and saw the original imported certificate on both TLS connections. The
+  joined machine founded and reopened a place, wrote a graph node and chat message
+  and shared the founding key. After the newer list arrived, it could neither write
+  again nor reopen that place. The reconnect test now checks for the directory.
+  The full run and the later focused passes are separate
+  [results](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).
+- **2026-12-29, J3, D44 ruled.** The permission for a live document follows the
+  member on listed machines, with the place directory checked on both sides.
+  This is distinct from the kept-version test. A removed machine could not take
+  a new Gemini login in the paired test. Both browsers passed again on the new
+  web build. The private restore and live join have not run.

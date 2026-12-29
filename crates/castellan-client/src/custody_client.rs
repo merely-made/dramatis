@@ -429,7 +429,7 @@ fn expect_epoch_keys(
     match answer {
         CustodyAnswer::EpochKeys { keys }
             if keys.len() == requested.len() && keys.iter().zip(requested).all(|(key, req)| {
-                key.request == *req && req.generation.is_none_or(|id| id == key.generation)
+                req.receipt().as_ref() == Some(&key.request) && req.generation.is_none_or(|id| id == key.generation)
             }) => Ok(keys),
         other => Err(mismatch("release epoch keys", &other)),
     }

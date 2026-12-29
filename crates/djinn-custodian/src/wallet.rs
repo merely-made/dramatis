@@ -4,6 +4,7 @@ mod adopt;
 mod adopt_sealed;
 mod adopt_split;
 mod device;
+mod unmarked;
 pub mod documents;
 pub mod pairing;
 pub mod publish;
@@ -55,6 +56,10 @@ pub fn epoch_keys(root: &Path, persona: PersonaId, device_label: Option<&str>, r
     let head = wallet.private_epoch_head.0.into_bytes();
     if bridge.persona_id != persona || !epochs.iter().any(|(id, _)| *id == head) {
         return Err(Refusal("locked"));
+    }
+    if requests.iter().any(|r| r.unmarked.is_some()) {
+        let [request] = requests else { return Err(Refusal("operation-or-scope")) };
+        return unmarked::release(request, &epochs).map(|key| vec![key]);
     }
     let device_root = match requests.iter().any(|r| r.device_bound) {
         true => Some(device_root(root, device_label)?),

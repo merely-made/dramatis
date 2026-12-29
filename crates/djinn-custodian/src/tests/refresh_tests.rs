@@ -184,6 +184,20 @@ fn a_machine_that_joins_after_a_removal_opens_what_was_sealed_before_it() {
 
     let before = epochs(&wallet(&first_dir), persona_id);
     let old = epoch_key(&mut first, a, &persona);
+    let context = "mere.knot.persona-vault.root.v1";
+    let named = |unmarked| Operation::EpochKeys {
+        persona: persona.clone(),
+        device_label: None,
+        keys: vec![custody_wire::EpochKeyRequest {
+            context: context.into(), device_bound: false, public_only: false,
+            generation: None, unmarked,
+        }],
+    };
+    let Answer::EpochKeys { keys: original } = answer(first.outcome(a, named(None))) else {
+        panic!("missing Knot key")
+    };
+    let sync = blake3::derive_key("mere.knot.personal-vault-sync.v1", original[0].key.expose());
+    let edit = personae::seal_bytes(&sync, b"binding", b"before").unwrap();
     answer(first.outcome(a, Operation::RevokeDevice { device_id: gone }));
     let kept = epochs(&wallet(&first_dir), persona_id);
     assert_eq!((before.len(), kept.len()), (1, 2), "the removal turned the epoch");
@@ -200,6 +214,7 @@ fn a_machine_that_joins_after_a_removal_opens_what_was_sealed_before_it() {
             device_bound: false,
             public_only: false,
             generation: Some(id),
+            unmarked: None,
         }],
     };
     let earlier = before[0].0.into_bytes();
@@ -210,6 +225,19 @@ fn a_machine_that_joins_after_a_removal_opens_what_was_sealed_before_it() {
     assert_eq!(keys[0].generation, earlier);
     assert_eq!(keys[0].key.expose(), old);
     assert_eq!(code(&late.outcome(c, request([0; 16]))), "operation-or-scope");
+    let item = |binding: &[u8]| dramatis::epoch::KeyMatch::Item {
+        kind: dramatis::epoch::UnmarkedKind::KnotSync,
+        binding: binding.into(),
+        sealed: edit.as_slice().into(),
+    };
+    let Answer::EpochKeys { keys } = answer(late.outcome(c, named(Some(item(b"binding"))))) else {
+        panic!("the late machine could not open an old unmarked edit")
+    };
+    assert_eq!(keys.len(), 1);
+    assert_eq!(keys[0].generation, earlier);
+    assert_eq!(keys[0].key, original[0].key);
+    assert_eq!(keys[0].request.unmarked, item(b"binding").receipt());
+    assert_eq!(code(&late.outcome(c, named(Some(item(b"wrong"))))), "operation-or-scope");
     assert_eq!(opens(&late_dir).unwrap(), clear);
     assert_eq!(epochs(&wallet(&gone_dir), persona_id), before, "the removed machine has nothing new");
 }

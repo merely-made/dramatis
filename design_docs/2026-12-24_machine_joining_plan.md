@@ -850,14 +850,12 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
 
 ## 6. Open
 
-- D44: a second listed machine still cannot present a live document invitation.
-  Turnstone's `place/lanes/holder_dial.rs` signs the leaf with the member key.
-  Both `notochord::validate_chain` and Insigne's `DelegationCertificate::attenuates`
-  check that the child issuer equals the parent subject. The proof must bind the
-  machine and carrier to that member in this place, without weakening other chains.
-  The host must check both ends on use, not just when opening the connection.
-- D43/D46: implement custody matching for older unmarked Knot records and synced edits.
-  Check both types of rotation (J8).
+- D44: verify the Turnstone visit end to end. The document invitation names a
+  member. The encrypted group has a separate seat and welcome for each machine.
+  Inviting an existing member again currently issues a fresh permission.
+- D43/D46: verify unmarked Knot items over the actual app and custodian doors,
+  including large items. The custodian has a 1 MiB frame limit. Check both types
+  of rotation (J8).
 - A custodian built from Dramatis `8266f4a` or later refuses an older Djinn's door requests. The Djinn kept
   as O-PC's way back (`archive/djinn-install-20261224`) stops working once O-PC's custodian is replaced.
 - D17/D41/D45: Turnstone supplies the history. The note goes in the personal graph too, beside the permissions, and is written by the removal itself
@@ -1085,3 +1083,14 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   certificates still require the parent subject to sign the next link. Host
   and app integration, including rechecks while serving, remain open.
   [Checks](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).
+- **2026-12-29, J3.** Turnstone `5f601e84` passed the full peer-enabled library
+  suite and the browser and native prompt checks. Gemot `5a0ac79` resolves both
+  scoped keys from one current listing. Graphshell `a6c3234a2` rechecks before a
+  request reaches the document and before sending a notice. These are fixture
+  checks, not a join with T-PC.
+  [Results](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).
+- **2026-12-29, D46 and D27.** Custody checks an unmarked record or edit
+  against held epochs, returning one Knot key on a match. A machine signing
+  the terminal connection to its own place carrier under an invitation does
+  not make a new invitation. The holder still checks the parent permission.
+  [Tests and limits](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).

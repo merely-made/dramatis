@@ -375,6 +375,14 @@ impl CustodyCall {
             CustodyCall::ReleaseEpochKeys { keys, .. } => {
                 for key in keys {
                     authority.epoch(&key.context, key.device_bound, key.public_only)?;
+                    let vault = key.context == "mere.knot.persona-vault.root.v1";
+                    if (vault && authority.app().as_str() != "knot-editor")
+                        || (key.unmarked.is_some() && (!vault || keys.len() != 1
+                            || key.generation.is_some() || key.device_bound || key.public_only
+                            || !matches!(key.unmarked, Some(KeyMatch::Item { .. }))))
+                    {
+                        return Err(CustodyRefusal::NotReleasable);
+                    }
                 }
             },
             CustodyCall::Release { source, salts } => {
@@ -410,6 +418,7 @@ impl From<KeySource> for SaltSource {
 }
 
 mod material;
+pub use dramatis::epoch::{KeyMatch, UnmarkedKind};
 pub use material::{EpochKeyRequest, ReleasedEpochKey, ReleasedSecret, StationGrantRequest};
 
 mod documents;

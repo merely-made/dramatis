@@ -49,7 +49,10 @@ pub fn check(audience: &str, master: &[u8; 32], salt: &[u8], message: &[u8]) -> 
 
 /// Device signatures that need the same question as the main key (D27, D29).
 /// A co-op withdrawal is a separate decision. Other withdrawals keep their own policy.
-pub fn invitation_audience(message: &[u8]) -> Result<Option<String>, Refusal> {
+pub fn invitation_audience(
+    message: &[u8],
+    own_place_transport: impl FnOnce(&DelegationCertificate) -> Result<bool, Refusal>,
+) -> Result<Option<String>, Refusal> {
     let mut reader = Reader(message);
     let Ok(domain) = reader.bytes() else {
         return Ok(None);
@@ -59,7 +62,23 @@ pub fn invitation_audience(message: &[u8]) -> Result<Option<String>, Refusal> {
         if !value.is_well_formed() {
             return Err(Refusal("statement-malformed"));
         }
-        (value.scope.clone(), value.signing_bytes())
+        let canonical = value.signing_bytes();
+        if !reader.0.is_empty() || canonical != message {
+            return Err(Refusal("statement-not-canonical"));
+        }
+        // A machine binding an existing invitation to its own carrier
+        // invites nobody. The holder still verifies the entire parent chain.
+        if matches!(value.parent, DelegationParent::Certificate(_))
+            && value.remaining_delegation_depth == 0
+            && value.scope.domain == "mere.graphshell"
+            && value.scope.path_prefix == "/services/projection"
+            && value.scope.actions.len() == 1
+            && value.scope.actions.contains("connect")
+            && own_place_transport(&value)?
+        {
+            return Ok(None);
+        }
+        return Ok(Some(value.scope.domain));
     } else if domain == REVOCATION_DOMAIN {
         let value = revocation(&mut reader)?;
         if !value.is_well_formed() {

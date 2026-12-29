@@ -107,8 +107,17 @@ impl Core {
             })
             .ok_or(Refusal("operation-or-scope"))?;
         // Inviting and ending co-op access ask here too (machine joining D27, D29).
-        if let Operation::DeviceAuthorSign { message, .. } = operation
-            && let Some(audience) = crate::delegation::invitation_audience(&message.0)?
+        if let Operation::DeviceAuthorSign { message, device_label, label, .. } = operation
+            && let Some(audience) = crate::delegation::invitation_audience(&message.0, |leaf| {
+                let Ok(moot) = leaf.scope.resource.as_slice().try_into() else { return Ok(false) };
+                if insigne::delegation::PlaceLink::label(moot).as_bytes() != label.0 {
+                    return Ok(false);
+                }
+                let device = device_label.as_deref();
+                let writer = self.vault.device_author_key(persona, device, &label.0)?;
+                let carrier = self.vault.device_carrier_key(persona, device, &label.0)?;
+                Ok(leaf.issuer == writer && leaf.subject == carrier.public_key().to_bytes())
+            })?
             && asks_each_time(principal, current, &audience)
         {
             let namespace = format!("delegation:{audience}");

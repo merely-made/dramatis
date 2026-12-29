@@ -88,6 +88,59 @@ fn signature(outcome: Outcome) -> [u8; 64] {
 }
 
 #[test]
+fn binding_an_existing_place_grant_to_ones_own_carrier_is_not_inviting_somebody() {
+    use insigne::delegation::{DelegationId, DelegationParent, PlaceLink};
+    let mut machine = Machine::new();
+    let moot = [61; 32];
+    let label = Bytes(PlaceLink::label(moot).into_bytes());
+    let persona = Machine::persona();
+    let device_label = Some("this device".to_string());
+    let writer = Operation::DeviceAuthorKey {
+        persona: persona.clone(), device_label: device_label.clone(), label: label.clone(),
+    };
+    let carrier = Operation::DeviceCarrierKey {
+        persona: persona.clone(), device_label: device_label.clone(), label: label.clone(),
+    };
+    let Answer::PublicKey { key, .. } = answer(machine.h.outcome(machine.session, writer))
+        else { panic!() };
+    let Answer::Seed { public_key, .. } = answer(machine.h.outcome(machine.session, carrier))
+        else { panic!() };
+    let mut leaf = certificate(key, AUDIENCE);
+    leaf.scope.resource = moot.to_vec();
+    leaf.scope.path_prefix = "/services/projection".into();
+    leaf.scope.actions = ["connect".to_string()].into();
+    leaf.parent = DelegationParent::Certificate(DelegationId([9; 32]));
+    leaf.subject = public_key;
+    let sign = |message| Operation::DeviceAuthorSign {
+        persona: persona.clone(), device_label: device_label.clone(), label: label.clone(),
+        message: Bytes(message),
+    };
+    let (id, effects) = machine.h.request(machine.session, sign(leaf.signing_bytes()));
+    assert!(prompt_in(&effects).is_none());
+    signature(outcome_for(&effects, machine.session, id).unwrap());
+
+    let mut malformed = leaf.signing_bytes();
+    malformed.push(0);
+    assert_eq!(code(&machine.h.outcome(machine.session, sign(malformed))), "statement-not-canonical");
+    for change in 0..5 {
+        let mut different = leaf.clone();
+        match change {
+            0 => different.subject = [6; 32],
+            1 => different.scope.resource = vec![62; 32],
+            2 => different.parent = DelegationParent::Root([8; 32]),
+            3 => different.remaining_delegation_depth = 1,
+            _ => different.scope.path_prefix.push_str("/coop/graph"),
+        }
+        let (id, effects) = machine.h.request(machine.session, sign(different.signing_bytes()));
+        let petition = prompt_in(&effects).expect("a different permission must ask");
+        let (decision, _) = machine.h.core.decide(
+            Decider::Mechanism, id, &petition.digest, petition.generation, false, machine.h.now,
+        );
+        decision.unwrap();
+    }
+}
+
+#[test]
 fn each_new_invitation_and_each_coop_withdrawal_asks_once() {
     let mut machine = Machine::new();
     let own = machine.key();

@@ -13,6 +13,8 @@ use zeroize::Zeroizing;
 use crate::IdentityError;
 
 mod freshness;
+mod release;
+pub use release::RecordKey;
 
 use freshness::{FileFreshnessLedger, RecordRevision, revision, roots_are_separate};
 
@@ -78,15 +80,10 @@ impl SealedRecordStorage {
     /// An untrusted hint for selecting a key, never proof. The actual read
     /// verifies both the selected epoch and authenticated record header.
     pub fn record_epoch(root: &Path, relative: impl AsRef<Path>) -> Result<Option<uuid::Uuid>, IdentityError> {
-        let (path, _) = resolve_record_path(root, relative.as_ref())?;
-        let bytes = match std::fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(IdentityError::Backend(format!("read sealed record {path:?}: {e}"))),
-        };
-        let header: SealedRecordEnvelope = serde_json::from_slice(&bytes)
-            .map_err(|e| IdentityError::Backend(format!("parse sealed record {path:?}: {e}")))?;
-        header.valid_epoch()
+        Ok(match Self::record_key(root, relative)? {
+            Some(RecordKey::Generation(id)) => Some(id),
+            _ => None,
+        })
     }
 
     pub fn open_with_key(root: impl Into<PathBuf>, key: [u8; 32]) -> Self {

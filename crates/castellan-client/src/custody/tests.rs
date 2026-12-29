@@ -66,6 +66,46 @@ fn an_epoch_release_round_trips_and_never_prints_its_key() {
 }
 
 #[test]
+fn an_unmarked_key_needs_the_approved_owner_and_declared_context() {
+    use ostiary::app_admission::AppId;
+    use ostiary::declaration::{AppDeclaration, AppGrant, EpochUse, NamePattern};
+    const CONTEXT: &str = "mere.knot.persona-vault.root.v1";
+    let authority = |name: &str, allowed: bool| {
+        let mut declaration = AppDeclaration::default();
+        declaration.custody.operations = [CustodyOperation::ReleaseEpochKeys].into();
+        declaration.custody.epoch = vec![EpochUse::secret(CONTEXT, false)];
+        let mut grant = AppGrant::new(AppId::new(name));
+        grant.custody.operations = [CustodyOperation::ReleaseEpochKeys].into();
+        if allowed {
+            grant.custody.epoch = vec![NamePattern::prefix("mere.knot.")];
+        }
+        AppAuthority::new(declaration, grant)
+    };
+    let call = |key| CustodyCall::ReleaseEpochKeys {
+        persona: Uuid::from_u128(8), device_label: None, keys: vec![key],
+    };
+    let mut key = EpochKeyRequest::secret(CONTEXT, false);
+    key.unmarked = Some(KeyMatch::Item {
+        kind: UnmarkedKind::KnotSync,
+        binding: b"item".as_slice().into(),
+        sealed: b"ciphertext".as_slice().into(),
+    });
+    let knot = authority("knot-editor", true);
+    assert!(admit(&knot, &call(key.clone())).is_ok());
+    assert!(admit(&authority("another", true), &call(key.clone())).is_err());
+    assert!(admit(&authority("knot-editor", false), &call(key.clone())).is_err());
+    assert!(admit(&knot, &call(key.clone().at_generation(Uuid::from_u128(3)))).is_err());
+    let receipt = key.receipt().unwrap();
+    assert!(admit(&knot, &call(receipt.clone())).is_err());
+    key.unmarked = Some(KeyMatch::Item {
+        kind: UnmarkedKind::KnotLocal,
+        binding: b"item".as_slice().into(),
+        sealed: b"ciphertext".as_slice().into(),
+    });
+    assert_ne!(key.receipt().unwrap(), receipt);
+}
+
+#[test]
 fn a_declared_app_is_refused_what_it_did_not_declare_or_was_not_granted() {
     use ostiary::app_admission::AppId;
     use ostiary::declaration::{AppDeclaration, AppGrant, CustodyUse, EpochUse, NamePattern};

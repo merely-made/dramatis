@@ -294,7 +294,7 @@ pub(crate) async fn answer(
             keys,
         } => {
             unlocked(&keeper)?;
-            if keys.is_empty() {
+            if keys.is_empty() || authority.app() != &app {
                 return Err(CustodyRefusal::NotReleasable);
             }
             let root = keeper

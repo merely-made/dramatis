@@ -11,9 +11,22 @@ pub struct EpochKeyRequest {
     /// None requests today's key. A specific generation is for opening kept data.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub generation: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unmarked: Option<dramatis::epoch::KeyMatch>,
 }
 
 impl EpochKeyRequest {
+    pub fn receipt(&self) -> Option<Self> {
+        let mut receipt = self.clone();
+        if let Some(item) = &self.unmarked {
+            if self.generation.is_some() || self.public_only || self.device_bound {
+                return None;
+            }
+            receipt.unmarked = Some(item.receipt()?);
+        }
+        Some(receipt)
+    }
+
     pub fn at_generation(mut self, generation: Uuid) -> Self {
         self.generation = Some(generation);
         self
@@ -25,6 +38,7 @@ impl EpochKeyRequest {
             device_bound,
             public_only: false,
             generation: None,
+            unmarked: None,
         }
     }
 
@@ -34,6 +48,7 @@ impl EpochKeyRequest {
             device_bound,
             public_only: true,
             generation: None,
+            unmarked: None,
         }
     }
 }

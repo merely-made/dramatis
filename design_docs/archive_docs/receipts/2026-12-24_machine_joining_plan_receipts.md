@@ -189,3 +189,33 @@ a removal, old copies outside custody and actual site access are separate checks
   network, parent, scope, depth, expiry or revocation.
 - dr-link-2.log: the same 202 passed again with the place-only document restriction
   and an additional tampered-signature refusal. No live place was opened.
+
+## 2026-12-29, O-PC Turnstone and live document admission
+
+- Turnstone `5f601e84`, 98 paths: the 96 inherited paths still matched the transfer
+  hashes. The other two were tests. The paused Map keeps its positions exactly
+  across fold, undo and redo. Explicit expansion makes room around pins; undo
+  and redo preserve that layout. Settings checks the adaptive Map detail row,
+  its toggle and Apply. `ts-full-3.log`: 2,214 passed, zero failed, 34 ignored
+  in the full peer-enabled library executable, serially. See the window checks
+  above. The two earlier failures are retained in `ts-full-2.log`.
+- Gemot `5a0ac79` with Dramatis `aefff3c`: 208 Gemot and Commons tests passed
+  (`gm-link-1.log`). The current directory drops the removed carrier even on a
+  clone holding a cached snapshot. A late presentation cannot restore it.
+- Graphshell `a6c3234a2`: 211 host tests passed with native, co-op, Mere and
+  WebRTC (`gr-link-1.log`). A withdrawal during the read stopped dispatch,
+  and an expired session received no pending notice. All three commits passed
+  normal hooks and were verified on upstream main.
+- `dr-unmarked-record-1.log`: all 125 Personae tests passed. The unmarked
+  record path rejected another key, another path, another revision and changed
+  ciphertext. The marked record used its generation. `dr-unmarked-1.log`:
+  247 library tests passed including the disposable late joiner opening an
+  edit sealed before removal. `dr-leaf-1.log`: four device invitation tests
+  passed, including the distinction between connecting one's own carrier and
+  giving another machine access.
+- `dr-unmarked-2.log`: 250 library tests passed with all features (34 client,
+  15 wire, 157 custodian, 25 Dramatis, 19 resident). A different app with an
+  otherwise matching declaration and an ungranted request were refused. A
+  reply for another item, a request echo and an ordinary current-key reply
+  were refused. This tests the library paths, not an installed app or large
+  transfers across the 1 MiB custodian frame.

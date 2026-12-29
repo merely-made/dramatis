@@ -143,7 +143,7 @@ impl Client {
             generation,
             operation,
         };
-        if write_message(&mut **lock(&self.shared.writer), &request).is_err() {
+        if crate::item::send(&mut **lock(&self.shared.writer), &request).is_err() {
             lock(&self.shared.pending).remove(&id);
             return Outcome::unknown("custodian-lost");
         }

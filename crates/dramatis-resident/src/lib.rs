@@ -1,3 +1,4 @@
+pub mod approvals;
 pub mod custody;
 pub mod custody_host;
 pub mod custodian;

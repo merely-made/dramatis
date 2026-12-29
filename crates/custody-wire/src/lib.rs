@@ -2,6 +2,7 @@ pub mod client;
 pub mod contract;
 pub mod face;
 pub mod frame;
+pub mod item;
 pub mod pairing;
 pub mod peer;
 pub mod place;

@@ -843,6 +843,35 @@ the sealed item and release only its matching key to the approved app. (Recommen
 
 Links: area custody · refines machine joining D43 · draws on machine joining D6, D22 · plans J4, J8 · summary Custody matches unmarked Knot records and edits and releases only the authenticated key.
 
+### machine joining D47. An existing machine welcomes another of the same member (2026-12-29)
+*Read:* the permission for a live document follows the member, but the encrypted
+group needs a seat on each machine. An ordinary invitation could start a new
+term. Mark: **"Let an existing machine of that member welcome its newly listed
+machine and pass the original invitation privately. Keep the end date. (Recommended)"**
+- Check both machines against this place's directory. Give the joining machine its
+  own seat, without copying a private session, adding another person or signing
+  another grant. The original issuer, scope, withdrawal and end still govern.
+
+Links: area custody · refines machine joining D44 · draws on machine joining D33, D39 · plans J3 · summary A listed machine can welcome another of the same member without renewing the invitation.
+
+### machine joining D48. Carry a large unmarked item in bounded messages (2026-12-29)
+*Read:* the app door allows 256 MiB, the custodian 1 MiB per message. Mark:
+**"Send the sealed item in bounded pieces on the existing connection. Keep the
+1 MiB message limit and use the app door’s overall limit. (Recommended)"**
+- Authenticate the complete item before releasing anything. An unfinished
+  transfer has no effect and cannot be continued on a different connection.
+
+Links: area custody · refines machine joining D46 · plans J4, J8 · summary Send unmarked items on the same connection in bounded pieces and authenticate the whole.
+
+### machine joining D49. Keep approvals that already name an executable (2026-12-29)
+*Read:* Windows recorded the program path. Linux consent recorded only the app
+name. Mark: **"Keep approvals with a recorded executable and the same limits.
+Ask again for name-only entries. (Recommended)"**
+- Only a Djinn launch can use the approval on either system. Moving decisions
+  to Dramatis cannot widen them or bring back a removed approval.
+
+Links: area custody · refines machine joining D8, D9 · plans J4 · summary Keep existing limits for programs with an executable and ask again for name-only entries.
+
 ### Choices of mine
 Put to Mark with the design and not objected to ("Hey, I'm down. Go for it.", 2026-12-24): shared data has
 its own key; an edit that arrives after the end date waits with its writer; the old persona stays on O-PC,
@@ -850,10 +879,10 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
 
 ## 6. Open
 
-- D44: verify the Turnstone visit end to end. The document invitation names a
+- D44/D47: verify the Turnstone visit end to end. The document invitation names a
   member. The encrypted group has a separate seat and welcome for each machine.
   Inviting an existing member again currently issues a fresh permission.
-- D43/D46: verify unmarked Knot items over the actual app and custodian doors,
+- D43/D46/D48: verify unmarked Knot items over the actual app and custodian doors,
   including large items. The custodian has a 1 MiB frame limit. Check both types
   of rotation (J8).
 - A custodian built from Dramatis `8266f4a` or later refuses an older Djinn's door requests. The Djinn kept
@@ -1094,3 +1123,14 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   the terminal connection to its own place carrier under an invitation does
   not make a new invitation. The holder still checks the parent permission.
   [Tests and limits](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).
+- **2026-12-29, J3 and J4.** Knot `76b34d9` asks custody to match old records
+  and edits. Armillary `f481f5d` can require the actual launched process and
+  signal a lost approval. These checks alone do not put a live approval in
+  front of each app. D47 to D49 are ruled.
+  [Checks](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).
+- **2026-12-29, J3 and J4.** Gemot `de5111d` adds a private delivery seat to
+  a machine's offer. Custody matches a complete unmarked item across bounded
+  frames. Dramatis keeps local approvals per machine and profile, with a
+  separate answer for each login when requested. The live Djinn broker still
+  needs to use these approvals and the launch check.
+  [Checks](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).

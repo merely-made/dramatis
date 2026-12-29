@@ -152,7 +152,18 @@ impl Service {
             };
             let message = match decode::<ClientMessage>(&body) {
                 Ok(message) => message,
-                Err(_) => {
+                Err(_) => if let Ok(start) = custody_wire::item::Start::parse(&body) {
+                    let Ok(control) = stream.try_clone_duplex() else {
+                        break;
+                    };
+                    let watchdog = Watchdog::arm(control, limits::NONINTERACTIVE);
+                    let received = start.receive(&mut *stream);
+                    watchdog.disarm();
+                    match received {
+                        Ok(request) => request,
+                        Err(_) => break,
+                    }
+                } else {
                     match request_id(&body) {
                         Some(request) => {
                             let mut core = lock(&self.core);

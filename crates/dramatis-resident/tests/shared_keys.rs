@@ -61,6 +61,54 @@ async fn ask(
         .await
 }
 
+#[tokio::test]
+async fn a_large_unmarked_edit_is_authenticated_before_custody_replies_on_the_same_pipe() {
+    use castellan_client::custody::{EpochKeyRequest, KeyMatch, UnmarkedKind};
+    use ostiary::declaration::{EpochUse, NamePattern};
+    assert_eq!(custody_wire::item::MAX_ITEM_BYTES, ostiary::frame::MAX_APP_MESSAGE_BYTES as usize);
+    let root = tempfile::tempdir().unwrap();
+    let persona = owner_persona();
+    let (keeper, _service) = custodian(root.path(), persona);
+    let app = AppId::new("knot-editor");
+    let context = "mere.knot.persona-vault.root.v1";
+    let mut grant = AppGrant::new(app.clone());
+    grant.custody.operations = [CustodyOperation::ReleaseEpochKeys].into();
+    grant.custody.epoch = vec![NamePattern::exact(context)];
+    let declaration = AppDeclaration {
+        custody: CustodyUse {
+            operations: grant.custody.operations.clone(),
+            epoch: vec![EpochUse::secret(context, false)],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let authority = AppAuthority::new(declaration, grant);
+    let ask = |unmarked| {
+        let mut key = EpochKeyRequest::secret(context, false);
+        key.unmarked = unmarked;
+        Arc::clone(&keeper).answer_custody(app.clone(), Some(authority.clone()),
+            CustodyCall::ReleaseEpochKeys {
+                persona: *persona.as_uuid(), device_label: None, keys: vec![key],
+            })
+    };
+    let Ok(CustodyAnswer::EpochKeys { keys }) = ask(None).await else { panic!("initial key") };
+    let first = &keys[0];
+    let sync = zeroize::Zeroizing::new(blake3::derive_key("mere.knot.personal-vault-sync.v1", &first.key));
+    let sealed = personae::seal_bytes(&sync, b"row", &vec![7; 2 * 1024 * 1024 + 19]).unwrap();
+    let item = |binding: &[u8]| Some(KeyMatch::Item {
+        kind: UnmarkedKind::KnotSync, binding: binding.into(), sealed: sealed.as_slice().into(),
+    });
+    assert!(ask(item(b"wrong row")).await.is_err());
+    let Ok(CustodyAnswer::EpochKeys { keys }) = ask(item(b"row")).await else {
+        panic!("complete sealed item")
+    };
+    assert_eq!(keys.len(), 1);
+    assert_eq!(keys[0].generation, first.generation);
+    assert!(keys[0].key == first.key);
+    assert!(matches!(keys[0].request.unmarked, Some(KeyMatch::Matched { .. })));
+    assert!(ask(None).await.is_ok(), "ordinary requests still work");
+}
+
 fn login_authority(prefix: &str) -> AppAuthority {
     let custody = CustodyUse {
         operations: [CustodyOperation::Release].into(),

@@ -219,3 +219,38 @@ a removal, old copies outside custody and actual site access are separate checks
   reply for another item, a request echo and an ordinary current-key reply
   were refused. This tests the library paths, not an installed app or large
   transfers across the 1 MiB custodian frame.
+
+### 2026-12-29. Opening earlier records and identifying the launched process
+
+O-PC, local logs under `testing/dramatis/machine-joining`:
+
+- Knot `76b34d9`, `kt-unmarked-1.log`: 132 library tests passed, one ignored;
+  resident ownership and shared history passed. The matching fixture covers
+  unmarked vault records and both payload kinds without rewriting the bytes.
+- Armillary `f481f5d`, `ar-launch-2.log`: 31 Djinn and 55 Ostiary tests passed
+  on Windows, including a real pipe and the same executable outside the launch.
+  The portable door checked for Wasm (`ar-launch-wasm-1.log`). The Linux check
+  passed. The first cross-link could not follow the Ubuntu loader symlink.
+  `ar-launch-link-2.log` used its real path in a local linker script.
+  `ar-launch-ubuntu-1.log`: 40 Djinn tests passed under Ubuntu on O-PC,
+  including a child process and a second socket with a copied handle. This is
+  not T-PC or the installed broker.
+
+### 2026-12-29. A private delivery, a bounded item and local approvals
+
+- Gemot `de5111d`, `gm-private-3.log`: 209 tests passed across Gemot and
+  Commons. A second listed machine of a member received a private message.
+  A wrong seat, removal and modified bytes all failed. This is separate
+  from adding a seat to the whole place.
+- O-PC `dr-items-1.log`: both new transfer tests found a tag the writer
+  emitted and the reader did not accept. Explicit tags are now required.
+  `dr-items-2.log`: 235 passed (34 client, 17 wire, 157 custodian,
+  23 resident, 4 shared-key tests). A sealed edit over 2 MiB passed through
+  the resident and a disposable custodian on the same connection as a bad
+  binding and a later ordinary request. Missing, interleaved, reordered or
+  corrupt pieces never produced an operation. The app door itself was not
+  part of that test.
+- The approval tests kept exact executable grants and refusals, skipped
+  name-only grants and prevented reimport after removal. Changes during
+  a prompt, new logins and a different machine or profile did not inherit
+  the old answer. This is the local record, not the installed service.

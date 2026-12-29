@@ -18,7 +18,7 @@ pub use facts::{
     SecureProofBinding, SessionFacts,
 };
 pub use handshake::{
-    AdmittedPrincipal, AdmittedSession, HandshakeError, SessionHello, SessionReply, admit,
+    AdmittedPrincipal, AdmittedSession, HandshakeError, SessionHello, SessionReply, admit, admit_place,
     network_session_signing_salt, respond,
 };
 #[cfg(feature = "tokio")]

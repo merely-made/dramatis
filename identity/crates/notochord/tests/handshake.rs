@@ -11,6 +11,9 @@ use notochord::{
 };
 use personae::{IdentityProvider, InMemoryProvider};
 
+#[path = "handshake/place.rs"]
+mod place;
+
 const NETWORK: NetworkId = NetworkId([3; 32]);
 const ROOT_AUTHORITY: [u8; 32] = [7; 32];
 const MURM: &str = "/services/murm";

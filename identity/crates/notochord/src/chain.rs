@@ -87,6 +87,26 @@ pub fn validate_chain<'a>(
     max_depth: u16,
     now_ms: u64,
 ) -> Result<CheckedCertificate<'a>, ChainFault> {
+    check_links(
+        chain,
+        subject,
+        trusted_roots,
+        ledger,
+        max_depth,
+        now_ms,
+        None,
+    )
+}
+
+pub(crate) fn check_links<'a>(
+    chain: &'a [SignedDelegationCertificate],
+    subject: [u8; 32],
+    trusted_roots: &[TrustedRoot],
+    ledger: &RevocationLedger,
+    max_depth: u16,
+    now_ms: u64,
+    place: Option<insigne::delegation::PlaceLink<'_>>,
+) -> Result<CheckedCertificate<'a>, ChainFault> {
     if chain.is_empty() {
         return Err(ChainFault::Empty);
     }
@@ -110,16 +130,28 @@ pub fn validate_chain<'a>(
         return Err(ChainFault::UntrustedRoot);
     }
 
-    for pair in checked.windows(2) {
-        let parent = pair[0].certificate();
-        let child = pair[1].certificate();
-        if child.parent != DelegationParent::Certificate(parent.id())
-            || child.issuer != parent.subject
-        {
+    if let Some(link) = place {
+        let [grant, leaf] = checked.as_slice() else {
             return Err(ChainFault::BrokenLink);
-        }
-        if !child.attenuates(parent) {
+        };
+        if !leaf
+            .certificate()
+            .attenuates_in_place(grant.certificate(), link)
+        {
             return Err(ChainFault::NotAttenuated);
+        }
+    } else {
+        for pair in checked.windows(2) {
+            let parent = pair[0].certificate();
+            let child = pair[1].certificate();
+            if child.parent != DelegationParent::Certificate(parent.id())
+                || child.issuer != parent.subject
+            {
+                return Err(ChainFault::BrokenLink);
+            }
+            if !child.attenuates(parent) {
+                return Err(ChainFault::NotAttenuated);
+            }
         }
     }
 

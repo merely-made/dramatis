@@ -32,6 +32,7 @@ ufotofu = { version = "0.12.7", default-features = false, features = ["alloc"], 
 willow25 = { git = "https://github.com/mark-ik/willow_rs", branch = "mark-ik/trim", default-features = false, features = ["std"], optional = true }
 
 [dev-dependencies]
+insigne = { workspace = true, features = ["document"] }
 ed25519-dalek = "3"
 serde_json = { workspace = true }
 tokio = { version = "1", features = ["io-util", "macros", "rt", "sync", "time"] }

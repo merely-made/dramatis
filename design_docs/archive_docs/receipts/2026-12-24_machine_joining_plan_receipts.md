@@ -160,3 +160,32 @@ a removal, old copies outside custody and actual site access are separate checks
   All 92 enabled place tests passed including both live catalogue cases. The
   separate physical LAN version test was ignored. Both disposable shared-session
   tests passed. The paused Map and Settings assertions above still failed.
+
+## 2026-12-29, O-PC private restore rehearsal and Turnstone follow-up
+
+- With Mark present and authorizing only the throwaway rehearsal, the Graphshell
+  `1d85c70e0` test binary from `gr-pair-2.log` listed the exact ignored test
+  `identity_ui::private_restore::owner_restores_a_disposable_persona_in_a_second_vault`.
+  Its separate one-test process returned 0. Only exit status was observed, with
+  fresh unused pipe names, logging off, output discarded and private windows
+  excluded from capture. This checks a stable persona and a different signing
+  root on restore. Neither the installed services nor the old persona changed.
+- Read-only strict SSH to T-PC: Linux x86_64, 397 GiB free on /home,
+  one Djinn and two custodian processes. No enrollment.
+- Turnstone `ts-fix-1.log`: 10 focused tests passed on the inherited tree with
+  the two test corrections. The provider includes the adaptive Map detail toggle.
+  Explicit expansion makes room under Scenograph shared view D8/D9; paused physics
+  does not pin cards. Exact coordinates are checked across fold and history
+  operations, with a separate overlap and pinned-card check on expansion.
+- `ts-wasm-4.log`: all three release modules rebuilt or verified current, bindings
+  generated and friend reader optimized. `device-smoke-3.log` passed. Both headed
+  test profiles passed all 12 checks (`friend-chromium-3`, `friend-firefox-3`).
+  The one native-window test passed offline with synthetic pipes and data
+  (`ts-native-window-3.log`, three app-only images in `gemini-window-3`). D40
+  still needs a separately approved browser launch.
+- `dr-link-1.log`: 202 Insigne and Notochord library and integration tests with
+  all features passed on Windows. A signed member chain failed ordinary admission
+  and passed the place path. It was refused with a different member, carrier,
+  network, parent, scope, depth, expiry or revocation.
+- dr-link-2.log: the same 202 passed again with the place-only document restriction
+  and an additional tampered-signature refusal. No live place was opened.

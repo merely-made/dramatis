@@ -330,7 +330,43 @@ pub fn admit(
     now_ms: u64,
     active_sessions: u32,
 ) -> (Vec<u8>, Result<AdmittedPrincipal, DenyReason>) {
-    let (reply, decision) = respond(policy, ledger, hello_bytes, facts, now_ms, active_sessions);
+    admitted(
+        policy,
+        facts,
+        hello_bytes,
+        respond(policy, ledger, hello_bytes, facts, now_ms, active_sessions),
+    )
+}
+
+/// Admit a two-link invitation whose member is represented by one listed
+/// place machine. Use the receiver's current directory, never a dialer's claim.
+pub fn admit_place(
+    policy: &LocalNetworkPolicy,
+    ledger: &RevocationLedger,
+    hello_bytes: &[u8],
+    facts: &SessionFacts,
+    now_ms: u64,
+    active_sessions: u32,
+    link: insigne::delegation::PlaceLink<'_>,
+) -> (Vec<u8>, Result<AdmittedPrincipal, DenyReason>) {
+    let response = respond_using(
+        policy,
+        ledger,
+        hello_bytes,
+        facts,
+        now_ms,
+        active_sessions,
+        crate::policy::Proof::Place(link),
+    );
+    admitted(policy, facts, hello_bytes, response)
+}
+
+fn admitted(
+    policy: &LocalNetworkPolicy,
+    facts: &SessionFacts,
+    hello_bytes: &[u8],
+    (reply, decision): (Vec<u8>, SessionDecision),
+) -> (Vec<u8>, Result<AdmittedPrincipal, DenyReason>) {
     let outcome = match decision {
         SessionDecision::Deny { reason } => Err(reason),
         SessionDecision::Accept { class } => {
@@ -356,6 +392,26 @@ pub fn respond(
     now_ms: u64,
     active_sessions: u32,
 ) -> (Vec<u8>, SessionDecision) {
+    respond_using(
+        policy,
+        ledger,
+        hello_bytes,
+        facts,
+        now_ms,
+        active_sessions,
+        crate::policy::Proof::Ordinary,
+    )
+}
+
+fn respond_using(
+    policy: &LocalNetworkPolicy,
+    ledger: &RevocationLedger,
+    hello_bytes: &[u8],
+    facts: &SessionFacts,
+    now_ms: u64,
+    active_sessions: u32,
+    proof: crate::policy::Proof<'_>,
+) -> (Vec<u8>, SessionDecision) {
     let limits = policy.limits.clamped();
     let binding = &facts.proof_binding();
     let decision = match SessionHello::decode(hello_bytes, &limits) {
@@ -368,7 +424,14 @@ pub fn respond(
                     reason: DenyReason::SessionProofInvalid,
                 }
             } else {
-                match policy.evaluate(facts, &hello.claims(), ledger, now_ms, active_sessions) {
+                match policy.evaluate_inner(
+                    facts,
+                    &hello.claims(),
+                    ledger,
+                    now_ms,
+                    active_sessions,
+                    proof,
+                ) {
                     SessionDecision::Accept { class } => {
                         return (
                             encode_reply(&SessionReply::Accept {

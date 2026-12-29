@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use insigne::delegation::path_covers;
 use serde::{Deserialize, Serialize};
 
-use crate::chain::{RevocationLedger, TrustedRoot, validate_chain};
+use crate::chain::{RevocationLedger, TrustedRoot, check_links};
 use crate::facts::SessionFacts;
 use crate::types::{
     DenyReason, HandshakeLimits, NetworkId, ProfileRef, SECURE_WIRE_VERSION,
@@ -11,6 +11,12 @@ use crate::types::{
 };
 
 pub const POLICY_VERSION: u16 = 2;
+
+pub(crate) enum Proof<'a> {
+    Ordinary,
+    Secure,
+    Place(insigne::delegation::PlaceLink<'a>),
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ServiceAccess {
@@ -120,7 +126,14 @@ impl LocalNetworkPolicy {
         now_ms: u64,
         active_sessions: u32,
     ) -> SessionDecision {
-        self.evaluate_inner(facts, claims, ledger, now_ms, active_sessions, false)
+        self.evaluate_inner(
+            facts,
+            claims,
+            ledger,
+            now_ms,
+            active_sessions,
+            Proof::Ordinary,
+        )
     }
 
     pub(crate) fn evaluate_secure_proved(
@@ -131,18 +144,26 @@ impl LocalNetworkPolicy {
         now_ms: u64,
         active_sessions: u32,
     ) -> SessionDecision {
-        self.evaluate_inner(facts, claims, ledger, now_ms, active_sessions, true)
+        self.evaluate_inner(
+            facts,
+            claims,
+            ledger,
+            now_ms,
+            active_sessions,
+            Proof::Secure,
+        )
     }
 
-    fn evaluate_inner(
+    pub(crate) fn evaluate_inner(
         &self,
         facts: &SessionFacts,
         claims: &SessionClaims,
         ledger: &RevocationLedger,
         now_ms: u64,
         active_sessions: u32,
-        secure_subject_proved: bool,
+        proof: Proof<'_>,
     ) -> SessionDecision {
+        let secure_subject_proved = matches!(proof, Proof::Secure);
         let supported = if secure_subject_proved {
             SECURE_WIRE_VERSION
         } else {
@@ -173,7 +194,14 @@ impl LocalNetworkPolicy {
         if !rule.offers(&claims.action) {
             return deny(DenyReason::ActionNotOffered);
         }
-        if rule.require_transport_identity && facts.authenticated_initiator.is_none() {
+        let place = match proof {
+            Proof::Place(link) if rule.access == ServiceAccess::MemberOnly => Some(link),
+            Proof::Place(_) => return deny(DenyReason::ServiceNotOffered),
+            _ => None,
+        };
+        if (rule.require_transport_identity || place.is_some())
+            && facts.authenticated_initiator.is_none()
+        {
             return deny(DenyReason::TransportIdentityRequired);
         }
         if !secure_subject_proved
@@ -188,13 +216,14 @@ impl LocalNetworkPolicy {
                 .limits
                 .max_delegation_depth
                 .min(self.limits.max_certificates);
-            let leaf = match validate_chain(
+            let leaf = match check_links(
                 &claims.delegations,
                 claims.subject,
                 &self.trusted_roots,
                 ledger,
                 depth,
                 now_ms,
+                place,
             ) {
                 Ok(leaf) => leaf.certificate(),
                 Err(fault) => return deny(DenyReason::Delegation(fault)),

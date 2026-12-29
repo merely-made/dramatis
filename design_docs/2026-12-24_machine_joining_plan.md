@@ -1,7 +1,7 @@
 # Joining machines: one persona, several computers, permissions that can be passed on
 
 **Status:** 2026-12-29: ruled (section 5) and cleared to build: "Hey, I'm down. Go for it." J1 is
-built and J3 is under way (section 7). This work has not changed a live installation or joined a machine.
+built, J2's disposable restore passed and J3 is under way (section 7). This work has not changed a live installation or joined a machine.
 
 **For:** Mark's computers reaching each other's data. "the point is remote, mutual access". Another
 machine joins his persona, then each reads and changes what the other holds. T-PC is the first. This
@@ -822,6 +822,27 @@ against the place directory. (Recommended)"**
 
 Links: area identity · refines machine joining D20, D33 · draws on machine joining D2, D13, D39 · plans J3 · summary A live document invitation covers the same member's listed machines, with the place directory checked at both ends.
 
+### machine joining D45. Turnstone supplies the history at removal (2026-12-29)
+*Read:* the place worker holds the histories. Custody takes the device ID but has no
+record of the last edits that Turnstone accepted. Option 2 required Turnstone open.
+Mark: **"2, but probably the places where turnstone holds the history need to be
+abstracted into a private index"**.
+- Require Turnstone to supply its accepted hashes at removal. Use a private index
+  over the histories it holds, rather than another copy maintained by custody.
+  D41 still limits the public note to the one place.
+
+Links: area custody · refines machine joining D17, D41 · plans J3, J8 · summary Turnstone must be open to supply the accepted edit hashes for removal from its private history index.
+
+### machine joining D46. Match unmarked Knot data in custody (2026-12-29)
+*Read:* older Knot vault records and synced edits have no generation marker. After
+rotation the newest key alone cannot open them. Mark: **"Have custody authenticate
+the sealed item and release only its matching key to the approved app. (Recommended)"**
+- Check the persona, approved app and declared scope before matching. Return nothing
+  for an item that does not authenticate. A marked item still asks for its own
+  generation under D43, never a search after an authentication failure.
+
+Links: area custody · refines machine joining D43 · draws on machine joining D6, D22 · plans J4, J8 · summary Custody matches unmarked Knot records and edits and releases only the authenticated key.
+
 ### Choices of mine
 Put to Mark with the design and not objected to ("Hey, I'm down. Go for it.", 2026-12-24): shared data has
 its own key; an edit that arrives after the end date waits with its writer; the old persona stays on O-PC,
@@ -835,11 +856,11 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   check that the child issuer equals the parent subject. The proof must bind the
   machine and carrier to that member in this place, without weakening other chains.
   The host must check both ends on use, not just when opening the connection.
-- D43: decide how to find the key for older unmarked Knot records and synced edits
-  after rotation. Their revision does not name a key. Check both types of rotation (J8).
+- D43/D46: implement custody matching for older unmarked Knot records and synced edits.
+  Check both types of rotation (J8).
 - A custodian built from Dramatis `8266f4a` or later refuses an older Djinn's door requests. The Djinn kept
   as O-PC's way back (`archive/djinn-install-20261224`) stops working once O-PC's custodian is replaced.
-- D17's note goes in the personal graph too, beside the permissions, and is written by the removal itself
+- D17/D41/D45: Turnstone supplies the history. The note goes in the personal graph too, beside the permissions, and is written by the removal itself
   (J8). Not built. A machine that heard of the removal late may hold edits past the note; it should leave
   them out of what apps see, as D74 does.
 - Reading permissions are given and renewed, and nothing asks for one yet. J4 does, with a key per app.
@@ -1053,3 +1074,14 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   This is distinct from the kept-version test. A removed machine could not take
   a new Gemini login in the paired test. Both browsers passed again on the new
   web build. The private restore and live join have not run.
+- **2026-12-29, J2.** Mark completed the private throwaway rehearsal on O-PC. The
+  second disposable vault restored the same persona under a different signing key.
+  [Check and limits](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).
+  The real persona and the installation are separate, unstarted steps.
+- **2026-12-29, D45 and D46 ruled.** Turnstone must be open to provide history at
+  removal. Custody matches unmarked Knot data. Both still need implementation.
+- **2026-12-29, D44, identity.** The separate place admission path binds a
+  two-link invitation to one machine's scoped writer and carrier. Ordinary
+  certificates still require the parent subject to sign the next link. Host
+  and app integration, including rechecks while serving, remain open.
+  [Checks](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).

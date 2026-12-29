@@ -23,6 +23,45 @@ pub enum DelegationParent {
     Certificate(DelegationId),
 }
 
+/// A member's writer and carrier, borrowed from one checked place document.
+/// Never a wire claim: the receiving place supplies its own current directory.
+#[derive(Clone, Copy)]
+pub struct PlaceLink<'a> {
+    member: &'a [u8; 32],
+    writer: &'a [u8; 32],
+    carrier: &'a [u8; 32],
+    place: [u8; 32],
+}
+
+impl<'a> PlaceLink<'a> {
+    /// The label under which a place publishes both keys.
+    pub fn label(place: [u8; 32]) -> String {
+        let hex: String = place.iter().map(|byte| format!("{byte:02x}")).collect();
+        format!("place-{hex}")
+    }
+
+    /// Resolve both roles from this exact listing, not two lookups by persona.
+    #[cfg(feature = "document")]
+    pub fn listed(place: [u8; 32], entry: crate::document::directory::Listed<'a>) -> Option<Self> {
+        use crate::document::Role;
+        let device = entry.device();
+        if entry.label() != Self::label(place)
+            || device.keys(Role::Author).len() != 1
+            || device.keys(Role::Carrier).len() != 1
+            || !device.keys(Role::Agree).is_empty()
+            || !device.services().is_empty()
+        {
+            return None;
+        }
+        Some(Self {
+            member: entry.master(),
+            writer: entry.key(Role::Author)?,
+            carrier: entry.key(Role::Carrier)?,
+            place,
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CapabilityScope {
     pub domain: String,
@@ -109,10 +148,27 @@ impl DelegationCertificate {
 
     #[cfg(feature = "digest")]
     pub fn attenuates(&self, parent: &Self) -> bool {
+        self.issuer == parent.subject && self.narrows(parent)
+    }
+
+    /// Only a transport leaf under this member's direct place invitation.
+    /// Signatures, trusted root, current time and withdrawal are chain checks.
+    #[cfg(feature = "digest")]
+    pub fn attenuates_in_place(&self, parent: &Self, link: PlaceLink<'_>) -> bool {
+        parent.subject == *link.member
+            && parent.scope.resource == link.place
+            && parent.remaining_delegation_depth == 1
+            && self.issuer == *link.writer
+            && self.subject == *link.carrier
+            && self.remaining_delegation_depth == 0
+            && self.narrows(parent)
+    }
+
+    #[cfg(feature = "digest")]
+    fn narrows(&self, parent: &Self) -> bool {
         self.is_well_formed()
             && parent.is_well_formed()
             && self.parent == DelegationParent::Certificate(parent.id())
-            && self.issuer == parent.subject
             && self.scope.attenuates(&parent.scope)
             && self.not_before_ms >= parent.not_before_ms
             && expiry_within(self.expires_at_ms, parent.expires_at_ms)

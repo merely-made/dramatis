@@ -953,6 +953,18 @@ ends a machine by the list and by a 30-day permission that renews itself. Mark: 
 
 Links: area custody Â· draws on machine joining D4 Â· plans J5 Â· summary A joined machine's custody grant is dated far ahead, and the list and the 30-day permission end it.
 
+### machine joining D54. The ticket is pasted into a text field in the card (2027-01-01)
+*Read:* card forms take a pick from a list and nothing typed: every field must carry choices
+(`chirograph/src/titulus/forms.rs`, `validate`), and nine crates in four repositories build or draw these
+forms. Passphrases and recovery words are typed into Djinn's own prompt. The pane as first built asked the
+carrier to collect the ticket, worded as Djinn asking in its own window. Mark: **"Text field in cards"**.
+- Card forms gain a free-text field in Graphshell, and the ticket is pasted in the pane itself. Every host
+  that draws forms draws the new field.
+- The carrier is handed the ticket text; it does not ask for it.
+- Not taken: a paste prompt of Djinn's; a button that reads the clipboard.
+
+Links: area identity · refines machine joining D1, D52 · plans J5 · summary A join ticket is pasted into a free-text field that card forms gain, in the pane and not in a prompt of Djinn's.
+
 ### Choices of mine
 Put to Mark with the design and not objected to ("Hey, I'm down. Go for it.", 2026-12-24): shared data has
 its own key; an edit that arrives after the end date waits with its writer; the old persona stays on O-PC,
@@ -979,6 +991,11 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   out as outside this plan; the joining machine answers as a hidden client.
 - J8: Djinn has to act on a newer list while running, and give its own door that list (section 4,
   2027-01-01).
+- D54: the pane still asks the carrier for the ticket (`Ask::ReachByTicket`). Owed: the free-text field
+  in Chirograph's forms, each host drawing it, and the pane passing the text to the carrier.
+- J5: "Add a machine" shows on a joined machine too, where custody refuses it with a plain sentence. The
+  pane's snapshot does not say who holds the main key.
+- J5: the ticket is shown as a card value. Whether a host lets it be copied from there is unchecked.
 
 ## 7. Progress
 
@@ -1258,3 +1275,6 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
     and door route, Graphshell's pane giving the surface a carrier, the names record (D51), J6.
   - A bundle custody made after the link closed leaves the other machine listed without its keys. The
     card says to remove it and join again; removal by the pane is J8.
+- **2027-01-01, D54 ruled; handed off.** The pane's join is at Dramatis `1270ffc`. Mark chose a text field
+  in the card for the pasted ticket, which the pane does not have yet. The session that built this stopped
+  at its third compaction; its brief is `machine-joining-brief-4.md` in the shared notes folder.

@@ -1,7 +1,9 @@
 # Joining machines: one persona, several computers, permissions that can be passed on
 
-**Status:** 2026-12-29: ruled (section 5) and cleared to build: "Hey, I'm down. Go for it." J1 is
-built, J2's disposable restore passed and J3 is under way (section 7). This work has not changed a live installation or joined a machine.
+**Status:** 2027-01-01: ruled (section 5) and cleared to build: "Hey, I'm down. Go for it." J1 is
+built, J2's disposable restore passed and J3's rules are mostly built in fixtures (section 7). J5 and J6
+are under way; J4 has pieces nothing calls; J7 to J9 are not begun (section 4, 2027-01-01). This work has
+not changed a live installation or joined a machine.
 
 **For:** Mark's computers reaching each other's data. "the point is remote, mutual access". Another
 machine joins his persona, then each reads and changes what the other holds. T-PC is the first. This
@@ -218,10 +220,12 @@ Dramatis depends on no Mere crate.
   sealed data still moves, for closed apps too. An approved app gets its own keys only. On Linux and
   Windows a second program using its name at the door is refused. An app set to ask at each login asks.
   Search and the timeline show an app's data only while that app is approved there (D15).
-- **J5. The joining pane.** Two machines join by the nearby list and by a ticket, with the code compared
-  and both sides asked. A wrong code fails. The joined machine's custody holds every epoch the main
-  machine keeps, and opens what was sealed before it joined (D21, D22).
-- **J6. One device list.** Djinn's `paired_devices` is gone and nothing reads it.
+- **J5. The joining pane.** Two machines join by the nearby list and by a ticket pasted as text (D52),
+  with the code compared and both sides asked. Djinn carries the messages (D50). A wrong code fails. The
+  joined machine's custody holds every epoch the main machine keeps, and opens what was sealed before it
+  joined (D21, D22).
+- **J6. One device list.** Djinn's `paired_devices` is gone and nothing reads it. A settings file that
+  still names it loads. Each machine's name reaches the persona's other machines sealed (D51).
 - **J7. T-PC.** The Linux installer installs the custodian. T-PC joins with Mark answering; an edit in an
   app in use crosses each way.
 - **J8. Removal.** T-PC is removed and access stops both ways, a back-dated edit included; then it joins
@@ -238,6 +242,43 @@ Dramatis depends on no Mere crate.
 J3 needs J1; J7 needs J2 to J6; J8 needs J7; J9 needs J4.
 
 ## 4. Findings
+
+- **2027-01-01, what the code has for J4 to J9.** Read, not run, at Dramatis `e980702`, Graphshell
+  `6eb3121ca`, Armillary `c91f918`, Murm `27698c4`.
+  - *J5.* Custody runs the whole join: `PairingStep` `Open`, `Answer`, `Accept`, `Reveal`, `Confirm`,
+    `Install`, `Cancel` (`custody-wire/src/pairing.rs`, `djinn-custodian/src/host/pairing.rs`). It compares
+    a code of three groups of four digits, and `Confirm` asks each time (`core/pairing.rs`). A ticket that
+    asks for `private.read` brings every kept epoch (D22). Apps can declare the seven steps (`ostiary`
+    `CustodyOperation`). `dramatis-surface` has no joining card and one trait, `Custody`. Murm's tickets
+    are addresses; nothing carries a join. Djinn's pairing is flags that edit its settings
+    (`mere-resident/src/pairing.rs`, `bin/djinn.rs`).
+  - *J6.* `sync.paired_devices` does not decide who is let in. The door takes a machine whose presented
+    documents are listed under a root in the roster and whose carrier key is in its device document
+    (`mere-resident/src/sync/personal_door.rs`, Murm `transport/src/directory/door.rs`). The list decides
+    who is dialled (`seed_peers`, `seed_peer_hints`), who may fetch blobs and counts as an own device
+    (`replace_readers`, `is_own_device`), whose prekey is relayed, and what the device card shows. mDNS by
+    itself dials nobody. Other machines' documents are `PresentDevice` records in the graph's store, read
+    before any connection by `graph_writers` (Mere `pandect/src/personal_sync/writers.rs`), for machines
+    that have presented at least once. So the list can go: peers follow that directory, a join supplies
+    the first address, and the last address becomes a cache.
+  - *J6, a trap.* `SyncSettings` refuses unknown fields, so a settings file that still names
+    `paired_devices` has to be read and the field dropped, or Djinn won't start after the update.
+  - *J8.* Nothing in Djinn notices a newer list while running. The door's own directory starts empty and is
+    not given this machine's list, so a removed machine that presents its old documents is let in until
+    some peer presents the newer list. `RetireReader` names the shared root, so it can't remove one machine
+    of a persona. No caller carries `make_refresh` or `install_refresh`. Custody has no new epoch on
+    request (D26), no removal note (D17, D41) and no list of who loses access (D13).
+  - *J4.* `dramatis-resident/src/approvals.rs` has no caller outside its tests. The consent dialog writes
+    Djinn's settings (`mere-resident/src/applications.rs`, `OwnerConsent::decide`) and makes no Linux pin.
+    Armillary's `watch_launch` and `identify_launched` have no caller outside tests. `sync.encrypted` is off
+    by default and one key group covers every app's data in the personal graph (`sync/personal_seals.rs`).
+    `search_owner_records` checks persona and custody, not approved apps.
+  - *J7.* Graphshell's `install-linux.sh` installs Djinn and the vault client. Djinn starts a custodian it
+    finds beside its own binary (`custodian_launch.rs`); the script puts none there.
+  - *J9.* No Flatpak or MSIX files. The custodian matches a caller by uid, Windows SID or macOS signature.
+  - *J3.* Review proposals and draft edits sign with a key the main key vouches for
+    (Mere `pandect/src/document/review/signed.rs`, `paired.rs`). The main key still names a person in 20
+    places in Djinn and 14 in Turnstone.
 
 - **2026-12-29, machine signatures and a stable vault name.** The resident now uses the
   persona for the vault binding and the current signing root for a friend's permission.
@@ -872,6 +913,46 @@ Ask again for name-only entries. (Recommended)"**
 
 Links: area custody · refines machine joining D8, D9 · plans J4 · summary Keep existing limits for programs with an executable and ask again for name-only entries.
 
+### machine joining D50. Djinn carries a join's messages (2027-01-01)
+*Read:* custody makes four messages per join (ticket, answer, reveal, bundle). The joining screen runs
+inside an app such as Turnstone. Djinn holds the network endpoint and the nearby search. Mark: **"Djinn
+carries (Recommended)"**.
+- The screen asks Djinn through the app door. Djinn sends the messages over its own Murm endpoint, and
+  afterwards already knows how to reach the new machine. Apps link no networking for this.
+- The trait stays in `dramatis-surface`, as D1 has it, and Graphshell's pane gives it an implementation
+  that talks to Djinn.
+- Not taken: the app showing the screen opening its own endpoint for the length of the join.
+
+Links: area identity · refines machine joining D1 · plans J5 · summary Djinn carries a join's messages over its own endpoint, behind the trait the pane owns.
+
+### machine joining D51. A machine's name is synced privately (2027-01-01)
+*Read:* the signed persona document lists machines by key, with no names, and D33 keeps names from a
+place's members. Each name is typed by hand into Djinn's settings on every machine. The join answer
+already carries a label. Mark: **"Synced privately (Recommended)"**.
+- The name a machine is given when it joins travels sealed in the personal graph to the persona's other
+  machines and to nobody else. A rename on one shows on all.
+- No signed document that a friend or a place's member is shown carries it.
+- Not taken: names kept on the main machine alone; local nicknames.
+
+Links: area identity · draws on machine joining D33 · plans J5, J6 · summary A machine's name travels sealed in the personal graph to the persona's own machines and appears in no signed document.
+
+### machine joining D52. The ticket is text now, and a QR code comes with the phone (2027-01-01)
+*Read:* D1 ruled a ticket "by QR or text". Nothing of ours can scan a QR code, phone scanning was put off
+in D6, and no QR library is in the family. Mark: **"Text now, QR with the phone (Recommended)"**.
+- A join goes by the nearby list, or by a ticket pasted as text. The QR half of D1 is owed.
+
+Links: area identity · refines machine joining D1 · draws on machine joining D6 · plans J5 · summary A ticket is pasted as text for now; drawing it as a QR code waits for something that can scan one.
+
+### machine joining D53. A join has no practical end in custody (2027-01-01)
+*Read:* custody's ticket demands an end date for the machine's grant, and nothing renews one
+(`sporran/src/wallet_grant/pairing.rs`, `djinn-custodian/src/host/pairing.rs`, `pairing_open`). D4 already
+ends a machine by the list and by a 30-day permission that renews itself. Mark: **"No practical end
+(Recommended)"**.
+- The grant is dated to 2100, as custody's tests do. The list and the permission are what end a machine.
+- Not taken: 30 days with a renewal built in custody; a setting.
+
+Links: area custody · draws on machine joining D4 · plans J5 · summary A joined machine's custody grant is dated far ahead, and the list and the 30-day permission end it.
+
 ### Choices of mine
 Put to Mark with the design and not objected to ("Hey, I'm down. Go for it.", 2026-12-24): shared data has
 its own key; an edit that arrives after the end date waits with its writer; the old persona stays on O-PC,
@@ -893,6 +974,11 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   (J8). Not built. A machine that heard of the removal late may hold edits past the note; it should leave
   them out of what apps see, as D74 does.
 - Reading permissions are given and renewed, and nothing asks for one yet. J4 does, with a key per app.
+- D52: drawing the ticket as a QR code is owed, with the phone work.
+- J5: a join asks for `identity.act` and `private.read`. `transport.egress` and the SSH scopes are left
+  out as outside this plan; the joining machine answers as a hidden client.
+- J8: Djinn has to act on a newer list while running, and give its own door that list (section 4,
+  2027-01-01).
 
 ## 7. Progress
 
@@ -1145,3 +1231,11 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
   `840441c`: the owner obtained the key for a large pre-removal edit through
   both local doors. The removed machine could not obtain the new generation.
   [Checks and limits](archive_docs/receipts/2026-12-24_machine_joining_plan_receipts.md).
+- **2027-01-01, picked up again; D50 to D53 ruled.** Nothing had landed since 2026-12-29. The code was
+  read for J4 to J9 (section 4) and four choices in J5 and J6 went to Mark: who carries a join, where a
+  machine's name lives, the QR code, and how long a join lasts in custody. Nothing built in this entry.
+  - The route for J5: the join's steps and its cards in `dramatis-surface`, behind a carrier trait; Djinn
+    as the carrier, on a door route and a Murm protocol of its own; after the install, the two Djinns
+    exchange signed device documents and an address, and the joining one turns sync on.
+  - The route for J6: peers follow the directory in the graph's store, a join supplies the first address,
+    and the last address is kept as a cache beside the store. The pairing flags and `paired_devices` go.

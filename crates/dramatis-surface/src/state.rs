@@ -76,6 +76,13 @@ pub fn declaration() -> AppDeclaration {
                 Op::ChangePassphraseNative,
                 Op::CreatePersonaWithWords,
                 Op::RestorePersonaFromWords,
+                Op::PairingOpen,
+                Op::PairingAnswer,
+                Op::PairingAccept,
+                Op::PairingReveal,
+                Op::PairingConfirm,
+                Op::PairingInstall,
+                Op::PairingCancel,
             ]
             .into(),
             ..CustodyUse::default()

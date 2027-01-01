@@ -12,6 +12,8 @@ pub(crate) enum Target {
     Vault,
     Authentication,
     Persona(ProfileId),
+    Machines,
+    Join,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,14 +24,14 @@ pub(crate) struct ModelCard {
     pub target: Target,
 }
 
-fn value(label: &str, value: impl Into<String>) -> CardValueV1 {
+pub(crate) fn value(label: &str, value: impl Into<String>) -> CardValueV1 {
     CardValueV1 {
         label: label.into(),
         value: value.into(),
     }
 }
 
-fn action(
+pub(crate) fn action(
     intent: &str,
     schema: &str,
     label: &str,
@@ -47,7 +49,7 @@ fn action(
     }
 }
 
-fn card(title: &str, values: Vec<CardValueV1>, badges: &[&str]) -> PortableCardV1 {
+pub(crate) fn card(title: &str, values: Vec<CardValueV1>, badges: &[&str]) -> PortableCardV1 {
     PortableCardV1 {
         title: title.into(),
         values,

@@ -16,7 +16,10 @@ use sceno::{
 use scenotime::{Revision, SceneEpoch, SceneSnapshot};
 
 use crate::cards::{ModelCard, Target, model};
+use crate::carrier::{Carrier, Pairing};
 use crate::intents::*;
+use crate::join::{Effect, Flow, Terms};
+use crate::join_cards::{self, MACHINE_FIELD};
 use crate::state::{Reply, Request, State};
 
 pub const SURFACE_SESSION: &str = "native:dramatis";
@@ -56,6 +59,28 @@ impl std::fmt::Display for SurfaceError {
 
 impl std::error::Error for SurfaceError {}
 
+struct Joining {
+    pairing: Box<dyn Pairing>,
+    carrier: Box<dyn Carrier>,
+    flow: Flow,
+}
+
+impl Joining {
+    fn dispatch(&mut self) {
+        for effect in self.flow.take() {
+            match effect {
+                Effect::Step(call) => self.pairing.step(call),
+                Effect::Ask(ask) => self.carrier.ask(ask),
+            }
+        }
+    }
+}
+
+fn system_ms() -> u64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    u64::try_from(since.unwrap_or_default().as_millis()).unwrap_or(u64::MAX)
+}
+
 const WIDTH: f32 = 360.0;
 const HEIGHT: f32 = 136.0;
 const GAP: f32 = 16.0;
@@ -68,6 +93,8 @@ pub struct DramatisSurface<C: Custody> {
     revision: u64,
     last: Option<Vec<ModelCard>>,
     resources: BTreeMap<ContentHash, Vec<u8>>,
+    joining: Option<Joining>,
+    clock: fn() -> u64,
 }
 
 impl<C: Custody> DramatisSurface<C> {
@@ -80,7 +107,32 @@ impl<C: Custody> DramatisSurface<C> {
             revision: 1,
             last: None,
             resources: BTreeMap::new(),
+            joining: None,
+            clock: system_ms,
         }
+    }
+
+    /// Lets this surface join machines: custody's steps through `pairing`, their messages
+    /// through `carrier` (machine joining D50).
+    #[must_use]
+    pub fn with_join(
+        mut self,
+        pairing: Box<dyn Pairing>,
+        carrier: Box<dyn Carrier>,
+        terms: Terms,
+    ) -> Self {
+        self.joining = Some(Joining {
+            pairing,
+            carrier,
+            flow: Flow::new(terms),
+        });
+        self
+    }
+
+    #[must_use]
+    pub fn with_clock(mut self, clock: fn() -> u64) -> Self {
+        self.clock = clock;
+        self
     }
 
     pub fn session(&self) -> ProjectionSession {
@@ -107,11 +159,26 @@ impl<C: Custody> DramatisSurface<C> {
                 self.state.adopt_refresh(reply);
             }
         }
+        let now = (self.clock)();
+        if let Some(joining) = &mut self.joining {
+            for made in joining.pairing.drain() {
+                joining.flow.made(made, now);
+            }
+            for event in joining.carrier.drain() {
+                joining.flow.carried(event, now);
+            }
+            joining.dispatch();
+        }
     }
 
     fn observe(&mut self) -> Vec<ModelCard> {
         self.pump();
-        let cards = model(&self.state);
+        let mut cards = model(&self.state);
+        if let (Some(joining), Some(snapshot)) = (&self.joining, &self.state.snapshot) {
+            let locked = snapshot.lock == dramatis::view::VaultLockView::Locked;
+            let in_use = self.state.selected_profile().is_some();
+            cards.extend(join_cards::cards(&joining.flow, locked, in_use));
+        }
         if self.last.as_ref().is_some_and(|last| last != &cards) {
             self.revision = self.revision.saturating_add(1);
         }
@@ -206,6 +273,43 @@ impl<C: Custody> DramatisSurface<C> {
             _ => Err("that action does not belong to this card".into()),
         }
     }
+
+    /// A join's own actions, which go to the flow and not to the custody worker.
+    fn join_intent(&mut self, intent: &str, payload: &[u8]) -> Option<Result<(), String>> {
+        let now = (self.clock)();
+        let persona = self.state.snapshot.as_ref().and_then(|snapshot| {
+            let chosen = snapshot.roster.entries.iter().find(|entry| entry.chosen);
+            chosen.map(|entry| entry.display_name.clone())
+        });
+        let joining = self.joining.as_mut()?;
+        let flow = &mut joining.flow;
+        let done = match intent {
+            ADD_MACHINE_INTENT => match persona {
+                Some(persona) => flow.add_machine(now, &persona),
+                None => Err("choose a persona first"),
+            },
+            LOOK_NEARBY_INTENT => {
+                flow.look();
+                Ok(())
+            },
+            JOIN_NEARBY_INTENT => {
+                let chosen: Result<BTreeMap<String, String>, _> = chirograph::wire::decode(payload);
+                match chosen.ok().and_then(|mut fields| fields.remove(MACHINE_FIELD)) {
+                    Some(machine) => flow.join_nearby(&machine),
+                    None => Err("choose a machine"),
+                }
+            },
+            JOIN_TICKET_INTENT => flow.join_by_ticket(),
+            CODES_MATCH_INTENT => flow.codes_match(),
+            CANCEL_JOIN_INTENT => {
+                flow.cancel();
+                Ok(())
+            },
+            _ => return None,
+        };
+        joining.dispatch();
+        Some(done.map_err(str::to_string))
+    }
 }
 
 impl<C: Custody> ProjectionCatalog for DramatisSurface<C> {
@@ -280,6 +384,15 @@ impl<C: Custody> IntentSink for DramatisSurface<C> {
         if action.input_form.is_none() && !intent.payload.is_empty() {
             return Ok(IntentResult::Rejected {
                 reason: "this action takes no payload".into(),
+            });
+        }
+        if matches!(card.target, Target::Machines | Target::Join) {
+            return Ok(match self.join_intent(&intent.intent, &intent.payload) {
+                Some(Ok(())) => IntentResult::Accepted,
+                Some(Err(reason)) => IntentResult::Rejected { reason },
+                None => IntentResult::Rejected {
+                    reason: "joining is not available in this host".into(),
+                },
             });
         }
         let request = match self.request_for(card, action) {

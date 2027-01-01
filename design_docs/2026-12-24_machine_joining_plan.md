@@ -1239,3 +1239,22 @@ unused. The `Refused` cases stand as built, with `NotBegun` held and not refused
     exchange signed device documents and an address, and the joining one turns sync on.
   - The route for J6: peers follow the directory in the graph's store, a join supplies the first address,
     and the last address is kept as a cache beside the store. The pairing flags and `paired_devices` go.
+- **2027-01-01, J5: the join's steps and cards in the pane.** `dramatis-surface` gains `join.rs` (the
+  steps on either machine), `carrier.rs` (the `Carrier` and `Pairing` traits) and `join_cards.rs` (a
+  Machines card and a Joining card). `DramatisSurface::with_join` turns them on; a host that gives no
+  carrier shows neither card. `PairingWorker` runs custody's steps over one kept link to Djinn, and the
+  app's declaration now names the seven pairing operations.
+  - A carrier is asked to look nearby, offer, reach a nearby machine or reach by a ticket it asks for in
+    its own window, pass a message, and close. It carries five parts: the ticket, the persona's display
+    name, the answer, the reveal and the bundle. After the install the joining side asks it to finish,
+    which is where Djinn does its own part (D50).
+  - The joining machine installs under a new profile id, named as the main machine names the persona. It
+    answers with the name its host gives (`Terms::machine_name`). With none, custody uses the machine
+    identity it already holds and refuses when there is none.
+  - Run: 11 tests in `tests/join.rs` with a stand-in for custody and a loopback carrier, both orders of
+    confirming, differing codes, a refusal at Djinn's prompt, a link lost before and after the keys
+    passed. Clippy on the crate.
+  - Not run: real custody behind these steps, a real carrier, two computers. Not built: Djinn's carrier
+    and door route, Graphshell's pane giving the surface a carrier, the names record (D51), J6.
+  - A bundle custody made after the link closed leaves the other machine listed without its keys. The
+    card says to remove it and join again; removal by the pane is J8.
